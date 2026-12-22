@@ -1,0 +1,276 @@
+# Zeitalter: Spielkonzept
+
+Arbeitstitel. Alle Zahlen sind Startwerte und werden später durch Testpartien angepasst.
+
+## 1. Die Idee
+
+Du führst ein Volk von der ersten Siedlung bis ins Mittelalter: Karte erkunden, Städte gründen,
+Technologien erforschen, Nachbarn abwehren oder erobern. Es spielt sich wie Civilization, ist aber
+auf das iPhone zugeschnitten:
+
+| | Civilization am PC | Zeitalter |
+|---|---|---|
+| Partie | 300–500 Runden, oft 10 Stunden und mehr | 150 Runden, Ziel 1,5–2 Stunden |
+| Sitzung | lange am Stück | jederzeit unterbrechen, auch mitten im Zug |
+| Karte | bis zu mehreren Tausend Felder | 40 × 26 Felder |
+| Bedienung | Maus und viele Fenster | ein Daumen, Hochformat |
+
+**Leitlinie:** Jede Runde soll mindestens eine interessante Entscheidung bieten, und keine
+Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
+
+## 2. Umfang der ersten Version
+
+**Enthalten:** 1 Mensch gegen 1–3 Computervölker, eine zufällig erzeugte Landmasse, 3 Zeitalter,
+18 Technologien, 11 Einheiten, 9 Gebäude, 3 Siegwege, automatisches Speichern.
+
+**Bewusst noch nicht enthalten:** Schiffe und Inselkarten, Religion, Handelsrouten, Zufriedenheit,
+Spionage, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
+
+## 3. Spielregeln
+
+### 3.1 Ablauf einer Runde
+
+1. Du bewegst Einheiten, wählst Bauaufträge und Forschung, in beliebiger Reihenfolge.
+2. „Runde beenden“ ist erst aktiv, wenn nichts mehr offen ist. Vorher springt derselbe Knopf
+   zur nächsten offenen Entscheidung.
+3. Die Computervölker ziehen.
+4. Erträge werden verrechnet: Wachstum, Produktion, Gold, Forschung, Heilung.
+
+### 3.2 Karte
+
+Sechseckfelder. Unbekanntes ist verdeckt, bereits Gesehenes ohne Sichtkontakt ist abgedunkelt.
+
+| Gelände | Nahrung | Produktion | Gold | Bewegung | Besonderheit |
+|---|---|---|---|---|---|
+| Grasland | 2 | 0 | 0 | 1 | |
+| Ebene | 1 | 1 | 0 | 1 | |
+| Tundra | 1 | 0 | 0 | 1 | |
+| Wüste | 0 | 0 | 0 | 1 | |
+| Hügel | 0 | 2 | 0 | 2 | +3 Kampfstärke für Verteidiger |
+| Küste | 1 | 0 | 1 | – | nicht betretbar, von Städten nutzbar |
+| Gebirge | 0 | 0 | 0 | – | nicht betretbar, Sichthindernis |
+
+**Wald** liegt auf Grasland, Ebene oder Tundra: +1 Produktion, Bewegung 2, +3 Kampfstärke für Verteidiger.
+
+**Vorkommen:** Weizen (+1 Nahrung), Fisch (+1 Nahrung), Gold (+2 Gold), Pferde und Eisen
+(je +1 Produktion, Voraussetzung für bestimmte Einheiten).
+
+### 3.3 Städte
+
+- **Gründung:** durch Siedler, Mindestabstand 3 Felder zur nächsten Stadt.
+- **Ertrag:** Jeder Einwohner bearbeitet ein Feld im Umkreis von 2, ab 6 Einwohnern im Umkreis von 3.
+  Das Stadtfeld liefert immer 2 Nahrung und 1 Produktion.
+- **Wachstum:** Jeder Einwohner verbraucht 2 Nahrung. Der Überschuss füllt einen Speicher;
+  die nächste Größe kostet `12 + 6 × (Einwohner − 1)`.
+- **Schwerpunkt statt Kleinarbeit:** Du wählst Ausgewogen, Wachstum, Produktion, Gold oder Forschung,
+  das Spiel verteilt die Einwohner. Einzelne Felder lassen sich von Hand festlegen.
+- **Bremse gegen endloses Ausbreiten:** Die n-te Stadt kostet n − 1 Gold Unterhalt pro Runde.
+- **Verteidigung:** 200 Lebenspunkte und eigener Fernangriff mit Reichweite 2.
+  Einnehmen können sie nur Nahkampfeinheiten.
+
+| Gebäude | Kosten | Wirkung | Technologie |
+|---|---|---|---|
+| Palast | – | +3 Produktion, +3 Gold, +2 Forschung; nur Hauptstadt | Start |
+| Kornspeicher | 35 | +2 Nahrung | Töpferei |
+| Kaserne | 40 | neue Landeinheiten starten mit einer Beförderung | Bronze |
+| Bibliothek | 45 | +1 Forschung je 2 Einwohner | Schrift |
+| Stadtmauer | 45 | +100 Lebenspunkte, +8 Stadtstärke | Mauerwerk |
+| Markt | 60 | +3 Gold, +25 % Gold | Währung |
+| Tempel | 60 | +2 Forschung, Stadtgrenze wächst doppelt so schnell | Philosophie |
+| Werkstatt | 90 | +2 Produktion, +15 % Produktion | Ingenieurwesen |
+| Universität | 110 | +50 % Forschung | Bildung |
+
+### 3.4 Einheiten
+
+Pro Feld stehen höchstens eine Kampf- und eine zivile Einheit.
+
+| Einheit | Kosten | Stärke | Fernkampf | Bewegung | Benötigt |
+|---|---|---|---|---|---|
+| Siedler | 40 und 1 Einwohner | – | – | 2 | Start |
+| Arbeiter | 30 | – | – | 2 | Start |
+| Kundschafter | 15 | 10 | – | 3 | Start |
+| Krieger | 20 | 20 | – | 2 | Start |
+| Bogenschütze | 28 | 15 | 25 | 2 | Bogenschießen |
+| Speerkämpfer | 30 | 25, +10 gegen Reiter | – | 2 | Bronze |
+| Reiter | 42 | 34 | – | 4 | Reiten, Pferde |
+| Schwertkämpfer | 42 | 36 | – | 2 | Eisen (Technologie und Vorkommen) |
+| Katapult | 50 | 20 | 32, +10 gegen Städte | 2 | Mathematik |
+| Armbrustschütze | 60 | 30 | 42 | 2 | Mechanik |
+| Ritter | 75 | 48 | – | 4 | Rittertum, Pferde |
+
+Fernkampf hat Reichweite 2. Nach 15 und weiteren 30 Erfahrungspunkten gibt es eine Beförderung
+(Angriff, Verteidigung oder Heilung).
+
+### 3.5 Kampf
+
+Jede Einheit hat 100 Lebenspunkte. Für beide Seiten gilt:
+
+```
+Schaden = 30 × e^(0,04 × (eigene Stärke − gegnerische Stärke)) × Zufall(0,85 … 1,15)
+```
+
+Gleich starke Einheiten nehmen sich also rund 30 Punkte ab. Ein Schwertkämpfer (36) fügt einem
+Krieger (20) rund 57 zu und erhält rund 16. Fernkämpfer erleiden keinen Gegenschaden.
+Verschanzen gibt +3 pro Runde, höchstens +6.
+
+**Vor jedem Angriff siehst du die Schadensspanne für beide Seiten.** Das Ergebnis steht mit dem
+Spielstand fest: Neu laden ändert den Zufall nicht.
+
+### 3.6 Arbeiter
+
+Bauernhof (+1 Nahrung), Mine (+1 Produktion auf Hügeln), Weide (Pferde), Straße (halbe
+Bewegungskosten), Wald roden (einmalig 20 Produktion). Arbeiter lassen sich pro Auftrag steuern
+oder automatisch arbeiten.
+
+### 3.7 Technologien
+
+| Zeitalter | Technologie | Voraussetzung | Kosten | Schaltet frei |
+|---|---|---|---|---|
+| Antike | Ackerbau | – | Start | Bauernhof |
+| | Töpferei | Ackerbau | 20 | Kornspeicher |
+| | Tierzucht | Ackerbau | 25 | Weide, Pferde sichtbar |
+| | Bogenschießen | Ackerbau | 25 | Bogenschütze |
+| | Bergbau | Ackerbau | 25 | Mine, Wald roden |
+| | Schrift | Töpferei | 40 | Bibliothek |
+| | Bronze | Bergbau | 40 | Speerkämpfer, Kaserne |
+| Klassik | Mauerwerk | Bergbau | 70 | Stadtmauer |
+| | Reiten | Tierzucht | 80 | Reiter, Straße |
+| | Eisen | Bronze | 90 | Schwertkämpfer, Eisen sichtbar |
+| | Währung | Schrift | 90 | Markt |
+| | Philosophie | Schrift | 100 | Tempel |
+| | Mathematik | Schrift, Mauerwerk | 110 | Katapult |
+| Mittelalter | Ingenieurwesen | Mathematik | 170 | Werkstatt |
+| | Rittertum | Reiten, Eisen | 180 | Ritter |
+| | Mechanik | Mathematik, Eisen | 190 | Armbrustschütze |
+| | Bildung | Philosophie, Währung | 200 | Universität |
+| | Astronomie | Bildung, Ingenieurwesen | 260 | Projekt „Große Sternwarte“ |
+
+### 3.8 Sieg
+
+- **Eroberung:** Du hältst die Hauptstädte aller Gegner.
+- **Wissenschaft:** Du vollendest die Große Sternwarte (300 Produktion). Alle Gegner werden beim
+  Baubeginn gewarnt und können die Stadt angreifen.
+- **Punkte:** Nach Runde 150 gewinnt, wer aus Einwohnern, Städten, Technologien und Gebieten
+  die meisten Punkte hat.
+
+### 3.9 Völker
+
+| Volk | Vorteil |
+|---|---|
+| Rom | Gebäude kosten 15 % weniger, wenn sie in der Hauptstadt schon stehen |
+| Ägypten | Bauernhöfe geben zusätzlich +1 Gold |
+| Griechenland | erste Technologie jedes neuen Zeitalters kostet die Hälfte |
+| Kelten | keine erhöhten Bewegungskosten im Wald |
+
+### 3.10 Computergegner
+
+Jedes Volk bewertet jede Runde seine Lage und verfolgt ein Ziel: ausbreiten, aufbauen, rüsten,
+angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mit dem höchsten Nutzen.
+
+- Der Computer spielt nach denselben Regeln und sieht nur, was er aufgedeckt hat.
+- **Schwierigkeit:** Leicht (−20 % Erträge), Normal (gleiche Bedingungen), Schwer (+25 % Erträge).
+  Der Bonus wird im Spiel offen angezeigt.
+
+## 4. Bedienung auf dem iPhone
+
+```
+┌─────────────────────────┐
+│ ● 42 (+5)  ⚗ 12  Rd. 37 │  Gold, Forschung, Runde
+├─────────────────────────┤
+│                         │
+│                         │
+│    Karte: schieben,     │
+│    zoomen, antippen     │
+│                         │
+│                         │
+├─────────────────────────┤
+│ Krieger  100/100  ▸▸    │  Leiste zur Auswahl
+│ [Verschanzen] [Warten]  │
+├─────────────────────────┤
+│ Forschung  [ Weiter ▸ ] │  großer Knopf in Daumennähe
+└─────────────────────────┘
+```
+
+- **Zwei Tipper statt Fehlgriff:** Der erste Tipp auf ein Zielfeld zeigt Weg oder Kampfvorschau,
+  der zweite führt aus.
+- Bewegungen lassen sich zurücknehmen, solange dabei nichts Neues aufgedeckt wurde.
+- Bedienflächen sind mindestens 44 × 44 Punkt groß, Aussparung und Home-Balken bleiben frei.
+- Hochformat ist die Hauptansicht, Querformat funktioniert ebenfalls.
+- Völker unterscheiden sich durch Farbe **und** Symbol, damit Farbsehschwäche kein Hindernis ist.
+- Die ersten Runden erklären sich durch kurze Hinweise, die sich abschalten lassen.
+
+**Grafik:** eigene, flache Zeichnungen im Stil einer Landkarte, direkt im Code erzeugt.
+Name, Grafiken und Texte von Civilization werden nicht verwendet; Spielideen wie Städte, Runden und
+Technologiebaum darf man aufgreifen.
+
+## 5. Technik
+
+### 5.1 Entscheidung: Web-App statt App-Store-App
+
+| | Web-App (gewählt) | Native App mit Swift |
+|---|---|---|
+| Entwicklung | auf jedem Rechner, auch hier in der Cloud | Mac mit Xcode nötig |
+| Aufs iPhone | Link in Safari öffnen, „Zum Home-Bildschirm“ | App Store oder TestFlight, kostenpflichtiges Entwicklerkonto |
+| Updates | sofort | über Apple |
+| Offline, Vollbild | ja | ja |
+| Schwächen | keine Vibration, kein App-Store-Eintrag | |
+
+Für ein rundenbasiertes 2D-Spiel reicht die Leistung von Safari. Soll das Spiel später in den App
+Store, lässt sich derselbe Code mit Capacitor als App verpacken. Dafür werden dann Mac und
+Entwicklerkonto gebraucht.
+
+### 5.2 Aufbau
+
+TypeScript, Vite, Zeichnung mit Canvas 2D, Menüs mit HTML/CSS, Tests mit Vitest. Keine Spiele-Engine.
+
+```
+src/
+  engine/   Spielregeln, ohne jede Anzeige
+  data/     Einheiten, Gebäude, Technologien als Tabellen
+  ai/       Computergegner, nutzt dieselben Befehle wie der Mensch
+  ui/       Karte, Gesten, Menüs
+  storage/  Spielstände
+tests/
+```
+
+Drei Grundsätze:
+
+1. **Regeln getrennt von der Anzeige.** Jede Handlung ist ein Befehl, etwa `moveUnit` oder
+   `foundCity`, den die Engine prüft und ausführt. So lassen sich die Regeln ohne iPhone testen.
+2. **Wiederholbarer Zufall.** Gleicher Startwert und gleiche Befehle ergeben dieselbe Partie.
+   Fehler lassen sich dadurch exakt nachstellen.
+3. **Balance durch Simulation.** Computervölker spielen viele Partien ohne Anzeige gegeneinander.
+   Daraus sehen wir, ob ein Volk, eine Einheit oder ein Siegweg zu stark ist.
+
+### 5.3 Spielstände
+
+Gespeichert wird nach jeder Handlung auf dem Gerät (IndexedDB): ein automatischer Stand und drei
+eigene. Weil Browserdaten verloren gehen können, lässt sich ein Spielstand als Datei sichern und
+wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
+
+## 6. Etappen
+
+Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
+
+| Etappe | Inhalt | Fertig, wenn … |
+|---|---|---|
+| 1. Karte | Projektgerüst, Kartenerzeugung, Schieben und Zoomen, Einheiten bewegen, verdeckte Karte | das Spiel offline vom Home-Bildschirm startet und ein Kundschafter die Karte aufdeckt |
+| 2. Aufbau | Städte, Wachstum, Produktion, Arbeiter, Forschung, Speichern | man 150 Runden allein durchspielen und jederzeit fortsetzen kann |
+| 3. Gegner | Kampf, Computervölker, Krieg und Frieden, alle Siegwege | eine Partie gewonnen und verloren werden kann |
+| 4. Feinschliff | Balance, Einstiegshilfe, Töne, Schwierigkeitsgrade | jemand ohne Erklärung eine Partie spielen kann |
+| 5. Erweiterungen | Schiffe und Inseln, Zufriedenheit, Handel, weitere Zeitalter | nach Wunsch |
+
+**Größte Risiken:** ein überzeugender Computergegner (deshalb früh in Simulationen testen) und
+Übersicht auf dem kleinen Bildschirm (deshalb schon Etappe 1 auf dem echten Gerät prüfen).
+
+## 7. Deine Entscheidungen
+
+Ohne andere Rückmeldung gilt jeweils die Vorgabe.
+
+| Frage | Vorgabe | Alternative |
+|---|---|---|
+| Verteilung | Web-App | App Store |
+| Ausrichtung | Hochformat zuerst | Querformat zuerst |
+| Partielänge | 1,5–2 Stunden | länger, mit mehr Zeitaltern |
+| Szenario | historische Völker | Fantasy oder Weltraum |
+| Name | Zeitalter | dein Vorschlag |
