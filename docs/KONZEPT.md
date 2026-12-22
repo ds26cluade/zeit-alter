@@ -50,6 +50,10 @@ Sechseckfelder. Unbekanntes ist verdeckt, bereits Gesehenes ohne Sichtkontakt is
 | Küste | 1 | 0 | 1 | – | nicht betretbar, von Städten nutzbar |
 | Gebirge | 0 | 0 | 0 | – | nicht betretbar, Sichthindernis |
 
+**Bewegung:** Eine Einheit darf jedes begehbare Feld betreten, solange sie noch Bewegungspunkte hat,
+auch wenn das Feld mehr kostet als übrig ist. Ferne Ziele läuft sie in den nächsten Runden selbst an.
+Alle Einheiten sehen 2 Felder weit.
+
 **Wald** liegt auf Grasland, Ebene oder Tundra: +1 Produktion, Bewegung 2, +3 Kampfstärke für Verteidiger.
 
 **Vorkommen:** Weizen (+1 Nahrung), Fisch (+1 Nahrung), Gold (+2 Gold), Pferde und Eisen
@@ -249,6 +253,9 @@ eigene. Weil Browserdaten verloren gehen können, lässt sich ein Spielstand als
 wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
+
+**Stand:** Etappe 1 ist programmiert und wartet auf die Probe auf dem iPhone. Bis Etappe 2 gibt es genau einen
+automatischen Spielstand (localStorage), damit eine Partie den App-Wechsel übersteht.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 

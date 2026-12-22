@@ -1,0 +1,127 @@
+:root {
+  --ink: #22333b;
+  --paper: #fff;
+  --muted: #53646c;
+  --rule: #d5dcde;
+  --signal: #c81e26;
+  --top: env(safe-area-inset-top, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --left: env(safe-area-inset-left, 0px);
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; }
+body {
+  background: #eceeed;
+  color: var(--ink);
+  font: 16px/1.4 -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+#top {
+  position: fixed;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: var(--top) calc(6px + var(--right)) 0 calc(16px + var(--left));
+  background: var(--ink);
+  color: #dbe3e5;
+}
+#top b { color: #fff; font-variant-numeric: tabular-nums; }
+#top button { margin-left: auto; width: 48px; height: 44px; padding: 0; border: 0; background: none; color: #fff; }
+#top svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; vertical-align: middle; }
+
+button {
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+button:active { background: #e3e9ea; }
+#top button:active { background: rgba(255, 255, 255, .15); }
+button.primary { border-color: var(--signal); background: var(--signal); color: #fff; }
+button.primary:active { background: #a3161d; }
+button:focus-visible { outline: 3px solid #1a73c7; outline-offset: 2px; }
+
+#panel {
+  position: fixed;
+  inset: auto 0 0;
+  display: grid;
+  gap: 10px;
+  padding: 12px calc(16px + var(--right)) calc(12px + var(--bottom)) calc(16px + var(--left));
+  background: var(--paper);
+  border-top: 2px solid var(--ink);
+}
+#info { min-height: 46px; }
+#info h1 { font-size: 17px; line-height: 1.35; }
+#info p { color: var(--muted); font-size: 15px; line-height: 1.35; }
+#info h1, #info p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#info { min-width: 0; }
+#actions { display: flex; gap: 8px; }
+#actions:not(:has(button:not([hidden]))) { display: none; }
+#actions button { flex: 1; min-height: 44px; font-size: 15px; }
+#next { width: 100%; font-size: 18px; min-height: 52px; }
+
+#toast {
+  position: fixed;
+  top: calc(56px + var(--top));
+  left: 50%;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 32px));
+  transform: translate(-50%, -8px);
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s, transform .18s;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+dialog {
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100% - 32px - var(--top) - var(--bottom));
+  margin: auto;
+  padding: 20px;
+  overflow-y: auto;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+}
+dialog[open] { display: grid; gap: 12px; }
+dialog::backdrop { background: rgba(34, 51, 59, .55); }
+dialog h2:focus { outline: none; }
+dialog h2 { scroll-margin-top: 20px;  font-size: 21px; line-height: 1.25; }
+dialog ul { display: grid; gap: 9px; padding: 0; list-style: none; }
+dialog .fine { color: var(--muted); font-size: 14px; }
+
+/* Querformat: Leiste rechts, damit die Karte ihre Höhe behält. */
+@media (orientation: landscape) and (max-height: 560px), (min-width: 760px) {
+  #panel {
+    inset: auto calc(12px + var(--right)) calc(12px + var(--bottom)) auto;
+    width: 300px;
+    padding: 12px;
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+  }
+  #toast { left: calc((100vw - 300px) / 2); max-width: calc(100vw - 380px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #toast { transition: none; }
+}

@@ -1,0 +1,90 @@
+import { UNITS } from '../data/units';
+import { neighbors } from './hex';
+import { moveCost } from './state';
+import type { GameState, Unit } from './state';
+import { visibleTiles } from './visibility';
+
+/**
+ * Bewegungskosten aus Sicht des Spielers. Unbekannte Felder gelten als eben,
+ * damit die Wegsuche nichts über verdecktes Gelände verrät.
+ */
+function knownCosts(state: GameState, unit: Unit): (i: number) => number | null {
+  const { explored } = state.players[unit.owner]!;
+  const visible = visibleTiles(state, unit.owner);
+  const blocked = new Set<number>();
+  for (const o of state.units) {
+    if (o.id !== unit.id && (o.owner === unit.owner || visible.has(o.pos))) blocked.add(o.pos);
+  }
+  return (i) => {
+    if (blocked.has(i)) return null;
+    return explored[i] ? moveCost(state.map.tiles[i]!) : 1;
+  };
+}
+
+/** Günstigste Wege ab der Einheit. Bricht ab, sobald `target` erreicht ist. */
+function search(state: GameState, unit: Unit, target: number, limit: number) {
+  const cost = knownCosts(state, unit);
+  const dist = new Map<number, number>([[unit.pos, 0]]);
+  const prev = new Map<number, number>();
+  // Alle Kosten sind kleine ganze Zahlen, daher genügt eine Warteschlange je Entfernung.
+  const buckets: number[][] = [[unit.pos]];
+  for (let d = 0; d < buckets.length && d <= limit; d++) {
+    for (const i of buckets[d] ?? []) {
+      if (dist.get(i) !== d) continue;
+      if (i === target) return { dist, prev };
+      for (const n of neighbors(state.map, i)) {
+        const c = cost(n);
+        if (c === null) continue;
+        const nd = d + c;
+        if (nd < (dist.get(n) ?? Infinity)) {
+          dist.set(n, nd);
+          prev.set(n, i);
+          (buckets[nd] ??= []).push(n);
+        }
+      }
+    }
+  }
+  return { dist, prev };
+}
+
+export interface PathStep {
+  tile: number;
+  /** Runde, in der das Feld erreicht wird: 0 = diese Runde. */
+  turn: number;
+}
+
+/** Anzahl der Runden bis zu einem Wegfeld. Die laufende zählt nur mit, wenn die Einheit noch ziehen kann. */
+export function roundsUntil(unit: Unit, step: PathStep): number {
+  return step.turn + (unit.moves > 0 ? 1 : 0);
+}
+
+/** Bester bekannter Weg ohne das Startfeld oder `null`, wenn es keinen gibt. */
+export function findPath(state: GameState, unit: Unit, target: number): PathStep[] | null {
+  if (target === unit.pos) return null;
+  const { prev } = search(state, unit, target, Infinity);
+  if (!prev.has(target)) return null;
+  const tiles: number[] = [];
+  for (let i = target; i !== unit.pos; i = prev.get(i)!) tiles.push(i);
+  tiles.reverse();
+
+  const cost = knownCosts(state, unit);
+  let left = unit.moves;
+  let turn = 0;
+  return tiles.map((tile) => {
+    if (left <= 0) {
+      turn++;
+      left = UNITS[unit.type].moves;
+    }
+    left -= cost(tile)!;
+    return { tile, turn };
+  });
+}
+
+/** Felder, die in dieser Runde nach aktuellem Wissen erreichbar sind. Ein Restpunkt genügt für jedes Feld. */
+export function reachableTiles(state: GameState, unit: Unit): Set<number> {
+  const out = new Set<number>();
+  if (unit.moves <= 0) return out;
+  const { dist } = search(state, unit, -1, unit.moves - 1);
+  for (const i of dist.keys()) if (i !== unit.pos) out.add(i);
+  return out;
+}
