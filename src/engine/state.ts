@@ -1,4 +1,5 @@
 import type { BuildId, BuildingId } from '../data/buildings';
+import type { CivId } from '../data/civs';
 import { WORKS } from '../data/improvements';
 import type { ImprovementId, WorkId } from '../data/improvements';
 import type { TechId } from '../data/techs';
@@ -8,7 +9,7 @@ import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
 import type { Grid } from './hex';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const LAST_TURN = 150;
 
 export interface Tile {
@@ -43,7 +44,15 @@ export interface Unit {
   work: { kind: WorkId; left: number } | null;
   /** Arbeiter sucht sich seine Aufträge selbst. */
   auto: boolean;
+  xp: number;
+  promotions: PromotionId[];
+  /** Runden in Verschanzung, höchstens 2. */
+  dug: number;
+  /** Hat in dieser Runde gezogen oder gekämpft und heilt deshalb nicht. */
+  acted: boolean;
 }
+
+export type PromotionId = 'attack' | 'defense' | 'healing';
 
 export type Focus = 'balanced' | 'growth' | 'production' | 'gold' | 'science';
 
@@ -65,10 +74,17 @@ export interface City {
   /** Fortschritt bis zum nächsten Feld und Anzahl bisher gewonnener Felder. */
   border: number;
   claimed: number;
+  hp: number;
+  /** Hat in dieser Runde schon geschossen. */
+  fired: boolean;
+  /** Wurde in dieser Runde angegriffen und erholt sich deshalb nicht. */
+  hit: boolean;
+  /** Volk, dessen ursprüngliche Hauptstadt das ist. */
+  capitalOf: number | null;
 }
 
 export interface Player {
-  name: string;
+  civ: CivId;
   techs: TechId[];
   research: TechId | null;
   /** Angesammelte Forschung, bleibt beim Wechsel des Ziels erhalten. */
@@ -80,17 +96,34 @@ export interface Player {
   explored: number[];
 }
 
-export type Outcome = { reason: 'science' | 'time'; player: number };
+/** Verhältnis zweier Völker, `a` ist der kleinere Index. */
+export interface Relation {
+  a: number;
+  b: number;
+  met: boolean;
+  war: boolean;
+  /** Runde, in der der jetzige Zustand begann. */
+  since: number;
+  /** Bis zu dieser Runde schützt ein Friedensvertrag. */
+  truce: number;
+}
+
+/** `player` ist der Sieger. Bei `eliminated` hat er den Menschen ausgelöscht. */
+export type Outcome = { reason: 'science' | 'time' | 'conquest' | 'eliminated'; player: number };
 
 /** Vollständiger Spielstand, enthält nur JSON-taugliche Werte. */
 export interface GameState {
   version: typeof SAVE_VERSION;
   seed: number;
-  /** Fortlaufender Zufallszustand für Spielereignisse. */
+  /** Fortlaufender Zufallszustand für Spielereignisse. Neu laden ändert Kämpfe deshalb nicht. */
   rng: number;
   turn: number;
   map: GameMap;
+  /** Spieler 0 ist der Mensch. */
   players: Player[];
+  relations: Relation[];
+  /** Völker, die dem Menschen gerade Frieden anbieten. */
+  offers: number[];
   units: Unit[];
   cities: City[];
   nextId: number;
@@ -98,14 +131,14 @@ export interface GameState {
 }
 
 /** Bewegungskosten des Feldes ohne Straße, `null` heißt nicht betretbar. */
-export function moveCost(tile: Tile): number | null {
+export function moveCost(tile: Tile, civ?: CivId): number | null {
   const base = TERRAIN[tile.terrain].moveCost;
-  return base !== null && tile.forest ? Math.max(base, FOREST.moveCost) : base;
+  return base !== null && tile.forest && civ !== 'celts' ? Math.max(base, FOREST.moveCost) : base;
 }
 
 /** Kosten eines Schritts. Zwischen zwei Straßenfeldern halbieren sie sich. */
-export function stepCost(map: GameMap, from: number, to: number): number | null {
-  const cost = moveCost(map.tiles[to]!);
+export function stepCost(map: GameMap, from: number, to: number, civ: CivId): number | null {
+  const cost = moveCost(map.tiles[to]!, civ);
   return cost !== null && map.tiles[from]!.road && map.tiles[to]!.road ? cost / 2 : cost;
 }
 
@@ -126,6 +159,12 @@ export function tileYields(tile: Tile, resource: ResourceId | undefined): Yields
   };
 }
 
+/** Ertrag eines Feldes für ein Volk: nur bekannte Vorkommen, mit Volksvorteil. */
+export function playerYields(player: Player, tile: Tile): Yields {
+  const y = tileYields(tile, knownResource(player, tile));
+  return player.civ === 'egypt' && tile.improvement === 'farm' ? { ...y, gold: y.gold + 1 } : y;
+}
+
 export const cityAt = (state: GameState, tile: number): City | undefined => state.cities.find((c) => c.pos === tile);
 export const cityById = (state: GameState, id: number | undefined): City | undefined => state.cities.find((c) => c.id === id);
 
@@ -133,6 +172,13 @@ export const cityById = (state: GameState, id: number | undefined): City | undef
 export function tileOwner(state: GameState, tile: number): number | null {
   return cityById(state, state.map.tiles[tile]!.city)?.owner ?? null;
 }
+
+export function relation(state: GameState, a: number, b: number): Relation | undefined {
+  const [x, y] = a < b ? [a, b] : [b, a];
+  return state.relations.find((r) => r.a === x && r.b === y);
+}
+
+export const atWar = (state: GameState, a: number, b: number): boolean => !!relation(state, a, b)?.war;
 
 /** Einheit wartet noch auf eine Entscheidung. */
 export function needsOrders(u: Unit): boolean {

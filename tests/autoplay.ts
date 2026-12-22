@@ -42,7 +42,7 @@ export function autoTurn(start: GameState, log?: GameEvent[]): GameState {
   }
   for (const { id } of s.cities) {
     const city = s.cities.find((c) => c.id === id)!;
-    const price = buyPrice(city);
+    const price = buyPrice(s, city);
     if (price !== null && price >= 30 && price <= s.players[0]!.gold - 10) s = must(s, { type: 'buy', cityId: id }, log);
   }
   const tech = s.players[0]!.research ? null : suggestResearch(s, 0);

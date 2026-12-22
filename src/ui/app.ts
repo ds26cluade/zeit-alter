@@ -7,17 +7,21 @@ import { UNITS } from '../data/units';
 import {
   assignCitizens, borderCost, buyPrice, cityYields, foundingObstacle, nextClaim, playerIncome, turnsToBuild, turnsToGrow, workableTiles,
 } from '../engine/city';
+import { attackOptions, cityStrength, cityTargets, damageRange, maxCityHp, openPromotions, PROMOTIONS, targetAt } from '../engine/combat';
+import type { CityShot, Forecast } from '../engine/combat';
 import { applyCommand } from '../engine/commands';
 import type { Command, GameEvent } from '../engine/commands';
+import { isAlive } from '../engine/diplomacy';
 import { toPixel } from '../engine/hex';
 import { newGame } from '../engine/newGame';
+import type { GameOptions } from '../engine/newGame';
 import { findPath, reachableTiles, roundsUntil } from '../engine/path';
 import type { PathStep } from '../engine/path';
 import { researchOptions, turnsToResearch } from '../engine/research';
 import {
-  LAST_TURN, cityAt, exploredShare, knownResource, moveCost, needsOrders, possibleWorks, score, tileYields,
+  LAST_TURN, atWar, cityAt, exploredShare, knownResource, moveCost, needsOrders, playerYields, possibleWorks, relation, score, tileOwner,
 } from '../engine/state';
-import type { City, Focus, GameState, Unit } from '../engine/state';
+import type { City, Focus, GameState, PromotionId, Unit } from '../engine/state';
 import { visibleTiles } from '../engine/visibility';
 import { loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
@@ -25,28 +29,33 @@ import { chooseBuild, chooseResearch, unlocks } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed } from './format';
 import { attachGestures } from './gestures';
+import { peopleOf, relationText, setupNewGame, showPeoples } from './peoples';
+import { applyEvent, stageOf, worthShowing } from './playback';
 import { draw, tileAt } from './renderer';
 import type { Scene } from './renderer';
 import { setupSaves } from './saveDialog';
 
 const PLAYER = 0;
 const STEP_MS = 170;
-const HELP_KEY = 'zeitalter.hilfe-2';
-/** Spielstand aus Etappe 1, dessen Regeln es nicht mehr gibt. */
-const OLD_SAVE_KEY = 'zeitalter.autosave';
+/** Fremde Schritte laufen schneller, damit die Züge der Gegner nicht aufhalten. */
+const FOREIGN_STEP_MS = 90;
+const COMBAT_MS = 750;
+const DEFAULTS: GameOptions = { civ: 'rome', rivals: 2 };
+const HELP_KEY = 'zeitalter.hilfe-3';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
 };
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-type StepEvent = Extract<GameEvent, { type: 'step' }>;
+type Attack = { kind: 'unit'; tile: number; plan: Forecast } | { kind: 'city'; tile: number; plan: CityShot };
 
 export async function startApp(): Promise<void> {
   const canvas = $<HTMLCanvasElement>('map');
   const ctx = canvas.getContext('2d', { alpha: false })!;
 
-  let game: GameState = (await loadSlot('auto').catch(() => null)) ?? newGame(randomSeed());
+  const saved = await loadSlot('auto').catch(() => null);
+  let game: GameState = saved ?? newGame(randomSeed(), DEFAULTS);
   // Alle Karten sind gleich groß, eine Kamera genügt also für jede Partie.
   const camera = new Camera(game.map);
   // Höchstens eines davon ist gesetzt.
@@ -59,9 +68,15 @@ export async function startApp(): Promise<void> {
   let mover: { unitId: number; target: number } | null = null;
   /** Stand vor dem letzten Zug, solange er sich zurücknehmen lässt. */
   let undoState: GameState | null = null;
-  let hidden = new Set<number>();
+  /** Vorgemerkter Angriff der gewählten Einheit oder Stadt. */
+  let aim: Attack | null = null;
+  /** Zwischenstand, während die Ereignisse einer Runde gezeigt werden. */
+  let stage: GameState | null = null;
   let moving: Scene['moving'] = null;
+  let hits: Scene['hits'] = [];
+  let hitProgress = 0;
   let animating = false;
+  let skipping = false;
   let cameraFlight = 0;
   let warnedAboutSaving = false;
   let scene: Scene;
@@ -69,10 +84,11 @@ export async function startApp(): Promise<void> {
   const unitById = (id: number | null): Unit | null => game.units.find((u) => u.id === id) ?? null;
   const cityById = (id: number | null): City | null => game.cities.find((c) => c.id === id) ?? null;
   const waitingUnits = (): Unit[] => game.units.filter((u) => u.owner === PLAYER && needsOrders(u));
+  const promotable = (): Unit[] => game.units.filter((u) => u.owner === PLAYER && openPromotions(u) > 0);
   const idleCities = (): City[] => game.cities.filter((c) => c.owner === PLAYER && !c.build);
   const needsResearch = (): boolean => {
     const p = game.players[PLAYER]!;
-    return game.cities.length > 0 && !p.research && researchOptions(p).length > 0;
+    return game.cities.some((c) => c.owner === PLAYER) && !p.research && researchOptions(p).length > 0;
   };
   const at = (tile: number) => toPixel(game.map, tile, HEX);
 
@@ -82,9 +98,20 @@ export async function startApp(): Promise<void> {
   function redraw(): void {
     frame ||= requestAnimationFrame(() => {
       frame = 0;
-      scene.moving = moving;
+      Object.assign(scene, { moving, hits, hitProgress });
       draw(ctx, camera, canvas.width / camera.width, scene);
     });
+  }
+
+  /** Angriffe, die der gewählten Einheit oder Stadt gerade offenstehen. */
+  function attacks(): Map<number, Attack> {
+    const out = new Map<number, Attack>();
+    if (game.outcome || animating) return out;
+    const unit = unitById(unitId);
+    const city = cityById(cityId);
+    if (unit) for (const [tile, plan] of attackOptions(game, unit)) out.set(tile, { kind: 'unit', tile, plan });
+    if (city) for (const [tile, plan] of cityTargets(game, city)) out.set(tile, { kind: 'city', tile, plan });
+    return out;
   }
 
   function updateScene(): void {
@@ -92,13 +119,16 @@ export async function startApp(): Promise<void> {
     const city = cityById(cityId);
     const reachable = unit && !animating ? reachableTiles(game, unit) : null;
     const settling = unit?.type === 'settler' && !animating;
+    const state = stage ?? game;
     scene = {
-      state: game, player: PLAYER, visible: visibleTiles(game, PLAYER), hidden, moving, infoTile,
+      state, player: PLAYER, visible: visibleTiles(state, PLAYER), moving, infoTile, hits, hitProgress,
       selected: unit,
       reachable: reachable?.size ? reachable : null,
-      path: animating ? null : (pending?.path ?? orderPath(unit)),
+      path: animating || aim ? null : (pending?.path ?? orderPath(unit)),
       city: city && !animating ? { city, workable: workableTiles(game, city), worked: new Set(assignCitizens(game, city).tiles) } : null,
       site: settling ? suggestSite(game, PLAYER, unit.pos, unit) : null,
+      targets: new Set(attacks().keys()),
+      aim: aim?.tile ?? null,
     };
   }
 
@@ -158,6 +188,7 @@ export async function startApp(): Promise<void> {
     cityId = target?.city?.id ?? null;
     infoTile = target?.tile ?? null;
     pending = null;
+    aim = null;
     mover = null;
     refresh();
     const pos = target?.unit?.pos ?? target?.city?.pos;
@@ -179,19 +210,20 @@ export async function startApp(): Promise<void> {
     if (!game.players[PLAYER]!.explored[i]) return { title: 'Unbekanntes Gebiet', text: 'Schicke eine Einheit hin, um es aufzudecken.' };
     const t = game.map.tiles[i]!;
     const resource = knownResource(game.players[PLAYER]!, t);
-    const y = tileYields(t, resource);
+    const y = playerYields(game.players[PLAYER]!, t);
+    const owner = tileOwner(game, i);
     const parts = [
       y.food && `${y.food} Nahrung`,
       y.production && `${y.production} Produktion`,
       y.gold && `${y.gold} Gold`,
     ].filter(Boolean);
-    const cost = moveCost(t);
+    const cost = moveCost(t, game.players[PLAYER]!.civ);
     return {
       title: [
         TERRAIN[t.terrain].name, t.forest && FOREST.name, resource && RESOURCES[resource].name,
         t.improvement && WORKS[t.improvement].name, t.road && !cityAt(game, i) && 'Straße',
       ].filter(Boolean).join(', '),
-      text: `${parts.join(', ') || 'Kein Ertrag'} · ${cost === null ? 'nicht betretbar' : `Bewegung ${cost}`}`,
+      text: `${parts.join(', ') || 'Kein Ertrag'} · ${cost === null ? 'nicht betretbar' : `Bewegung ${cost}`}${owner !== null && owner !== PLAYER ? ` · Gebiet der ${peopleOf(game, owner)}` : ''}`,
     };
   }
 
@@ -204,7 +236,7 @@ export async function startApp(): Promise<void> {
       : u.skipped ? 'setzt diese Runde aus'
       : `Bewegung ${decimal(u.moves)} von ${UNITS[u.type].moves}`;
     const city = cityAt(game, u.pos);
-    return { title: UNITS[u.type].name, text: `${status} · ${city ? city.name : describeTile(u.pos).title}` };
+    return { title: `${UNITS[u.type].name}${u.hp < 100 ? `, ${u.hp} Leben` : ''}`, text: `${status} · ${city ? city.name : describeTile(u.pos).title}` };
   }
 
   function describeCity(city: City): { title: string; text: string } {
@@ -212,11 +244,44 @@ export async function startApp(): Promise<void> {
     const { surplus } = cityYields(game, city);
     const growth = grow !== null ? `wächst in ${rounds(grow)}` : surplus < 0 ? 'hungert' : 'wächst nicht';
     const border = Math.ceil((borderCost(city.claimed) - city.border) / (city.buildings.includes('temple') ? 2 : 1));
-    return { title: `${city.name}, ${people(city.pop)}`, text: nextClaim(game, city) === null ? growth : `${growth} · Gebiet in ${Math.max(1, border)}` };
+    const damaged = city.hp < maxCityHp(city) ? ` · Leben ${city.hp} von ${maxCityHp(city)}` : '';
+    return { title: `${city.name}, ${people(city.pop)}`, text: damaged ? growth + damaged : nextClaim(game, city) === null ? growth : `${growth} · Gebiet in ${Math.max(1, border)}` };
+  }
+
+  /** Fremde Einheit oder Stadt auf einem Feld, soweit man sie gerade sieht. */
+  function foreignAt(tile: number): { owner: number; title: string; text: string } | null {
+    if (!game.players[PLAYER]!.explored[tile]) return null;
+    const city = cityAt(game, tile);
+    if (city && city.owner !== PLAYER) {
+      const works = city.build === 'observatory' ? 'baut die Große Sternwarte' : relationText(game, PLAYER, city.owner);
+      return { owner: city.owner, title: `${city.name} der ${peopleOf(game, city.owner)}`, text: `Stärke ${cityStrength(game, city)} · Leben ${city.hp} · ${works}` };
+    }
+    const units = scene.visible.has(tile) ? game.units.filter((u) => u.pos === tile && u.owner !== PLAYER) : [];
+    const u = units.find((x) => !UNITS[x.type].civil) ?? units[0];
+    if (!u) return null;
+    const strength = UNITS[u.type].civil ? 'unbewaffnet' : `Stärke ${UNITS[u.type].strength} · Leben ${u.hp}`;
+    return { owner: u.owner, title: `${UNITS[u.type].name} der ${peopleOf(game, u.owner)}`, text: `${strength} · ${relationText(game, PLAYER, u.owner)}` };
+  }
+
+  function describeAttack(a: Attack): { title: string; text: string } {
+    const { target, dealt } = a.plan;
+    const name = 'pop' in target ? target.name : UNITS[target.type].name;
+    if (a.kind === 'unit' && a.plan.capture) return { title: `${name} erbeuten`, text: 'Zivile Einheiten wehren sich nicht' };
+    const range = (mean: number) => damageRange(mean).join('–');
+    const own = a.kind === 'unit' ? unitById(unitId)! : null;
+    const back = a.kind === 'unit' && a.plan.taken > 0
+      ? `Eigener Verlust ${range(a.plan.taken)} von ${own!.hp}` : 'Kein Gegenschaden';
+    return { title: `${name}: ${range(dealt)} von ${target.hp} Leben`, text: back };
   }
 
   function unitActions(u: Unit): HTMLElement[] {
     const out: HTMLElement[] = [];
+    if (openPromotions(u) > 0) {
+      for (const [id, p] of Object.entries(PROMOTIONS)) {
+        if (u.promotions.includes(id as PromotionId)) continue;
+        out.push(button(`★ ${p.name}`, () => void execute({ type: 'promote', unitId: u.id, promotion: id as PromotionId }), { sub: p.effect }));
+      }
+    }
     const command = (type: 'skipUnit' | 'restUnit' | 'cancelOrder' | 'foundCity' | 'automate') => () => void execute({ type, unitId: u.id });
     if (u.type === 'settler') {
       const obstacle = foundingObstacle(game, PLAYER, u.pos);
@@ -256,7 +321,7 @@ export async function startApp(): Promise<void> {
       className: 'wide strong',
       sub: city.build ? `${turns ? `noch ${rounds(turns)}` : 'läuft bis zur nächsten Technologie'} · ändern` : 'Diese Stadt wartet auf dich',
     }));
-    const price = buyPrice(city);
+    const price = buyPrice(game, city);
     if (price !== null) {
       out.push(button('Kaufen', () => void execute({ type: 'buy', cityId: city.id }), {
         sub: `${price} Gold`, disabled: price > game.players[PLAYER]!.gold,
@@ -289,10 +354,12 @@ export async function startApp(): Promise<void> {
 
   function nextLabel(): string {
     if (game.outcome) return 'Ergebnis zeigen';
+    if (aim) return aim.kind === 'city' ? 'Schießen' : aim.plan.taken || aim.plan.dealt ? 'Angreifen' : 'Erbeuten';
     if (pending) return 'Hierher ziehen';
     const units = waitingUnits();
     if (units.some((u) => u.id !== unitId)) return 'Nächste Einheit';
     if (units.length) return 'Einheit aussetzen';
+    if (promotable().length) return 'Beförderung wählen';
     const city = idleCities()[0];
     if (city) return `Bauauftrag: ${city.name}`;
     return needsResearch() ? 'Forschung wählen' : 'Runde beenden';
@@ -312,12 +379,15 @@ export async function startApp(): Promise<void> {
     const unit = unitById(unitId);
     const city = cityById(cityId);
     let info = { title: 'Alles erledigt', text: 'Tippe auf ein Feld, um mehr zu erfahren.' };
-    if (pending && unit) {
+    const foreign = infoTile !== null ? foreignAt(infoTile) : null;
+    if (aim) {
+      info = describeAttack(aim);
+    } else if (pending && unit) {
       info = describeTile(pending.target);
       info.text = `Ankunft in ${rounds(roundsUntil(unit, pending.path.at(-1)!))}`;
     } else if (unit) info = describeUnit(unit);
     else if (city) info = describeCity(city);
-    else if (infoTile !== null) info = describeTile(infoTile);
+    else if (infoTile !== null) info = foreign ?? describeTile(infoTile);
     $('info-title').textContent = info.title;
     $('info-text').textContent = info.text;
     renderYields(city);
@@ -335,6 +405,7 @@ export async function startApp(): Promise<void> {
       }
       if (unit) actions.push(...unitActions(unit));
       if (city) actions.push(...cityActions(city));
+      if (foreign && relation(game, PLAYER, foreign.owner)?.met) actions.push(button('Krieg und Frieden', openPeoples, { className: 'wide' }));
     }
     $('actions').replaceChildren(...actions);
     $('next').textContent = nextLabel();
@@ -356,6 +427,7 @@ export async function startApp(): Promise<void> {
 
   async function execute(cmd: Command): Promise<void> {
     if (animating) return;
+    if (cmd.type === 'endTurn') undoState = null;
     const before = game;
     const result = applyCommand(game, PLAYER, cmd);
     if (!result.ok) {
@@ -364,15 +436,15 @@ export async function startApp(): Promise<void> {
     }
     game = result.state;
     pending = null;
+    aim = null;
     mover = null;
     persist();
 
     const { events } = result;
-    const steps = events.filter((e): e is StepEvent => e.type === 'step');
     // Zurücknehmen geht nur, solange der Zug nichts verraten hat.
-    const harmless = cmd.type === 'moveUnit' && !events.some((e) => e.type === 'orderBlocked' || (e.type === 'step' && e.revealed.length > 0));
+    const harmless = cmd.type === 'moveUnit' && events.every((e) => e.type === 'arrived' || (e.type === 'step' && !e.revealed.length));
     undoState = harmless ? before : null;
-    if (steps.length) await animate(steps);
+    await play(before, events);
 
     const news = report(before, events);
     if (news.length) toast(...(news.length > 5 ? [...news.slice(0, 4), `und ${news.length - 4} weitere Meldungen`] : news));
@@ -383,9 +455,10 @@ export async function startApp(): Promise<void> {
       showResult();
     } else if (cmd.type === 'endTurn') {
       selectNext();
+      showNews(before, events);
     } else if (founded) {
       select({ city: cityById(founded.cityId)! }, true);
-    } else if ('unitId' in cmd && cmd.type !== 'cancelOrder' && !needsOrders(unitById(cmd.unitId)!) && waitingUnits().length) {
+    } else if ('unitId' in cmd && cmd.type !== 'cancelOrder' && !stillBusy(unitById(cmd.unitId)) && waitingUnits().length) {
       // Ist nichts mehr zu tun, bleibt die Auswahl stehen, damit man das Ergebnis sieht.
       selectNext();
     } else {
@@ -393,17 +466,66 @@ export async function startApp(): Promise<void> {
     }
   }
 
+  /** Wartet die Einheit noch auf etwas? Gefallene tun das nicht. */
+  const stillBusy = (u: Unit | null): boolean => !!u && (needsOrders(u) || openPromotions(u) > 0);
+
+  /** Wichtiges aus den Zügen der anderen, das man nicht verpassen darf. */
+  function showNews(before: GameState, events: GameEvent[]): void {
+    const lines: string[] = [];
+    for (const e of events) {
+      if (e.type === 'warDeclared' && e.on === PLAYER) lines.push(`Die ${peopleOf(game, e.by)} erklären dir den Krieg!`);
+      else if (e.type === 'cityCaptured' && e.from === PLAYER) lines.push(`Die ${peopleOf(game, e.by)} haben ${before.cities.find((c) => c.id === e.cityId)?.name ?? 'eine Stadt'} erobert.`);
+      else if (e.type === 'observatoryStarted' && e.player !== PLAYER) {
+        lines.push(`Die ${peopleOf(game, e.player)} bauen in ${cityById(e.cityId)!.name} die Große Sternwarte. Wird sie fertig, haben sie gewonnen. Du kannst es verhindern, indem du die Stadt eroberst.`);
+      }
+    }
+    const offers = game.offers.map((p) => {
+      const item = el('li', `Die ${peopleOf(game, p)} bieten dir Frieden an.`);
+      item.append(button('Annehmen', () => {
+        dialog('news').close();
+        void execute({ type: 'makePeace', with: p });
+      }));
+      return item;
+    });
+    if (!lines.length && !offers.length) return;
+    $('news-list').replaceChildren(...lines.map((l) => el('li', l)), ...offers);
+    dialog('news').showModal();
+  }
+
+  const dative = (player: number): string => peopleOf(game, player).replace(/([^n])$/, '$1n');
+
   /** Meldungen in Worten. */
   function report(before: GameState, events: GameEvent[]): string[] {
     const name = (id: number) => cityById(id)?.name ?? '';
+    const mine = (id: number) => cityById(id)?.owner === PLAYER;
+    const met = (p: number) => p === PLAYER || !!relation(game, PLAYER, p)?.met;
     const out: string[] = [];
     for (const e of events) {
-      if (e.type === 'built') out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig`);
-      else if (e.type === 'techDone') out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech) ? `: ${unlocks(e.tech)}` : ''}`);
-      else if (e.type === 'cityStarved') out.push(`${name(e.cityId)} hungert und verliert einen Einwohner`);
-      else if (e.type === 'cityFounded') out.push(`${name(e.cityId)} gegründet`);
-      else if (e.type === 'workDone' && !unitById(e.unitId)?.auto) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
-      else if (e.type === 'orderBlocked') out.push('Der Weg ist versperrt, eine Einheit wartet auf neue Befehle');
+      if (e.type === 'built' && mine(e.cityId)) out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig`);
+      else if (e.type === 'techDone' && e.player === PLAYER) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech) ? `: ${unlocks(e.tech)}` : ''}`);
+      else if (e.type === 'cityStarved' && mine(e.cityId)) out.push(`${name(e.cityId)} hungert und verliert einen Einwohner`);
+      else if (e.type === 'cityFounded' && mine(e.cityId)) out.push(`${name(e.cityId)} gegründet`);
+      else if (e.type === 'workDone' && unitById(e.unitId)?.owner === PLAYER && !unitById(e.unitId)!.auto) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
+      else if (e.type === 'orderBlocked' && e.owner === PLAYER) out.push(e.reason === 'enemy' ? 'Feind in Sicht, eine Einheit hält an' : 'Der Weg ist versperrt, eine Einheit wartet auf neue Befehle');
+      else if (e.type === 'unitLost' && e.owner === PLAYER) out.push(`Verloren: ${UNITS[e.unit].name}, besiegt von den ${dative(e.by)}`);
+      else if (e.type === 'unitLost' && e.by === PLAYER) out.push(`Besiegt: ${UNITS[e.unit].name} der ${peopleOf(game, e.owner)}`);
+      else if (e.type === 'unitCaptured' && e.from === PLAYER) out.push(`Die ${peopleOf(game, e.by)} erbeuten: ${UNITS[e.unit].name}`);
+      else if (e.type === 'unitCaptured' && e.by === PLAYER) out.push(`Erbeutet: ${UNITS[e.unit].name}${e.unit === 'settler' ? ' (wird zum Arbeiter)' : ''}`);
+      else if (e.type === 'cityCaptured' && e.by === PLAYER) out.push(`${name(e.cityId)} ist erobert!`);
+      else if (e.type === 'met' && (e.a === PLAYER || e.b === PLAYER)) out.push(`Du begegnest den ${dative(e.a === PLAYER ? e.b : e.a)}`);
+      else if (e.type === 'peaceMade' && met(e.a) && met(e.b)) {
+        out.push(e.a === PLAYER || e.b === PLAYER ? `Frieden mit den ${dative(e.a === PLAYER ? e.b : e.a)}` : `Frieden zwischen ${dative(e.a)} und ${dative(e.b)}`);
+      } else if (e.type === 'warDeclared' && e.on !== PLAYER && met(e.by) && met(e.on)) {
+        out.push(e.by === PLAYER ? `Krieg gegen die ${peopleOf(game, e.on)}` : `Krieg zwischen ${dative(e.by)} und ${dative(e.on)}`);
+      } else if (e.type === 'eliminated' && e.player !== PLAYER && met(e.player)) out.push(`Die ${peopleOf(game, e.player)} sind ausgelöscht`);
+    }
+    // Bei eigenen Angriffen auch das Ergebnis nennen, die Zahlen auf der Karte verschwinden schnell.
+    const own = events.find((e) => e.type === 'combat');
+    if (own?.type === 'combat' && own.attacker.owner === PLAYER && !events.some((e) => e.type === 'turnStarted')) {
+      const { defender } = own;
+      const target = defender.city !== undefined ? name(defender.city) : UNITS[before.units.find((u) => u.id === defender.unit)!.type].name;
+      if (defender.hp > 0) out.unshift(`${target} verliert ${own.dealt} Leben, es bleiben ${defender.hp}`);
+      else if (defender.city !== undefined && !events.some((e) => e.type === 'cityCaptured')) out.unshift(`${target} ist sturmreif. Jetzt kann ein Nahkämpfer die Stadt einnehmen`);
     }
     if (exploredShare(before, PLAYER) < 1 && exploredShare(game, PLAYER) === 1) out.push('Das ganze Land ist erkundet!');
     return out;
@@ -428,51 +550,106 @@ export async function startApp(): Promise<void> {
     else selectNext();
   }
 
-  /** Zeigt die Schritte nacheinander und deckt neue Felder erst beim Betreten auf. */
-  function animate(steps: StepEvent[]): Promise<void> {
-    if (reducedMotion.matches) return Promise.resolve();
+  /** Zeigt Züge und Kämpfe nacheinander. Ein Tipp auf die Karte überspringt den Rest. */
+  async function play(before: GameState, events: GameEvent[]): Promise<void> {
+    if (reducedMotion.matches) return;
+    const show = stageOf(before, PLAYER);
+    let visible = visibleTiles(show, PLAYER);
+    if (!events.some((e) => worthShowing(show, PLAYER, e, visible))) return;
     animating = true;
-    hidden = new Set(steps.flatMap((s) => s.revealed));
-    refresh();
+    skipping = false;
+    stage = show;
+    $('panel').inert = true;
+    for (const e of events) {
+      if (e.type === 'warDeclared') show.relations = game.relations;
+      const watch = !skipping && worthShowing(show, PLAYER, e, visible);
+      if (watch) {
+        updateScene();
+        if (e.type === 'step') await showStep(e);
+        else if (e.type === 'combat') await showCombat(show, e);
+      }
+      applyEvent(show, PLAYER, e);
+      if ((e.type === 'step' && e.owner === PLAYER) || e.type === 'cityCaptured' || e.type === 'unitLost') visible = visibleTiles(show, PLAYER);
+    }
+    animating = false;
+    stage = null;
+    moving = null;
+    hits = [];
+    $('panel').inert = false;
+  }
+
+  function tween(ms: number, frameAt: (f: number) => void): Promise<void> {
     return new Promise((done) => {
-      let k = 0;
-      let begin = performance.now();
-      moving = { unitId: steps[0]!.unitId, ...at(steps[0]!.from) };
-      if (!camera.comfortable(at(steps[0]!.from))) flyTo(steps[0]!.from);
+      const begin = performance.now();
       const tick = (now: number) => {
-        while (k < steps.length && now - begin >= STEP_MS) {
-          for (const i of steps[k]!.revealed) hidden.delete(i);
-          begin += STEP_MS;
-          k++;
-          const next = steps[k];
-          if (next && !camera.comfortable(at(next.to))) flyTo(next.to);
-        }
-        const s = steps[k];
-        if (!s) {
-          animating = false;
-          moving = null;
-          hidden.clear();
-          done();
-          return;
-        }
-        const f = Math.max(0, now - begin) / STEP_MS;
-        const e = f * f * (3 - 2 * f);
-        const a = at(s.from);
-        const b = at(s.to);
-        moving = { unitId: s.unitId, x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e };
+        const f = skipping ? 1 : Math.min(1, Math.max(0, (now - begin) / ms));
+        frameAt(f);
         redraw();
-        requestAnimationFrame(tick);
+        if (f < 1) requestAnimationFrame(tick);
+        else done();
       };
       requestAnimationFrame(tick);
     });
   }
 
+  async function showStep(e: Extract<GameEvent, { type: 'step' }>): Promise<void> {
+    const own = e.owner === PLAYER;
+    const a = at(e.from);
+    const b = at(e.to);
+    if (own && !camera.comfortable(b)) flyTo(e.to);
+    // Fremde Einheiten, die ins Blickfeld treten, stehen dafür schon auf dem Zielfeld.
+    const u = stage!.units.find((x) => x.id === e.unitId);
+    if (u && !own && !scene.visible.has(u.pos)) u.pos = e.to;
+    await tween(own ? STEP_MS : FOREIGN_STEP_MS, (f) => {
+      const k = f * f * (3 - 2 * f);
+      moving = { unitId: e.unitId, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+    });
+    moving = null;
+  }
+
+  async function showCombat(show: GameState, e: Extract<GameEvent, { type: 'combat' }>): Promise<void> {
+    const involved = e.attacker.owner === PLAYER || e.defender.owner === PLAYER;
+    if (involved && !camera.comfortable(at(e.to))) flyTo(e.to);
+    const a = at(e.from);
+    const b = at(e.to);
+    const id = e.attacker.unit;
+    hits = [{ tile: e.to, text: `−${e.dealt}` }, ...(e.taken ? [{ tile: e.from, text: `−${e.taken}` }] : [])];
+    let struck = false;
+    await tween(involved ? COMBAT_MS : COMBAT_MS / 2, (f) => {
+      // Kurzer Vorstoß, dann die Schadenszahlen.
+      const lunge = f < 0.4 ? Math.sin((f / 0.4) * Math.PI) * 0.35 : 0;
+      moving = id !== undefined && lunge ? { unitId: id, x: a.x + (b.x - a.x) * lunge, y: a.y + (b.y - a.y) * lunge } : null;
+      if (f >= 0.2 && !struck) {
+        struck = true;
+        applyEvent(show, PLAYER, e);
+      }
+      hitProgress = f;
+    });
+    hits = [];
+    moving = null;
+  }
+
   // ---------- Eingaben ----------
 
   function onTap(x: number, y: number): void {
-    if (animating) return;
+    if (animating) {
+      skipping = true;
+      return;
+    }
     const tile = tileAt(game, camera, x, y);
     if (tile < 0) return;
+    if (aim?.tile === tile) {
+      strike(aim);
+      return;
+    }
+    const target = attacks().get(tile);
+    if (target) {
+      aim = target;
+      pending = null;
+      mover = null;
+      refresh();
+      return;
+    }
     const unit = unitById(unitId);
     if (unit && pending?.target === tile) {
       void execute({ type: 'moveUnit', unitId: unit.id, target: tile });
@@ -506,13 +683,32 @@ export async function startApp(): Promise<void> {
       return;
     }
 
+    aim = null;
     const path = unit && !game.outcome ? findPath(game, unit, tile) : null;
     if (path) {
       pending = { target: tile, path };
       refresh();
     } else {
+      const owner = tileOwner(game, tile);
+      const barred = unit && owner !== null && owner !== PLAYER && !atWar(game, PLAYER, owner) && game.players[PLAYER]!.explored[tile];
+      const enemy = unit && targetAt(game, PLAYER, tile) && scene.visible.has(tile);
       select({ tile });
+      if (barred) toast(`Im Frieden ist das Gebiet der ${peopleOf(game, owner)} gesperrt.`);
+      else if (enemy && !UNITS[unit.type].civil) toast('Dieses Ziel ist noch zu weit weg. Zieh zuerst näher heran.');
     }
+  }
+
+  function strike(a: Attack): void {
+    if (a.kind === 'unit') void execute({ type: 'attack', unitId: unitId!, target: a.tile });
+    else void execute({ type: 'cityAttack', cityId: cityId!, target: a.tile });
+  }
+
+  function openPeoples(): void {
+    showPeoples(game, PLAYER, {
+      declareWar: (on) => ask(`Krieg gegen die ${peopleOf(game, on)}?`, 'Sie werden dich angreifen, sobald sie können. Frieden gibt es frühestens nach sechs Runden.', 'Krieg erklären',
+        () => void execute({ type: 'declareWar', on })),
+      makePeace: (other) => void execute({ type: 'makePeace', with: other }),
+    });
   }
 
   function openBuild(city: City): void {
@@ -525,6 +721,10 @@ export async function startApp(): Promise<void> {
 
   function onNext(): void {
     if (animating) return;
+    if (aim) {
+      strike(aim);
+      return;
+    }
     if (game.outcome) {
       showResult();
       return;
@@ -541,6 +741,11 @@ export async function startApp(): Promise<void> {
       else select({ unit: units[(k + 1) % units.length]! }, true);
       return;
     }
+    const promoted = promotable()[0];
+    if (promoted) {
+      select({ unit: promoted }, true);
+      return;
+    }
     const city = idleCities()[0];
     if (city) {
       select({ city }, true);
@@ -553,27 +758,43 @@ export async function startApp(): Promise<void> {
   }
 
   function showResult(): void {
+    const { reason, player: winner } = game.outcome!;
+    const won = winner === PLAYER;
+    const solo = game.players.length === 1;
+    const they = `Die ${peopleOf(game, winner)}`;
+    const [title, text] = {
+      science: won ? ['Sieg durch Wissenschaft!', `Deine Große Sternwarte steht in Runde ${game.turn}.`]
+        : ['Niederlage', `${they} haben in Runde ${game.turn} die Große Sternwarte vollendet.`],
+      conquest: won ? ['Sieg durch Eroberung!', `In Runde ${game.turn} gehören dir alle Hauptstädte.`]
+        : ['Niederlage', `${they} haben in Runde ${game.turn} alle Hauptstädte erobert.`],
+      eliminated: ['Niederlage', `${they} haben in Runde ${game.turn} deine letzte Stadt erobert.`],
+      time: solo ? ['Die Zeit ist um', `So steht dein Reich nach ${LAST_TURN} Runden da.`]
+        : won ? ['Sieg nach Punkten!', `Nach ${LAST_TURN} Runden ist dein Reich das größte.`]
+        : ['Niederlage nach Punkten', `${they} haben nach ${LAST_TURN} Runden das größte Reich.`],
+    }[reason] as [string, string];
+    $('result-title').textContent = title;
+    $('result-text').textContent = text;
     const s = score(game, PLAYER);
-    const won = game.outcome?.reason === 'science';
-    $('result-title').textContent = won ? 'Sieg durch Wissenschaft!' : 'Die Zeit ist um';
-    $('result-text').textContent = won
-      ? `Die Große Sternwarte steht in Runde ${game.turn}.`
-      : `Nach ${LAST_TURN} Runden zählt dein Reich ${s.total} Punkte.`;
-    const rows: [string, number][] = [['Einwohner', s.people], ['Städte', s.cities], ['Technologien', s.techs], ['Gebiet', s.land], ['Punkte', s.total]];
-    $('result-score').replaceChildren(...rows.flatMap(([label, n]) => {
-      const cls = label === 'Punkte' ? 'total' : '';
-      return [el('dt', label, cls), el('dd', String(n), cls)];
-    }));
+    const ranking = game.players
+      .map((_, p) => ({ p, n: isAlive(game, p) ? score(game, p).total : 0 }))
+      .sort((a, b) => b.n - a.n || a.p - b.p);
+    const rows: [string, number, string][] = [
+      ['Einwohner', s.people, ''], ['Städte', s.cities, ''], ['Technologien', s.techs, ''], ['Gebiet', s.land, ''], ['Punkte', s.total, 'total'],
+      ...(solo ? [] : ranking.map(({ p, n }, k): [string, number, string] => [`${k + 1}. ${peopleOf(game, p)}${p === PLAYER ? ' (du)' : ''}`, n, k ? '' : 'total'])),
+    ];
+    $('result-score').replaceChildren(...rows.flatMap(([label, n, cls]) => [el('dt', label, cls), el('dd', String(n), cls)]));
     dialog('result').showModal();
   }
 
   function begin(state: GameState): void {
     game = state;
     undoState = null;
+    cancelAnimationFrame(cameraFlight);
     camera.zoom = 1;
     persist();
     selectNext();
-    const focus = unitById(unitId)?.pos ?? cityById(cityId)?.pos ?? game.cities[0]?.pos ?? game.units[0]!.pos;
+    const own = [...game.cities, ...game.units].find((x) => x.owner === PLAYER) ?? game.cities[0]!;
+    const focus = unitById(unitId)?.pos ?? cityById(cityId)?.pos ?? own.pos;
     camera.centerOn(at(focus));
     redraw();
   }
@@ -589,6 +810,8 @@ export async function startApp(): Promise<void> {
     fn();
   });
   const openSaves = setupSaves(() => game, begin, toast);
+  const openSetup = setupNewGame((options) => begin(newGame(randomSeed(), options)));
+  const chooseNewGame = () => openSetup({ civ: game.players[PLAYER]!.civ, rivals: game.players.length > 1 ? game.players.length - 1 : DEFAULTS.rivals });
 
   click('next', onNext);
   click('research-open', () => {
@@ -607,11 +830,18 @@ export async function startApp(): Promise<void> {
     redraw();
   });
   fromMenu('saves-open', openSaves);
-  fromMenu('help-open', () => dialog('help').showModal());
-  fromMenu('new-game', () => ask('Neue Karte beginnen?', 'Die laufende Partie geht dabei verloren, wenn du sie nicht vorher sicherst.', 'Neue Karte', () => begin(newGame(randomSeed()))));
+  fromMenu('help-open', () => {
+    $('solo').hidden = game.players.length > 1;
+    dialog('help').showModal();
+  });
+  fromMenu('peoples-open', openPeoples);
+  fromMenu('new-game', () => {
+    if (game.outcome || game.turn === 1) chooseNewGame();
+    else ask('Neue Partie beginnen?', 'Die laufende Partie geht dabei verloren, wenn du sie nicht vorher sicherst.', 'Neue Partie', chooseNewGame);
+  });
   click('result-new', () => {
     dialog('result').close();
-    begin(newGame(randomSeed()));
+    chooseNewGame();
   });
 
   // `standalone` gibt es nur in Safari auf iOS: false heißt, die Seite läuft noch im Browser.
@@ -625,16 +855,21 @@ export async function startApp(): Promise<void> {
   // Bittet den Browser, Spielstände nicht bei Speichermangel zu löschen.
   void navigator.storage?.persist?.().catch(() => false);
 
+  // Wer noch keine Partie hat, wählt zuerst Volk und Gegner.
+  const welcome = () => {
+    if (!saved) chooseNewGame();
+  };
+  let informed = false;
   try {
-    if (localStorage.getItem(OLD_SAVE_KEY)) {
-      localStorage.removeItem(OLD_SAVE_KEY);
-      toast('Mit den neuen Regeln beginnt eine neue Partie.');
-    }
-    if (!localStorage.getItem(HELP_KEY)) {
-      dialog('help').showModal();
-      localStorage.setItem(HELP_KEY, '1');
-    }
+    informed = localStorage.getItem(HELP_KEY) !== null;
+    localStorage.setItem(HELP_KEY, '1');
   } catch {
+    // Ohne Speicher erscheint die Hilfe bei jedem Start.
+  }
+  $('solo').hidden = game.players.length > 1;
+  if (informed) welcome();
+  else {
+    dialog('help').addEventListener('close', welcome, { once: true });
     dialog('help').showModal();
   }
 }

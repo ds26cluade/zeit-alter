@@ -1,24 +1,37 @@
 import type { BuildId } from '../data/buildings';
+import { CIVS } from '../data/civs';
 import type { TechId } from '../data/techs';
+import { UNITS } from '../data/units';
+import type { UnitTypeId } from '../data/units';
 import { buildOptions, cityUpkeep, cityYields, foundingObstacle, playerIncome } from '../engine/city';
 import { distance, neighbors, withinRange } from '../engine/hex';
 import { findPath } from '../engine/path';
 import { researchOptions } from '../engine/research';
-import { knownResource, moveCost, possibleWorks, tileYields } from '../engine/state';
+import { knownResource, moveCost, playerYields, possibleWorks } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
+import { hostilesNear } from '../engine/units';
 
 /**
- * Vorschläge für Bau, Forschung und Stadtplätze. Sie erscheinen als Empfehlung in den Menüs und
- * nutzen nur, was der Spieler selbst sehen kann.
+ * Vorschläge für Bau, Forschung und Stadtplätze. Sie erscheinen dem Menschen als Empfehlung,
+ * und die Computervölker folgen ihnen. Sie nutzen nur, was das jeweilige Volk sehen kann.
  */
-const RESEARCH_ORDER: TechId[] = [
-  'toepferei', 'bergbau', 'schrift', 'tierzucht', 'waehrung', 'philosophie', 'bildung', 'mauerwerk',
-  'mathematik', 'ingenieurwesen', 'astronomie', 'reiten', 'bronze', 'eisen', 'bogenschiessen', 'mechanik', 'rittertum',
+const PEACEFUL: TechId[] = [
+  'toepferei', 'bergbau', 'schrift', 'tierzucht', 'bronze', 'waehrung', 'philosophie', 'bildung', 'mauerwerk',
+  'mathematik', 'ingenieurwesen', 'astronomie', 'reiten', 'eisen', 'bogenschiessen', 'mechanik', 'rittertum',
 ];
+const MARTIAL: TechId[] = ['bronze', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'reiten', 'mechanik', 'rittertum'];
+
+export const isFighter = (u: Unit): boolean => !UNITS[u.type].civil && u.type !== 'scout';
+const wars = (state: GameState, player: number): number => state.relations.filter((r) => r.war && (r.a === player || r.b === player)).length;
 
 export function suggestResearch(state: GameState, player: number): TechId | null {
-  const options = researchOptions(state.players[player]!);
-  return RESEARCH_ORDER.find((t) => options.includes(t)) ?? null;
+  const p = state.players[player]!;
+  const options = researchOptions(p);
+  const peaceful = PEACEFUL.find((t) => options.includes(t)) ?? null;
+  // Im Krieg hält das Heer mit der Wirtschaft Schritt: auf zwei zivile folgt eine militärische Technologie.
+  const martial = p.techs.filter((t) => MARTIAL.includes(t)).length;
+  if (wars(state, player) && p.techs.length > 5 && martial * 2 < p.techs.length) return MARTIAL.find((t) => options.includes(t)) ?? peaceful;
+  return peaceful;
 }
 
 /** Güte eines Stadtplatzes nach bekanntem Umland. */
@@ -28,10 +41,9 @@ function siteValue(state: GameState, player: number, tile: number): number {
   for (const i of withinRange(state.map, tile, 2)) {
     const t = state.map.tiles[i]!;
     if (!p.explored[i] || (t.city !== undefined && i !== tile)) continue;
-    const r = knownResource(p, t);
-    const y = tileYields(t, r);
+    const y = playerYields(p, t);
     const near = distance(state.map, tile, i) <= 1 ? 1.4 : 1;
-    sum += near * (y.food + 1.1 * y.production + 0.6 * y.gold + (r ? 1.5 : 0));
+    sum += near * (y.food + 1.1 * y.production + 0.6 * y.gold + (knownResource(p, t) ? 1.5 : 0));
   }
   return sum;
 }
@@ -41,11 +53,13 @@ export function suggestSite(state: GameState, player: number, from: number, unit
   const p = state.players[player]!;
   const first = !state.cities.some((c) => c.owner === player);
   const claimed = state.units.filter((u) => u.type === 'settler' && u.owner === player && u.id !== unit?.id).map((u) => u.goto ?? -1);
+  const danger = hostilesNear(state, player, from, 12);
   const sites = withinRange(state.map, from, first ? 3 : 9)
     .filter((i) => {
       const t = state.map.tiles[i]!;
       return p.explored[i] && moveCost(t) !== null && !foundingObstacle(state, player, i)
-        && !claimed.some((c) => c >= 0 && distance(state.map, c, i) < 4);
+        && !claimed.some((c) => c >= 0 && distance(state.map, c, i) < 4)
+        && !danger.some((u) => distance(state.map, u.pos, i) <= 3);
     })
     // Die erste Stadt soll nicht lange auf sich warten lassen.
     .map((i) => ({ i, v: siteValue(state, player, i) - distance(state.map, from, i) * (first ? 3 : 0.8) }))
@@ -54,39 +68,78 @@ export function suggestSite(state: GameState, player: number, from: number, unit
   return sites.find((s) => !unit || s.i === unit.pos || findPath(state, unit, s.i))?.i ?? null;
 }
 
-export function suggestBuild(state: GameState, city: City): BuildId {
+/** Kampfeinheiten, die ein Volk zurzeit haben sollte. */
+function wantedFighters(state: GameState, player: number, cities: City[], ambition: number): number {
+  if (state.players.length === 1) return 0;
+  const war = wars(state, player);
+  const base = state.turn < 12 ? 1 : cities.length;
+  return Math.round(base + (war ? 3 + 0.8 * cities.length : 0) + ambition * Math.max(0, cities.length - 1));
+}
+
+function bestFighter(state: GameState, city: City, options: BuildId[]): UnitTypeId | null {
+  const fighters = options.filter((id): id is UnitTypeId => id in UNITS && !UNITS[id as UnitTypeId].civil && id !== 'scout');
+  const own = state.units.filter((u) => u.owner === city.owner && isFighter(u));
+  const shooters = own.filter((u) => UNITS[u.type].ranged).length;
+  // Etwa jede dritte Einheit schießt, sie erleidet beim Angriff keinen Schaden.
+  const wantShooter = shooters * 2 < own.length - shooters;
+  const value = (id: UnitTypeId) => {
+    const d = UNITS[id];
+    return Math.max(d.strength, d.ranged ?? 0) + (!!d.ranged === wantShooter ? 6 : 0) - d.cost / 12;
+  };
+  return fighters.sort((a, b) => value(b) - value(a))[0] ?? null;
+}
+
+/** `ambition` 0 bis 1 erhöht die Zahl der Truppen über das Nötige hinaus. */
+export function suggestBuild(state: GameState, city: City, ambition = 0): BuildId {
   const options = buildOptions(state, city);
   const can = (id: BuildId) => options.includes(id);
   const { owner } = city;
   const cities = state.cities.filter((c) => c.owner === owner);
-  if (can('observatory') && !cities.some((c) => c.id !== city.id && c.build === 'observatory')) {
+  const units = state.units.filter((u) => u.owner === owner);
+  const planned = (test: (id: BuildId) => boolean) => cities.filter((c) => c.id !== city.id && c.build && test(c.build)).length;
+  const fighter = bestFighter(state, city, options);
+
+  const besieged = hostilesNear(state, owner, city.pos, 4).length > 0;
+  if (besieged && fighter) {
+    const defenders = units.filter((u) => isFighter(u) && distance(state.map, u.pos, city.pos) <= 2).length;
+    if (defenders < 2) return fighter;
+    if (can('walls')) return 'walls';
+  }
+
+  if (can('observatory') && !planned((id) => id === 'observatory')) {
     // Nur in einer der stärksten Städte, sonst zieht sich der Bau zu lange hin.
     const output = (c: City) => cityYields(state, { ...c, build: null }).production;
     if (output(city) >= 0.8 * Math.max(...cities.map(output))) return 'observatory';
   }
-  const units = state.units.filter((u) => u.owner === owner);
-  const planned = (id: BuildId) => cities.filter((c) => c.id !== city.id && c.build === id).length;
-  const income = playerIncome(state, owner).gold;
 
-  const settlers = units.filter((u) => u.type === 'settler').length + planned('settler');
+  const fighters = units.filter(isFighter).length + planned((id) => id in UNITS && !UNITS[id as UnitTypeId].civil && id !== 'scout');
+  const wanted = wantedFighters(state, owner, cities, ambition);
+  if (fighter && fighters < Math.min(wanted, cities.length)) return fighter;
+
+  const income = playerIncome(state, owner).gold;
+  const settlers = units.filter((u) => u.type === 'settler').length + planned((id) => id === 'settler');
   const upkeepGrowth = cityUpkeep(cities.length + settlers + 1) - cityUpkeep(cities.length);
   const affordable = income - upkeepGrowth >= -Math.min(4, state.players[owner]!.gold / 12);
   if (can('settler') && city.pop >= 2 && settlers < 1 + cities.length / 3 && affordable && state.turn < 100
     && suggestSite(state, owner, city.pos) !== null) return 'settler';
 
-  const workers = units.filter((u) => u.type === 'worker').length + planned('worker');
+  const workers = units.filter((u) => u.type === 'worker').length + planned((id) => id === 'worker');
   const jobs = state.map.tiles.filter((t, i) => cities.some((c) => c.id === t.city)
     && possibleWorks(state, owner, i).some((w) => w !== 'road' && w !== 'clear')).length;
   if (workers < cities.length * 0.7 && jobs > 2 * workers) return 'worker';
 
+  // Truppen über die Grundsicherung hinaus wechseln sich mit Gebäuden ab.
+  if (fighter && fighters < wanted && (wars(state, owner) || city.buildings.length % 2 === 1)) return fighter;
+
   const order: BuildId[] = income < 2 ? ['market', 'granary', 'library'] : ['granary', 'library', 'market'];
   const building = [...order, 'temple' as const, 'university' as const, 'workshop' as const].find(can);
   if (building) return building;
+  if (state.players.length > 1 && state.turn > 60 && can('walls')) return 'walls';
   // Noch nichts freigeschaltet: Arbeiter und Späher nützen früh mehr als Handel.
   if (state.turn < 60) {
     if (workers < cities.length) return 'worker';
-    if (units.filter((u) => u.type === 'scout').length + planned('scout') < 2) return 'scout';
-    if (units.filter((u) => u.type === 'warrior').length + planned('warrior') < cities.length) return 'warrior';
+    if (units.filter((u) => u.type === 'scout').length + planned((id) => id === 'scout') < 2) return 'scout';
+    if (units.filter((u) => u.type === 'warrior').length + planned((id) => id === 'warrior') < cities.length) return 'warrior';
   }
   return 'trade';
 }
@@ -96,13 +149,10 @@ export function suggestScouting(state: GameState, unit: Unit): number | null {
   const { explored } = state.players[unit.owner]!;
   const targets = state.map.tiles
     .map((t, i) => ({ t, i }))
-    .filter(({ t, i }) => i !== unit.pos && explored[i] && moveCost(t) !== null && !neighborsKnown(state, explored, i))
+    .filter(({ t, i }) => i !== unit.pos && explored[i] && moveCost(t) !== null && !neighbors(state.map, i).every((n) => explored[n] === 1))
     .map(({ i }) => ({ i, d: distance(state.map, unit.pos, i) }))
     .sort((a, b) => a.d - b.d || a.i - b.i);
-  return targets.find(({ i }) => findPath(state, unit, i))?.i ?? null;
+  return targets.slice(0, 40).find(({ i }) => findPath(state, unit, i))?.i ?? null;
 }
 
-function neighborsKnown(state: GameState, explored: number[], tile: number): boolean {
-  return neighbors(state.map, tile).every((n) => explored[n] === 1);
-}
-
+export const ambitionOf = (state: GameState, player: number): number => CIVS[state.players[player]!.civ].aggression;

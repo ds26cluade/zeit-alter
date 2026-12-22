@@ -1,0 +1,247 @@
+import { UNITS } from '../data/units';
+import { buyPrice } from '../engine/city';
+import { attackOptions, cityStrength, maxCityHp, openPromotions } from '../engine/combat';
+import type { Forecast } from '../engine/combat';
+import type { Command } from '../engine/commands';
+import { power, wantsPeace, warObstacle } from '../engine/diplomacy';
+import type { GameEvent } from '../engine/events';
+import { distance, neighbors, withinRange } from '../engine/hex';
+import { findPath } from '../engine/path';
+import { Rng } from '../engine/rng';
+import { atWar, relation } from '../engine/state';
+import type { City, GameState, PromotionId, Unit } from '../engine/state';
+import { hostilesNear } from '../engine/units';
+import { visibleTiles } from '../engine/visibility';
+import { runAuto } from '../engine/worker';
+import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestScouting, suggestSite } from './advisor';
+
+type Act = (cmd: Exclude<Command, { type: 'endTurn' }>) => boolean;
+
+const FIRST_WAR_TURN = 25;
+
+/** Ein Computervolk zieht. Es nutzt dieselben Befehle wie der Mensch und nur sein eigenes Wissen. */
+export function playTurn(state: GameState, me: number, events: GameEvent[], act: Act): void {
+  if (!state.players[me]!.research) {
+    const tech = suggestResearch(state, me);
+    if (tech) act({ type: 'setResearch', tech });
+  }
+  diplomacy(state, me, act);
+  for (const u of state.units.filter((x) => x.owner === me)) {
+    if (UNITS[u.type].civil) moveCivilian(state, u, events, act);
+  }
+  command(state, me, act);
+  if (state.outcome) return;
+  manageCities(state, me, act);
+  // Ziele werden jede Runde neu gewählt, nur Siedler behalten ihren Weg.
+  for (const u of state.units) if (u.owner === me && u.type !== 'settler') u.goto = null;
+}
+
+// ---------- Diplomatie ----------
+
+const citiesOf = (state: GameState, p: number): City[] => state.cities.filter((c) => c.owner === p);
+
+/** Bekannte Städte eines anderen Volkes. */
+const knownCities = (state: GameState, me: number, other: number): City[] =>
+  citiesOf(state, other).filter((c) => state.players[me]!.explored[c.pos]);
+
+function gap(state: GameState, me: number, targets: City[]): number {
+  const own = citiesOf(state, me);
+  return Math.min(Infinity, ...targets.flatMap((t) => own.map((c) => distance(state.map, c.pos, t.pos))));
+}
+
+function diplomacy(state: GameState, me: number, act: Act): void {
+  const rng = new Rng(state.rng);
+  const others = state.players.map((_, p) => p).filter((p) => p !== me && relation(state, me, p)?.met);
+  const mine = power(state, me);
+  let fighting = others.filter((p) => atWar(state, me, p)).length;
+
+  for (const p of others) {
+    if (atWar(state, me, p)) {
+      // Den Menschen fragt man nicht jede Runde aufs Neue.
+      if (p === 0 && (state.turn - relation(state, me, p)!.since) % 5) continue;
+      if (wantsPeace(state, me, p) && act({ type: 'makePeace', with: p })) fighting--;
+      continue;
+    }
+    const targets = knownCities(state, me, p);
+    if (state.turn < FIRST_WAR_TURN || !targets.length || warObstacle(state, me, p)) continue;
+    const ratio = mine / Math.max(1, power(state, p));
+    const observatory = targets.some((c) => c.build === 'observatory');
+    // Wer die Sternwarte baut, gewinnt bald. Dagegen zieht man auch mit schwächerem Heer.
+    if (observatory && ratio > 0.6 && gap(state, me, targets) < 22) {
+      if (act({ type: 'declareWar', on: p })) fighting++;
+      continue;
+    }
+    const near = gap(state, me, targets) <= 13;
+    const eager = ambitionOf(state, me);
+    if (fighting || !near || ratio < 2 - 0.9 * eager || citiesOf(state, me).length < 2) continue;
+    if (rng.next() < 0.16 * eager && act({ type: 'declareWar', on: p })) fighting++;
+  }
+  state.rng = rng.state;
+}
+
+// ---------- Einheiten ----------
+
+function moveCivilian(state: GameState, u: Unit, events: GameEvent[], act: Act): void {
+  if (u.type === 'worker') {
+    if (!u.auto) act({ type: 'automate', unitId: u.id });
+    else runAuto(state, u, events);
+    return;
+  }
+  const site = suggestSite(state, u.owner, u.pos, u);
+  if (site === null) {
+    act({ type: 'restUnit', unitId: u.id });
+    return;
+  }
+  if (site !== u.pos) act({ type: 'moveUnit', unitId: u.id, target: site });
+  if (u.pos === site && u.moves > 0) act({ type: 'foundCity', unitId: u.id });
+}
+
+function command(state: GameState, me: number, act: Act): void {
+  const mine = () => state.units.filter((u) => u.owner === me && !UNITS[u.type].civil);
+  for (const u of mine()) {
+    while (openPromotions(u) > 0) {
+      const order: PromotionId[] = UNITS[u.type].ranged ? ['attack', 'healing', 'defense'] : ['defense', 'attack', 'healing'];
+      if (!act({ type: 'promote', unitId: u.id, promotion: order.find((p) => !u.promotions.includes(p))! })) break;
+    }
+  }
+
+  // Erst schießen, dann stürmen, dabei nach jedem Angriff neu bewerten.
+  const order = mine().sort((a, b) => Number(!!UNITS[b.type].ranged) - Number(!!UNITS[a.type].ranged));
+  for (const { id } of order) {
+    const u = state.units.find((x) => x.id === id);
+    if (!u || state.outcome) continue;
+    const best = bestAttack(state, u);
+    if (best !== null) act({ type: 'attack', unitId: id, target: best });
+  }
+  if (state.outcome) return;
+
+  // Jede Stadt bekommt eine Besatzung, bedrohte zuerst.
+  const free = new Set(mine().filter((u) => u.moves > 0).map((u) => u.id));
+  const visible = visibleTiles(state, me);
+  const cities = citiesOf(state, me)
+    .map((c) => ({ c, threat: hostilesNear(state, me, c.pos, 5, visible).length }))
+    .sort((a, b) => b.threat - a.threat);
+  for (const { c, threat } of cities) {
+    const wanted = threat ? 2 : 1;
+    const around = mine().filter((u) => isFighter(u) && distance(state.map, u.pos, c.pos) <= (threat ? 1 : 0));
+    around.sort((a, b) => Number(b.pos === c.pos) - Number(a.pos === c.pos));
+    for (const u of around.slice(0, wanted)) if (free.delete(u.id)) hold(u, act);
+    for (let k = around.length; k < wanted; k++) {
+      const helper = mine()
+        .filter((u) => free.has(u.id) && isFighter(u) && distance(state.map, u.pos, c.pos) <= (threat ? 8 : 14))
+        .sort((a, b) => distance(state.map, a.pos, c.pos) - distance(state.map, b.pos, c.pos))[0];
+      if (!helper) break;
+      free.delete(helper.id);
+      approach(state, helper, c.pos, act);
+    }
+  }
+
+  const target = siegeTarget(state, me);
+  const army = mine().filter((u) => free.has(u.id) && isFighter(u));
+  const strong = army.filter((u) => u.hp >= 45);
+  const base = target && nearest(state, citiesOf(state, me), target.pos);
+  // Je stärker die Stadt, desto größer muss das Heer sein.
+  // Eine angeschlagene Stadt lässt man nicht mehr aus den Augen.
+  const weak = target !== null && target.hp < 0.65 * maxCityHp(target);
+  const needed = target ? (weak ? 2 : Math.max(3, Math.ceil(cityStrength(state, target) / 11))) : 0;
+  const gathered = target ? strong.filter((u) => distance(state.map, u.pos, target.pos) <= 5
+    || (base && distance(state.map, u.pos, base.pos) <= 3)).length : 0;
+  const advance = target !== null && gathered >= needed;
+
+  for (const u of mine().filter((x) => free.has(x.id))) {
+    if (u.type === 'scout') {
+      const unknown = state.turn < 90 ? suggestScouting(state, u) : null;
+      if (unknown === null || !act({ type: 'moveUnit', unitId: u.id, target: unknown })) hold(u, act);
+    } else if (u.hp < 45) {
+      const home = nearest(state, citiesOf(state, me), u.pos);
+      if (home && distance(state.map, home.pos, u.pos) > 1) approach(state, u, home.pos, act);
+      else hold(u, act);
+    } else if (target && advance) {
+      approach(state, u, target.pos, act);
+    } else if (base) {
+      if (distance(state.map, u.pos, base.pos) > 2) approach(state, u, base.pos, act);
+      else hold(u, act);
+    } else if (state.turn < 30 && !citiesOf(state, me).some((c) => distance(state.map, c.pos, u.pos) <= 1)) {
+      const home = nearest(state, citiesOf(state, me), u.pos);
+      if (home) approach(state, u, home.pos, act);
+    } else {
+      hold(u, act);
+    }
+  }
+}
+
+function hold(u: Unit, act: Act): void {
+  if (!u.resting) act({ type: 'restUnit', unitId: u.id });
+}
+
+const nearest = (state: GameState, cities: City[], tile: number): City | null =>
+  [...cities].sort((a, b) => distance(state.map, a.pos, tile) - distance(state.map, b.pos, tile))[0] ?? null;
+
+/** Zieht zum Ziel oder auf das nächste freie Feld daneben. */
+function approach(state: GameState, u: Unit, tile: number, act: Act): void {
+  const spots = [tile, ...neighbors(state.map, tile), ...withinRange(state.map, tile, 2)];
+  const here = distance(state.map, u.pos, tile);
+  for (const s of new Set(spots)) {
+    if (s === u.pos || (here <= 2 && distance(state.map, s, tile) >= here)) continue;
+    if (findPath(state, u, s) && act({ type: 'moveUnit', unitId: u.id, target: s })) return;
+  }
+  hold(u, act);
+}
+
+/** Feindliche Stadt, gegen die sich ein Feldzug am ehesten lohnt. */
+function siegeTarget(state: GameState, me: number): City | null {
+  const value = (c: City) => gap(state, me, [c]) + cityStrength(state, c) / 4 - (c.build === 'observatory' ? 25 : 0) - (c.capitalOf !== null ? 3 : 0) - 12 * (1 - c.hp / maxCityHp(c));
+  return state.cities
+    .filter((c) => atWar(state, me, c.owner) && state.players[me]!.explored[c.pos])
+    .sort((a, b) => value(a) - value(b) || a.id - b.id)[0] ?? null;
+}
+
+function bestAttack(state: GameState, u: Unit): number | null {
+  const guarding = state.cities.some((c) => c.pos === u.pos && c.owner === u.owner);
+  let best: number | null = null;
+  let bestValue = 6;
+  for (const [tile, f] of attackOptions(state, u)) {
+    const v = attackValue(state, u, f, guarding);
+    if (v > bestValue) {
+      best = tile;
+      bestValue = v;
+    }
+  }
+  return best;
+}
+
+function attackValue(state: GameState, u: Unit, f: Forecast, guarding: boolean): number {
+  const ranged = UNITS[u.type].ranged !== undefined;
+  // Eine Besatzung verlässt ihre Stadt nicht, nur Fernkämpfer schießen von dort.
+  if (guarding && (!ranged || f.from !== u.pos)) return -1;
+  if (f.capture) return 45;
+  const dies = f.taken >= u.hp;
+  const wins = f.dealt >= f.target.hp;
+  let value = Math.min(f.dealt, f.target.hp) - 0.8 * f.taken - (dies ? 45 : 0);
+  if ('pop' in f.target) {
+    if (wins) return ranged ? value : 200 - (dies ? 100 : 0);
+    const friends = state.units.filter((x) => x.owner === u.owner && isFighter(x) && distance(state.map, x.pos, f.target.pos) <= 2).length;
+    value += f.target.hp < 110 ? 30 : friends >= 3 ? 14 : -10;
+  } else if (wins) value += 35;
+  return value;
+}
+
+// ---------- Städte ----------
+
+function manageCities(state: GameState, me: number, act: Act): void {
+  const ambition = ambitionOf(state, me);
+  for (const c of citiesOf(state, me)) {
+    const threatened = hostilesNear(state, me, c.pos, 4).length > 0;
+    // Bedrohte Städte dürfen einen zivilen Auftrag für die Verteidigung unterbrechen.
+    if (!c.build || c.build === 'trade' || (threatened && c.build !== 'observatory')) {
+      const item = suggestBuild(state, c, ambition);
+      if (item !== c.build) act({ type: 'setBuild', cityId: c.id, item });
+    }
+  }
+  const { gold } = state.players[me]!;
+  const urgent = citiesOf(state, me).sort((a, b) => hostilesNear(state, me, b.pos, 4).length - hostilesNear(state, me, a.pos, 4).length);
+  for (const c of urgent) {
+    const price = buyPrice(state, c);
+    if (price !== null && price <= state.players[me]!.gold - 10 && (price >= 30 || gold > 150)) act({ type: 'buy', cityId: c.id });
+  }
+}

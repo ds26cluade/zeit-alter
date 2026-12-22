@@ -1,4 +1,5 @@
 import { BUILDINGS, PROJECTS } from '../data/buildings';
+import { CIVS } from '../data/civs';
 import { WORKS } from '../data/improvements';
 import { TECHS } from '../data/techs';
 import { RESOURCES, TERRAIN } from '../data/terrain';
@@ -22,7 +23,8 @@ const size = MAP_WIDTH * MAP_HEIGHT;
 const bool = (v: unknown) => typeof v === 'boolean';
 const text = (v: unknown) => typeof v === 'string' && v.length <= 60;
 const tile = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < size;
-const first = (v: unknown) => v === 0;
+const index = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 4;
+const unique = (check: (v: unknown) => boolean) => (v: unknown) => list(check)(v) && new Set(v as unknown[]).size === (v as unknown[]).length;
 
 const isState = shape({
   version: (v) => v === SAVE_VERSION,
@@ -37,30 +39,63 @@ const isState = shape({
     })),
   })(v) && (v as { tiles: unknown[] }).tiles.length === size,
   players: (v) => list(shape({
-    name: text, techs: list(key(TECHS)), research: orNull(key(TECHS)), science: nonNegative, gold: nonNegative, founded: nonNegative,
+    civ: key(CIVS), techs: unique(key(TECHS)), research: orNull(key(TECHS)), science: nonNegative, gold: nonNegative, founded: nonNegative,
     explored: (e) => Array.isArray(e) && e.length === size && e.every((x) => x === 0 || x === 1),
-  }))(v) && (v as unknown[]).length === 1,
+  }))(v) && (v as unknown[]).length >= 1 && (v as unknown[]).length <= 4,
+  relations: list(shape({ a: index, b: index, met: bool, war: bool, since: num, truce: num })),
+  offers: list(index),
   units: list(shape({
-    id: num, type: key(UNITS), owner: first, pos: tile, hp: num, moves: nonNegative, goto: orNull(tile),
+    id: num, type: key(UNITS), owner: index, pos: tile, hp: num, moves: nonNegative, goto: orNull(tile),
     skipped: bool, resting: bool, auto: bool, work: orNull(shape({ kind: key(WORKS), left: num })),
+    xp: nonNegative, dug: nonNegative, acted: bool, promotions: unique(key({ attack: 1, defense: 1, healing: 1 })),
   })),
   cities: list(shape({
-    id: num, owner: first, name: text, pos: tile, food: nonNegative, production: nonNegative, border: num, claimed: nonNegative,
+    id: num, owner: index, name: text, pos: tile, food: nonNegative, production: nonNegative, border: num, claimed: nonNegative,
     pop: (v) => Number.isInteger(v) && (v as number) >= 1,
-    build: orNull(key({ ...UNITS, ...BUILDINGS, ...PROJECTS })), buildings: list(key(BUILDINGS)),
+    build: orNull(key({ ...UNITS, ...BUILDINGS, ...PROJECTS })), buildings: unique(key(BUILDINGS)), hp: nonNegative, fired: bool, hit: bool, capitalOf: orNull(index),
     focus: key({ balanced: 1, growth: 1, production: 1, gold: 1, science: 1 }), locked: list(tile),
   })),
-  outcome: orNull(shape({ reason: (v) => v === 'science' || v === 'time', player: first })),
+  outcome: orNull(shape({ reason: key({ science: 1, time: 1, conquest: 1, eliminated: 1 }), player: index })),
 });
 
-/** Prüft eine fremde Datei, bevor sie als Spielstand gilt. */
+/** Hebt Spielstände aus Etappe 2 auf den heutigen Stand. Sie laufen als Partie ohne Gegner weiter. */
+function upgrade(data: unknown): unknown {
+  if (!isObj(data) || data.version !== 2) return data;
+  const each = (v: unknown, fn: (o: Obj) => Obj) => (Array.isArray(v) ? v.map((o) => (isObj(o) ? { ...o, ...fn(o) } : o)) : v);
+  return {
+    ...data,
+    version: 3,
+    relations: [],
+    offers: [],
+    players: each(data.players, () => ({ civ: 'rome' })),
+    units: each(data.units, () => ({ xp: 0, promotions: [], dug: 0, acted: false })),
+    cities: each(data.cities, (c) => {
+      const has = (b: string) => Array.isArray(c.buildings) && c.buildings.includes(b);
+      return { hp: has('walls') ? 300 : 200, fired: false, hit: false, capitalOf: has('palace') ? 0 : null };
+    }),
+  };
+}
+
+/** Prüft gespeicherte oder fremde Daten, bevor sie als Spielstand gelten. */
+export function restore(raw: unknown): GameState | null {
+  const data = upgrade(raw);
+  if (!isState(data)) return null;
+  const state = data as GameState;
+  const ids = new Set(state.cities.map((c) => c.id));
+  const n = state.players.length;
+  const consistent = state.map.tiles.every((t) => t.city === undefined || ids.has(t.city))
+    && [...state.units, ...state.cities].every((x) => x.owner < n)
+    && state.cities.every((c) => (c.capitalOf ?? 0) < n)
+    && state.offers.every((o) => o < n)
+    && state.relations.length === (n * (n - 1)) / 2
+    && state.relations.every((r) => r.a < r.b && r.b < n)
+    && (state.outcome?.player ?? 0) < n;
+  return consistent ? state : null;
+}
+
 export function parseSave(json: string): GameState | null {
   try {
-    const data: unknown = JSON.parse(json);
-    if (!isState(data)) return null;
-    const state = data as GameState;
-    const ids = new Set(state.cities.map((c) => c.id));
-    return state.map.tiles.every((t) => t.city === undefined || ids.has(t.city)) ? state : null;
+    return restore(JSON.parse(json));
   } catch {
     return null;
   }

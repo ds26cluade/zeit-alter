@@ -7,7 +7,7 @@ import type { TechId } from '../data/techs';
 import { RESOURCES } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
-import { canResearch, turnsToResearch } from '../engine/research';
+import { canResearch, techCost, turnsToResearch } from '../engine/research';
 import type { City, GameState } from '../engine/state';
 import { $, dialog, el } from './dom';
 import { rounds } from './format';
@@ -54,7 +54,8 @@ function buildDetail(id: BuildId): string {
   if (id === 'settler') return 'Gründet eine Stadt, kostet 1 Einwohner';
   if (id === 'worker') return 'Verbessert Felder und baut Straßen';
   const u = UNITS[id];
-  return `Stärke ${u.strength}${u.ranged ? `, Fernkampf ${u.ranged}` : ''}, Bewegung ${u.moves}`;
+  const bonus = id === 'spearman' ? ', +10 gegen Reiter' : id === 'catapult' ? ', +10 gegen Städte' : '';
+  return `Stärke ${u.strength}${u.ranged ? `, Fernkampf ${u.ranged}` : ''}, Bewegung ${u.moves}${bonus}`;
 }
 
 export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) => void): void {
@@ -83,7 +84,7 @@ export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) =>
   show(`${city.name} baut`, `${cityYields(state, { ...city, build: null }).production} Produktion pro Runde, ${city.production} angesammelt`, [
     { options: [option(tip)] },
     { heading: 'Weitere Möglichkeiten', options: peaceful.map(option) },
-    { heading: 'Militär (Kämpfe folgen in Etappe 3)', options: offered.filter(military).map(option) },
+    { heading: 'Militär', options: offered.filter(military).map(option) },
   ]);
 }
 
@@ -108,7 +109,7 @@ export function chooseResearch(state: GameState, player: number, pick: (tech: Te
     const missing = TECHS[tech].needs.filter((t) => !p.techs.includes(t)).map((t) => TECHS[t].name);
     return {
       name: TECHS[tech].name,
-      right: done ? 'erforscht' : open ? (turns === null ? `Kosten ${TECHS[tech].cost}` : rounds(turns)) : `braucht ${missing.join(', ')}`,
+      right: done ? 'erforscht' : open ? (turns === null ? `Kosten ${techCost(p, tech)}` : rounds(turns)) : `braucht ${missing.join(', ')}`,
       detail: unlocks(tech),
       tip: tech === tip && !p.research,
       current: tech === p.research,

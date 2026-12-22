@@ -1,6 +1,6 @@
 import { UNITS } from '../data/units';
 import { neighbors } from './hex';
-import { sharesSlot, stepCost } from './state';
+import { atWar, sharesSlot, stepCost, tileOwner } from './state';
 import type { GameState, Unit } from './state';
 import { visibleTiles } from './visibility';
 
@@ -9,22 +9,31 @@ import { visibleTiles } from './visibility';
  * damit die Wegsuche nichts über verdecktes Gelände verrät.
  */
 function knownCosts(state: GameState, unit: Unit): (from: number, to: number) => number | null {
-  const { explored } = state.players[unit.owner]!;
+  const { explored, civ } = state.players[unit.owner]!;
   const visible = visibleTiles(state, unit.owner);
   const blocked = new Set<number>();
   for (const o of state.units) {
     if (o.id === unit.id) continue;
     if (o.owner === unit.owner ? sharesSlot(o.type, unit.type) : visible.has(o.pos)) blocked.add(o.pos);
   }
+  // Fremdes Gebiet ist im Frieden gesperrt. Wer schon darin steht, darf hinauslaufen.
+  const here = tileOwner(state, unit.pos);
+  const closed = new Set<number>();
+  for (const c of state.cities) {
+    if (c.owner === unit.owner) continue;
+    blocked.add(c.pos);
+    if (c.owner !== here && !atWar(state, unit.owner, c.owner)) closed.add(c.id);
+  }
   return (from, to) => {
+    if (!explored[to]) return 1;
     if (blocked.has(to)) return null;
-    return explored[to] ? stepCost(state.map, from, to) : 1;
+    const { city } = state.map.tiles[to]!;
+    return city !== undefined && closed.has(city) ? null : stepCost(state.map, from, to, civ);
   };
 }
 
 /** Günstigste Wege ab der Einheit, gerechnet in halben Bewegungspunkten. Endet, sobald `target` erreicht ist. */
-function search(state: GameState, unit: Unit, target: number, limit: number) {
-  const cost = knownCosts(state, unit);
+function search(state: GameState, unit: Unit, target: number, limit: number, cost = knownCosts(state, unit)) {
   const dist = new Map<number, number>([[unit.pos, 0]]);
   const prev = new Map<number, number>();
   // Alle Kosten sind kleine ganze Zahlen, daher genügt eine Warteschlange je Entfernung.
@@ -62,13 +71,13 @@ export function roundsUntil(unit: Unit, step: PathStep): number {
 /** Bester bekannter Weg ohne das Startfeld oder `null`, wenn es keinen gibt. */
 export function findPath(state: GameState, unit: Unit, target: number): PathStep[] | null {
   if (target === unit.pos) return null;
-  const { prev } = search(state, unit, target, Infinity);
+  const cost = knownCosts(state, unit);
+  const { prev } = search(state, unit, target, Infinity, cost);
   if (!prev.has(target)) return null;
   const tiles: number[] = [];
   for (let i = target; i !== unit.pos; i = prev.get(i)!) tiles.push(i);
   tiles.reverse();
 
-  const cost = knownCosts(state, unit);
   let left = unit.moves;
   let turn = 0;
   let from = unit.pos;
@@ -85,9 +94,14 @@ export function findPath(state: GameState, unit: Unit, target: number): PathStep
 
 /** Felder, die in dieser Runde nach aktuellem Wissen erreichbar sind. Ein Restpunkt genügt für jedes Feld. */
 export function reachableTiles(state: GameState, unit: Unit): Set<number> {
-  const out = new Set<number>();
-  if (unit.moves <= 0) return out;
-  const { dist } = search(state, unit, -1, 2 * unit.moves - 1);
-  for (const i of dist.keys()) if (i !== unit.pos) out.add(i);
+  const out = new Set(movesLeftAt(state, unit).keys());
+  out.delete(unit.pos);
   return out;
+}
+
+/** Erreichbare Felder samt dort übriger Bewegungspunkte, einschließlich des eigenen Feldes. */
+export function movesLeftAt(state: GameState, unit: Unit): Map<number, number> {
+  if (unit.moves <= 0) return new Map([[unit.pos, 0]]);
+  const { dist } = search(state, unit, -1, 2 * unit.moves - 1);
+  return new Map([...dist].map(([i, d]) => [i, Math.max(0, unit.moves - d / 2)]));
 }

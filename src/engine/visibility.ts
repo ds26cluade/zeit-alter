@@ -6,6 +6,18 @@ import type { GameMap, GameState } from './state';
 
 /** Von `from` aus sichtbare Felder. Gebirge ist selbst sichtbar, verdeckt aber, was dahinter liegt. */
 export function visibleFrom(map: GameMap, from: number, radius: number): number[] {
+  // Gelände ändert sich im Spiel nie, und die Computervölker fragen sehr oft nach denselben Feldern.
+  let known = sightCache.get(map);
+  if (!known) sightCache.set(map, (known = new Map()));
+  const key = from * 8 + radius;
+  let tiles = known.get(key);
+  if (!tiles) known.set(key, (tiles = lookAround(map, from, radius)));
+  return tiles;
+}
+
+const sightCache = new WeakMap<GameMap, Map<number, number[]>>();
+
+function lookAround(map: GameMap, from: number, radius: number): number[] {
   const clear = (to: number, nudge: 1 | -1) =>
     line(map, from, to, nudge)
       .slice(1, -1)

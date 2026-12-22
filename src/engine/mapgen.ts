@@ -166,20 +166,28 @@ export function generateMap(rng: Rng): GameMap {
   throw new Error('Kartenerzeugung fehlgeschlagen');
 }
 
-/** Startfeld: offenes Land mit gutem Ertrag im Umkreis von zwei Feldern. */
-export function pickStart(map: GameMap, rng: Rng): number {
-  let best = -1;
-  let bestScore = -Infinity;
-  map.tiles.forEach((t, i) => {
-    if (t.forest || (t.terrain !== 'grass' && t.terrain !== 'plains')) return;
-    if (neighbors(map, i).filter((n) => isPassable(map.tiles[n]!)).length < 4) return;
-    const area = withinRange(map, i, 2).map((n) => tileYields(map.tiles[n]!, map.tiles[n]!.resource));
-    const score = area.reduce((s, y) => s + y.food + 1.1 * y.production + 0.5 * y.gold, 0) + 5 * rng.next();
-    if (score > bestScore) {
-      best = i;
-      bestScore = score;
+/** Startfelder auf offenem Land mit gutem Umland, möglichst weit voneinander entfernt. */
+export function pickStarts(map: GameMap, rng: Rng, count: number): number[] {
+  const ranked = map.tiles
+    .map((t, i) => ({ t, i }))
+    .filter(({ t, i }) => !t.forest && (t.terrain === 'grass' || t.terrain === 'plains')
+      && neighbors(map, i).filter((n) => isPassable(map.tiles[n]!)).length >= 4)
+    .map(({ i }) => {
+      const area = withinRange(map, i, 2).map((n) => tileYields(map.tiles[n]!, map.tiles[n]!.resource));
+      return { i, score: area.reduce((s, y) => s + y.food + 1.1 * y.production + 0.5 * y.gold, 0) + 5 * rng.next() };
+    })
+    .sort((a, b) => b.score - a.score);
+  // Nur die bessere Hälfte kommt infrage, damit kein Volk in der Wüste beginnt.
+  const good = ranked.slice(0, Math.max(count, Math.ceil(ranked.length / 2)));
+  for (let gap = count > 1 ? 20 : 0; gap >= 0; gap--) {
+    // Mehrere Anfänge versuchen, sonst verbaut ein zentraler erster Platz den anderen den Raum.
+    for (const first of good.slice(0, 40)) {
+      const picked = [first.i];
+      for (const { i } of good) {
+        if (picked.length < count && picked.every((p) => distance(map, p, i) >= gap)) picked.push(i);
+      }
+      if (picked.length === count) return rng.shuffle(picked);
     }
-  });
-  if (best < 0) throw new Error('Kein Startfeld gefunden');
-  return best;
+  }
+  throw new Error('Kein Startfeld gefunden');
 }

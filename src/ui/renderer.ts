@@ -1,10 +1,13 @@
+import { CIVS } from '../data/civs';
+import type { CivId } from '../data/civs';
 import type { ResourceId, TerrainId } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { fromPixel, neighbor, neighbors, toPixel } from '../engine/hex';
 import { roundsUntil } from '../engine/path';
 import type { PathStep } from '../engine/path';
 import { hash2 } from '../engine/rng';
-import { cityAt, knownResource, tileYields } from '../engine/state';
+import { maxCityHp, openPromotions } from '../engine/combat';
+import { atWar, cityAt, knownResource, playerYields } from '../engine/state';
 import type { City, GameState, Tile, Unit } from '../engine/state';
 import { HEX } from './camera';
 import type { Camera } from './camera';
@@ -14,8 +17,6 @@ export interface Scene {
   state: GameState;
   player: number;
   visible: Set<number>;
-  /** Während einer Bewegung noch nicht aufzudeckende Felder. */
-  hidden: Set<number>;
   selected: Unit | null;
   infoTile: number | null;
   reachable: Set<number> | null;
@@ -26,6 +27,12 @@ export interface Scene {
   site: number | null;
   /** Zwischenposition einer gerade ziehenden Einheit. */
   moving: { unitId: number; x: number; y: number } | null;
+  /** Felder, die sich gerade angreifen lassen, und das vorgemerkte Ziel. */
+  targets: Set<number>;
+  aim: number | null;
+  /** Schadenszahlen eines gezeigten Kampfes, `f` läuft von 0 bis 1. */
+  hits: { tile: number; text: string }[];
+  hitProgress: number;
 }
 
 // Farben und Zeichen lehnen sich an gedruckte Landeskarten an.
@@ -44,7 +51,6 @@ const INK = '#22333b';
 const CONTOUR = '#a8713a';
 const COASTLINE = '#2f76a3';
 const SIGNAL = '#d1232a';
-const NATION = '#1f4e79';
 
 const CORNERS = Array.from({ length: 6 }, (_, k) => {
   const a = (Math.PI / 180) * (60 * k - 30);
@@ -70,10 +76,10 @@ function edges(c: Ctx, x: number, y: number, size: number, open: (dir: number) =
 }
 
 export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
-  const { state, player, visible, hidden } = scene;
+  const { state, player, visible } = scene;
   const { map } = state;
   const { explored } = state.players[player]!;
-  const seen = (i: number) => i >= 0 && explored[i] === 1 && !hidden.has(i);
+  const seen = (i: number) => i >= 0 && explored[i] === 1;
 
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.fillStyle = PAPER;
@@ -171,18 +177,24 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   c.fillStyle = 'rgba(226,230,231,.42)';
   c.fill();
 
-  // Gebietsgrenze, knapp innerhalb der eigenen Felder.
-  c.beginPath();
-  for (const i of known) {
-    if (map.tiles[i]!.city === undefined) continue;
-    edges(c, at(i).x, at(i).y, HEX - 2.5, (d) => map.tiles[neighbor(map, i, d)]?.city === undefined);
-  }
-  c.strokeStyle = 'rgba(255,255,255,.75)';
-  c.lineWidth = 7;
-  c.stroke();
-  c.strokeStyle = NATION;
-  c.lineWidth = 3.4;
-  c.stroke();
+  // Gebietsgrenzen, jeweils knapp innerhalb des Gebiets, damit Nachbarn nebeneinander sichtbar bleiben.
+  const cityOwner = new Map(state.cities.map((x) => [x.id, x.owner]));
+  const ownerOf = (i: number) => {
+    const id = map.tiles[i]?.city;
+    return id === undefined ? undefined : cityOwner.get(id);
+  };
+  state.players.forEach((p, owner) => {
+    const land = known.filter((i) => ownerOf(i) === owner);
+    if (!land.length) return;
+    c.beginPath();
+    for (const i of land) edges(c, at(i).x, at(i).y, HEX - 2.5, (d) => ownerOf(neighbor(map, i, d)) !== owner);
+    c.strokeStyle = 'rgba(255,255,255,.75)';
+    c.lineWidth = 7;
+    c.stroke();
+    c.strokeStyle = CIVS[p.civ].color;
+    c.lineWidth = 3.4;
+    c.stroke();
+  });
 
   if (scene.city) drawCityFields(c, scene, known, at);
   if (scene.reachable) drawReach(c, scene, at);
@@ -197,7 +209,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
 
   // Beim Herauszoomen schrumpfen Figuren und Wegmarken langsamer als die Karte.
   const markScale = Math.max(1, 0.62 / cam.zoom);
-  for (const city of state.cities) if (seen(city.pos)) drawCity(c, city, at(city.pos).x, at(city.pos).y);
+  for (const city of state.cities) if (seen(city.pos)) drawCity(c, city, at(city.pos).x, at(city.pos).y, colorOf(state, city.owner));
   if (scene.site !== null) drawSite(c, at(scene.site).x, at(scene.site).y, markScale);
   if (scene.selected && scene.path) drawPath(c, scene, at, markScale);
 
@@ -211,9 +223,16 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
     const inCity = !moves && cityAt(state, u.pos) !== undefined;
     const side = pair ? (UNITS[u.type].civil ? 13 : -13) : 0;
     const scale = markScale * (inCity || pair ? 0.74 : 1);
-    drawUnit(c, u, m.x + side, m.y - (inCity ? 15 : 0), scale, scene.selected?.id === u.id);
+    drawUnit(c, u, m.x + side, m.y - (inCity ? 15 : 0), scale, {
+      civ: state.players[u.owner]!.civ, own: u.owner === player, hostile: atWar(state, player, u.owner), selected: scene.selected?.id === u.id,
+    });
   }
-  for (const city of state.cities) if (seen(city.pos)) drawCityLabel(c, city, at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42);
+  for (const city of state.cities) {
+    if (!seen(city.pos)) continue;
+    drawCityLabel(c, city, at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42, colorOf(state, city.owner), city.owner === player && !city.build);
+  }
+  for (const i of scene.targets) drawTarget(c, at(i).x, at(i).y, i === scene.aim);
+  for (const h of scene.hits) drawHit(c, h.text, at(h.tile).x, at(h.tile).y, scene.hitProgress, markScale);
 }
 
 function drawRoads(c: Ctx, scene: Scene, known: number[], seen: (i: number) => boolean, at: (i: number) => { x: number; y: number }): void {
@@ -298,16 +317,72 @@ function drawImprovement(c: Ctx, t: Tile, x: number, y: number): void {
   c.restore();
 }
 
+const colorOf = (state: GameState, player: number): string => CIVS[state.players[player]!.civ].color;
+
+/** Fadenkreuz um ein angreifbares Feld, gefüllt beim vorgemerkten Ziel. */
+function drawTarget(c: Ctx, x: number, y: number, aimed: boolean): void {
+  if (aimed) {
+    c.beginPath();
+    hexPath(c, x, y, HEX - 2);
+    c.fillStyle = 'rgba(209,35,42,.28)';
+    c.fill();
+  }
+  for (const [color, width] of [['#fff', 7], [SIGNAL, 3.6]] as const) {
+    c.beginPath();
+    // Nur die Ecken, damit Gelände und Figur erkennbar bleiben.
+    CORNERS.forEach(([cx, cy], k) => {
+      const [ax, ay] = CORNERS[(k + 5) % 6]!;
+      const [bx, by] = CORNERS[(k + 1) % 6]!;
+      const s = HEX - 3;
+      c.moveTo(x + (cx * 0.72 + ax * 0.28) * s, y + (cy * 0.72 + ay * 0.28) * s);
+      c.lineTo(x + cx * s, y + cy * s);
+      c.lineTo(x + (cx * 0.72 + bx * 0.28) * s, y + (cy * 0.72 + by * 0.28) * s);
+    });
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.stroke();
+  }
+}
+
+/** Aufsteigende Schadenszahl. */
+function drawHit(c: Ctx, text: string, x: number, y: number, f: number, scale: number): void {
+  c.save();
+  c.translate(x, y - (22 + 22 * f) * scale);
+  c.scale(scale, scale);
+  c.globalAlpha = f > 0.75 ? (1 - f) * 4 : 1;
+  c.font = '800 22px -apple-system, system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.strokeStyle = '#fff';
+  c.lineWidth = 6;
+  c.strokeText(text, 0, 0);
+  c.fillStyle = SIGNAL;
+  c.fillText(text, 0, 0);
+  c.restore();
+}
+
+/** Lebensbalken, nur bei Schaden. Die Länge zählt, die Farbe unterstützt nur. */
+function drawHealth(c: Ctx, share: number, y: number, width: number): void {
+  if (share >= 1) return;
+  c.fillStyle = '#fff';
+  c.fillRect(-width / 2 - 1.5, y - 1.5, width + 3, 8);
+  c.fillStyle = INK;
+  c.fillRect(-width / 2, y, width, 5);
+  c.fillStyle = share > 0.6 ? '#5fbf55' : share > 0.3 ? '#f0b92c' : '#ff6a5f';
+  c.fillRect(-width / 2, y, Math.max(1.5, width * share), 5);
+}
+
 /** Stadt als Gruppe von Gebäudegrundrissen, wie auf einer Landeskarte. */
-function drawCity(c: Ctx, city: City, x: number, y: number): void {
+function drawCity(c: Ctx, city: City, x: number, y: number, color: string): void {
   c.save();
   c.translate(x, y);
   c.beginPath();
   c.arc(0, 0, 23, 0, 2 * Math.PI);
   c.fillStyle = '#f7efe2';
   c.fill();
-  c.strokeStyle = INK;
-  c.lineWidth = 1.5;
+  // Eine Mauer zeigt sich als kräftiger Ring.
+  c.strokeStyle = color;
+  c.lineWidth = city.buildings.includes('walls') ? 5 : 2;
   c.stroke();
   const spots = [[0, 0], [-10, -5], [9, -8], [-6, 9], [10, 7], [-1, -14], [-15, 5], [3, 15], [16, -1]] as const;
   for (const [k, [px, py]] of spots.slice(0, Math.min(9, 3 + city.pop)).entries()) {
@@ -324,7 +399,7 @@ function drawCity(c: Ctx, city: City, x: number, y: number): void {
   c.restore();
 }
 
-function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, named: boolean): void {
+function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, named: boolean, color: string, waiting: boolean): void {
   c.save();
   c.translate(x, y);
   c.scale(scale, scale);
@@ -336,11 +411,11 @@ function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, 
   const w = popW + (name ? c.measureText(name).width + 13 : 0);
   c.beginPath();
   c.roundRect(-w / 2, -9.5, w, 19, 5);
-  c.fillStyle = NATION;
+  c.fillStyle = color;
   c.fill();
   c.beginPath();
   c.roundRect(-w / 2, -9.5, popW, 19, 5);
-  c.fillStyle = city.build ? '#fff' : SIGNAL;
+  c.fillStyle = waiting ? SIGNAL : '#fff';
   c.fill();
   c.beginPath();
   c.roundRect(-w / 2, -9.5, w, 19, 5);
@@ -348,11 +423,12 @@ function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, 
   c.lineWidth = 1.5;
   c.stroke();
   c.textAlign = 'center';
-  c.fillStyle = city.build ? INK : '#fff';
+  c.fillStyle = waiting ? '#fff' : INK;
   c.fillText(pop, -w / 2 + popW / 2, 0.8);
   c.textAlign = 'left';
   c.fillStyle = '#fff';
   c.fillText(name, -w / 2 + popW + 6, 0.8);
+  drawHealth(c, city.hp / maxCityHp(city), 12, Math.max(40, w - 8));
   c.restore();
 }
 
@@ -383,7 +459,7 @@ function drawCityFields(c: Ctx, scene: Scene, known: number[], at: (i: number) =
       c.fillStyle = 'rgba(255,255,255,.58)';
       c.fill();
     }
-    const yields = tileYields(t, knownResource(players[city.owner]!, t));
+    const yields = playerYields(players[city.owner]!, t);
     const rows = (['food', 'production', 'gold'] as const).filter((k) => yields[k] > 0);
     rows.forEach((kind, r) => {
       const n = yields[kind];
@@ -622,34 +698,62 @@ function drawResource(c: Ctx, r: ResourceId, x: number, y: number): void {
   c.restore();
 }
 
-function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, selected: boolean): void {
+/** Umriss einer Spielfigur, je Volk eine eigene Form. */
+function tokenPath(c: Ctx, civ: CivId, grow = 0): void {
+  const r = 18 + grow;
+  c.beginPath();
+  const shape = CIVS[civ].token;
+  if (shape === 'circle') c.arc(0, 0, r, 0, 2 * Math.PI);
+  else if (shape === 'square') c.roundRect(-r * 0.92, -r * 0.92, r * 1.84, r * 1.84, 4);
+  else if (shape === 'diamond') poly(c, [0, -r * 1.25, r * 1.25, 0, 0, r * 1.25, -r * 1.25, 0], true);
+  else poly(c, [-r * 0.6, -r, r * 0.6, -r, r * 1.2, 0, r * 0.6, r, -r * 0.6, r, -r * 1.2, 0], true);
+}
+
+interface UnitLook {
+  civ: CivId;
+  own: boolean;
+  hostile: boolean;
+  selected: boolean;
+}
+
+function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, { civ, own, hostile, selected }: UnitLook): void {
   c.save();
   c.translate(x, y - 2);
   c.scale(scale, scale);
   if (selected) {
     c.beginPath();
-    c.arc(0, 0, 23, 0, 2 * Math.PI);
+    c.arc(0, 0, civ === 'rome' ? 23 : 26, 0, 2 * Math.PI);
     c.fillStyle = 'rgba(255,255,255,.95)';
     c.fill();
     c.strokeStyle = SIGNAL;
     c.lineWidth = 2.5;
     c.stroke();
   }
-  c.beginPath();
-  c.arc(0, 0, 18, 0, 2 * Math.PI);
-  c.fillStyle = u.moves > 0 ? NATION : '#75899b';
+  // Feinde tragen einen roten Rand.
+  if (hostile) {
+    tokenPath(c, civ, 3);
+    c.fillStyle = SIGNAL;
+    c.fill();
+  }
+  tokenPath(c, civ);
+  c.fillStyle = !own || u.moves > 0 ? CIVS[civ].color : '#75899b';
   c.fill();
   c.strokeStyle = '#fff';
   c.lineWidth = 2.4;
   c.stroke();
   unitGlyph(c, u.type);
+  drawHealth(c, u.hp / 100, 16, 30);
+  if (!own) {
+    c.restore();
+    return;
+  }
   // Kleines Zeichen für den laufenden Auftrag: Restrunden, Automatik, Marsch oder Ruhe.
-  const badge = u.work ? String(u.work.left) : u.auto ? 'A' : u.goto !== null ? '›' : u.resting ? 'z' : '';
+  const badge = openPromotions(u) > 0 ? '★' : u.work ? String(u.work.left) : u.auto ? 'A' : u.goto !== null ? '›' : u.resting ? 'z' : '';
   if (badge) {
     c.translate(14, -14);
     c.beginPath();
     c.arc(0, 0, 8, 0, 2 * Math.PI);
-    c.fillStyle = u.resting ? '#53646c' : SIGNAL;
+    c.fillStyle = badge === 'z' ? '#53646c' : SIGNAL;
     c.fill();
     c.lineWidth = 1.5;
     c.stroke();

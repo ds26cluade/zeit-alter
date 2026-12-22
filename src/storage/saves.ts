@@ -1,5 +1,5 @@
-import { SAVE_VERSION } from '../engine/state';
 import type { GameState } from '../engine/state';
+import { restore } from '../engine/validate';
 
 export type Slot = 'auto' | '1' | '2' | '3';
 export const MANUAL_SLOTS: Slot[] = ['1', '2', '3'];
@@ -52,10 +52,13 @@ export async function saveSlot(slot: Slot, state: GameState): Promise<void> {
   await run('readwrite', (s) => s.put(record));
 }
 
-/** Spielstände, die zur aktuellen Fassung der Regeln passen. */
+/** Lesbare Spielstände, ältere werden dabei auf die heutigen Regeln gehoben. */
 export async function listSaves(): Promise<SaveRecord[]> {
   const all = await run<SaveRecord[]>('readonly', (s) => s.getAll());
-  return all.filter((r) => r.state.version === SAVE_VERSION);
+  return all.flatMap((r) => {
+    const state = restore(r.state);
+    return state ? [{ ...r, state }] : [];
+  });
 }
 
 export async function loadSlot(slot: Slot): Promise<GameState | null> {

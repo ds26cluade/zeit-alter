@@ -42,11 +42,12 @@
     <dialog id="menu" aria-labelledby="menu-title">
       <h2 tabindex="-1" autofocus id="menu-title">Menü</h2>
       <p id="standing"></p>
+      <button id="peoples-open">Völker, Krieg und Frieden</button>
       <button id="show-all">Ganze Karte zeigen</button>
       <button id="saves-open">Spielstände</button>
       <button id="help-open">So wird gespielt</button>
-      <button id="new-game">Neue Karte</button>
-      <p class="fine">Karte Nr. <span id="seed"></span> · Etappe 2</p>
+      <button id="new-game">Neue Partie</button>
+      <p class="fine">Karte Nr. <span id="seed"></span> · Etappe 3</p>
       <button data-close class="primary">Weiterspielen</button>
     </dialog>
 
@@ -78,24 +79,53 @@
       <button data-close>Abbrechen</button>
     </dialog>
 
+    <dialog id="news" aria-labelledby="news-title">
+      <h2 tabindex="-1" autofocus id="news-title">Nachrichten</h2>
+      <ul id="news-list"></ul>
+      <button data-close class="primary">Weiter</button>
+    </dialog>
+
+    <dialog id="peoples" aria-labelledby="peoples-title">
+      <h2 tabindex="-1" autofocus id="peoples-title">Völker</h2>
+      <div id="peoples-list"></div>
+      <p id="peoples-note"></p>
+      <button data-close class="primary">Schließen</button>
+    </dialog>
+
+    <dialog id="setup" aria-labelledby="setup-title">
+      <h2 tabindex="-1" autofocus id="setup-title">Neue Partie</h2>
+      <p id="setup-text">Welches Volk führst du?</p>
+      <div id="setup-civs"></div>
+      <p>Wie viele Computervölker?</p>
+      <div id="setup-rivals"></div>
+      <button id="setup-start" class="primary">Partie beginnen</button>
+      <button data-close>Abbrechen</button>
+    </dialog>
+
     <dialog id="result" aria-labelledby="result-title">
       <h2 tabindex="-1" autofocus id="result-title"></h2>
       <p id="result-text"></p>
       <dl id="result-score"></dl>
-      <button id="result-new" class="primary">Neue Karte</button>
+      <button id="result-new" class="primary">Neue Partie</button>
       <button data-close>Karte ansehen</button>
     </dialog>
 
     <dialog id="help" aria-labelledby="help-title">
       <h2 tabindex="-1" autofocus id="help-title">Baue dein Reich auf</h2>
       <ul>
-        <li><b>Ziel:</b> Vollende die Große Sternwarte oder sammle bis Runde 150 möglichst viele Punkte. Gegner kommen in Etappe 3.</li>
+        <li><b>Ziel:</b> Vollende als Erster die Große Sternwarte, erobere alle gegnerischen Hauptstädte oder habe nach Runde 150 die meisten Punkte.</li>
         <li><b>Der rote Knopf</b> führt dich immer zur nächsten offenen Entscheidung und beendet dann die Runde.</li>
         <li><b>Ziehen:</b> Zielfeld antippen, Weg prüfen, dann noch einmal tippen. Die rote Linie zeigt, wie weit die Einheit diese Runde kommt.</li>
         <li><b>Städte:</b> Mit dem Siedler gründen, die grüne Fahne zeigt einen guten Platz. Stadt antippen öffnet sie. Tippe dann auf Felder, um festzulegen, welche deine Einwohner bearbeiten.</li>
+        <li><b>Kampf:</b> Rote Ecken zeigen Ziele in Reichweite. Einmal tippen zeigt den erwarteten Schaden, noch einmal greift an. Hügel, Wald und Verschanzen helfen dem Verteidiger.</li>
+        <li><b>Städte erobern</b> können nur Nahkämpfer. Bogenschützen und Katapulte schießen sie vorher sturmreif.</li>
+        <li><b>Krieg und Frieden</b> findest du im Menü unter „Völker“. Im Frieden ist fremdes Gebiet gesperrt.</li>
         <li><b>Arbeiter</b> verbessern Felder im eigenen Gebiet, auf Wunsch von selbst.</li>
         <li><b>Karte:</b> mit einem Finger schieben, mit zwei Fingern zoomen.</li>
       </ul>
+      <p id="solo" hidden>
+        <b>Deine laufende Partie</b> stammt aus der vorigen Fassung und geht ohne Gegner weiter. Computervölker gibt es, sobald du im Menü eine neue Partie beginnst.
+      </p>
       <p id="install" hidden>
         <b>Als App speichern:</b> In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen. Danach läuft das Spiel im Vollbild und ohne Internet.
       </p>

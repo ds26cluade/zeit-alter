@@ -2,7 +2,7 @@ import { BUILDINGS, BUILD_IDS, buildDef, isBuilding, isUnit } from '../data/buil
 import type { BuildId } from '../data/buildings';
 import { UNITS } from '../data/units';
 import { distance, neighbors, withinRange } from './hex';
-import { cityById, knownResource, tileOwner, tileYields } from './state';
+import { cityById, playerYields, tileOwner } from './state';
 import type { City, Focus, GameState } from './state';
 
 export const CITY_SIGHT = 2;
@@ -24,8 +24,7 @@ const WEIGHTS: Record<Focus, { food: number; production: number; gold: number; s
 };
 
 function yieldsAt(state: GameState, city: City, tile: number) {
-  const t = state.map.tiles[tile]!;
-  return tileYields(t, knownResource(state.players[city.owner]!, t));
+  return playerYields(state.players[city.owner]!, state.map.tiles[tile]!);
 }
 
 /** Felder, die die Stadt bearbeiten darf. */
@@ -162,18 +161,26 @@ export function buildOptions(state: GameState, city: City): BuildId[] {
   return BUILD_IDS.filter((id) => !buildObstacle(state, city, id));
 }
 
+/** Kosten eines Auftrags in dieser Stadt. Rom baut billiger, was die Hauptstadt schon hat. */
+export function buildCost(state: GameState, city: City, id: BuildId): number {
+  const { cost } = buildDef(id);
+  if (state.players[city.owner]!.civ !== 'rome' || !isBuilding(id)) return cost;
+  const capital = state.cities.find((c) => c.owner === city.owner && c.buildings.includes('palace'));
+  return capital && capital.id !== city.id && capital.buildings.includes(id) ? Math.floor(cost * 0.85) : cost;
+}
+
 /** Runden bis zur Fertigstellung, `null`, wenn es kein Ende gibt. */
 export function turnsToBuild(state: GameState, city: City, id: BuildId): number | null {
-  const { cost } = buildDef(id);
+  const cost = buildCost(state, city, id);
   if (!Number.isFinite(cost)) return null;
   const { production } = cityYields(state, { ...city, build: id });
   return Math.max(1, Math.ceil((cost - city.production) / production));
 }
 
 /** Gold, um den laufenden Auftrag sofort zu bezahlen, `null`, wenn das nicht geht. */
-export function buyPrice(city: City): number | null {
+export function buyPrice(state: GameState, city: City): number | null {
   if (!city.build || city.build === 'observatory') return null;
-  const missing = buildDef(city.build).cost - city.production;
+  const missing = buildCost(state, city, city.build) - city.production;
   return Number.isFinite(missing) && missing > 0 ? missing * GOLD_PER_PRODUCTION : null;
 }
 

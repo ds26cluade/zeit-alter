@@ -1,18 +1,34 @@
 import type { BuildId } from '../data/buildings';
 import type { WorkId } from '../data/improvements';
 import type { TechId } from '../data/techs';
+import type { UnitTypeId } from '../data/units';
 
 /** Was ein Befehl bewirkt hat. Dient der Anzeige, der Spielstand enthält alles Nötige bereits. */
 export type GameEvent =
   /** Ein Schritt auf ein Nachbarfeld samt den dabei entdeckten Feldern. */
-  | { type: 'step'; unitId: number; from: number; to: number; revealed: number[] }
+  | { type: 'step'; unitId: number; owner: number; from: number; to: number; revealed: number[] }
   | { type: 'arrived'; unitId: number }
-  | { type: 'orderBlocked'; unitId: number }
+  | { type: 'orderBlocked'; unitId: number; owner: number; reason: 'terrain' | 'enemy' }
   | { type: 'turnStarted'; turn: number }
   | { type: 'cityFounded'; cityId: number }
   | { type: 'cityGrew'; cityId: number }
   | { type: 'cityStarved'; cityId: number }
   | { type: 'built'; cityId: number; item: BuildId }
-  | { type: 'techDone'; tech: TechId }
+  | { type: 'techDone'; player: number; tech: TechId }
   | { type: 'workDone'; unitId: number; kind: WorkId; tile: number }
+  | { type: 'observatoryStarted'; player: number; cityId: number }
+  /** Angriff einer Einheit oder Stadt. Die Lebenspunkte gelten nach dem Kampf. */
+  | {
+      type: 'combat';
+      attacker: { unit?: number; city?: number; owner: number; hp: number };
+      defender: { unit?: number; city?: number; owner: number; hp: number };
+      from: number; to: number; dealt: number; taken: number;
+    }
+  | { type: 'unitLost'; unitId: number; unit: UnitTypeId; owner: number; by: number }
+  | { type: 'unitCaptured'; unitId: number; unit: UnitTypeId; from: number; by: number }
+  | { type: 'cityCaptured'; cityId: number; from: number; by: number }
+  | { type: 'eliminated'; player: number }
+  | { type: 'met'; a: number; b: number }
+  | { type: 'warDeclared'; by: number; on: number }
+  | { type: 'peaceMade'; a: number; b: number }
   | { type: 'gameOver' };

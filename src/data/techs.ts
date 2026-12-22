@@ -26,11 +26,11 @@ export const TECHS: Record<TechId, TechDef> = {
   waehrung: { name: 'Währung', era: 1, cost: 140, needs: ['schrift'] },
   philosophie: { name: 'Philosophie', era: 1, cost: 160, needs: ['schrift'] },
   mathematik: { name: 'Mathematik', era: 1, cost: 180, needs: ['schrift', 'mauerwerk'] },
-  ingenieurwesen: { name: 'Ingenieurwesen', era: 2, cost: 450, needs: ['mathematik'] },
-  rittertum: { name: 'Rittertum', era: 2, cost: 460, needs: ['reiten', 'eisen'] },
-  mechanik: { name: 'Mechanik', era: 2, cost: 480, needs: ['mathematik', 'eisen'] },
-  bildung: { name: 'Bildung', era: 2, cost: 520, needs: ['philosophie', 'waehrung'] },
-  astronomie: { name: 'Astronomie', era: 2, cost: 800, needs: ['bildung', 'ingenieurwesen'] },
+  ingenieurwesen: { name: 'Ingenieurwesen', era: 2, cost: 650, needs: ['mathematik'] },
+  rittertum: { name: 'Rittertum', era: 2, cost: 560, needs: ['reiten', 'eisen'] },
+  mechanik: { name: 'Mechanik', era: 2, cost: 560, needs: ['mathematik', 'eisen'] },
+  bildung: { name: 'Bildung', era: 2, cost: 780, needs: ['philosophie', 'waehrung'] },
+  astronomie: { name: 'Astronomie', era: 2, cost: 1400, needs: ['bildung', 'ingenieurwesen'] },
 };
 
 export const TECH_IDS = Object.keys(TECHS) as TechId[];

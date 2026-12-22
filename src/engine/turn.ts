@@ -1,17 +1,20 @@
-import { buildDef, isBuilding, isUnit } from '../data/buildings';
-import { TECHS } from '../data/techs';
+import { isBuilding, isUnit } from '../data/buildings';
 import { UNITS } from '../data/units';
-import { borderCost, buildObstacle, cityYields, growthCost, nextClaim, playerIncome } from './city';
+import { borderCost, buildCost, buildObstacle, cityYields, growthCost, nextClaim, playerIncome } from './city';
+import { recover } from './combat';
+import { isAlive } from './diplomacy';
 import type { GameEvent } from './events';
 import { neighbors } from './hex';
-import { LAST_TURN } from './state';
+import { techCost } from './research';
+import { LAST_TURN, score } from './state';
 import type { City, GameState } from './state';
 import { addUnit, freeSpot, march } from './units';
 import { markExplored } from './visibility';
 import { advanceWork, runAuto } from './worker';
 
-/** Verrechnet die Erträge und beginnt die nächste Runde. */
-export function startNextTurn(state: GameState, events: GameEvent[]): void {
+/** Verrechnet die Erträge aller Völker und beginnt die nächste Runde. */
+export function settleTurn(state: GameState, events: GameEvent[]): void {
+  recover(state);
   // Erst alle Einkünfte bestimmen, damit die Reihenfolge der Städte keine Rolle spielt.
   const incomes = state.players.map((_, p) => playerIncome(state, p));
   const yields = state.cities.map((c) => cityYields(state, c));
@@ -25,22 +28,19 @@ export function startNextTurn(state: GameState, events: GameEvent[]): void {
     player.gold = Math.max(0, player.gold + incomes[p]!.gold);
     player.science += incomes[p]!.science;
     const tech = player.research;
-    if (tech && player.science >= TECHS[tech].cost) {
-      player.science -= TECHS[tech].cost;
+    if (tech && player.science >= techCost(player, tech)) {
+      player.science -= techCost(player, tech);
       player.techs.push(tech);
       player.research = null;
       // Handel ist nur ein Lückenfüller: Nach neuem Wissen fragt die Stadt wieder nach einem Auftrag.
       for (const c of state.cities) if (c.owner === p && c.build === 'trade') c.build = null;
-      events.push({ type: 'techDone', tech });
+      events.push({ type: 'techDone', player: p, tech });
     }
   });
   for (const u of state.units) advanceWork(state, u, events);
 
-  if (state.outcome === null && state.turn >= LAST_TURN) state.outcome = { reason: 'time', player: 0 };
-  if (state.outcome !== null) {
-    events.push({ type: 'gameOver' });
-    return;
-  }
+  if (state.outcome === null && state.turn >= LAST_TURN) state.outcome = { reason: 'time', player: leader(state) };
+  if (state.outcome !== null) return;
 
   state.turn++;
   events.push({ type: 'turnStarted', turn: state.turn });
@@ -50,8 +50,17 @@ export function startNextTurn(state: GameState, events: GameEvent[]): void {
   }
   for (const u of state.units) {
     if (u.goto !== null) march(state, u, events);
+    // Automatische Arbeiter der Computervölker ziehen hier genauso wie die des Menschen.
     runAuto(state, u, events);
   }
+}
+
+/** Volk mit den meisten Punkten, bei Gleichstand der Mensch. */
+function leader(state: GameState): number {
+  const ranked = state.players
+    .map((_, p) => ({ p, total: isAlive(state, p) ? score(state, p).total : -1 }))
+    .sort((a, b) => b.total - a.total || a.p - b.p);
+  return ranked[0]!.p;
 }
 
 function feed(city: City, surplus: number, events: GameEvent[]): void {
@@ -71,20 +80,24 @@ function feed(city: City, surplus: number, events: GameEvent[]): void {
 
 function finishBuild(state: GameState, city: City, events: GameEvent[]): void {
   const id = city.build;
-  if (!id || city.production < buildDef(id).cost) return;
+  if (!id) return;
+  const cost = buildCost(state, city, id);
+  if (city.production < cost) return;
   // Zum Beispiel Siedler in einer Stadt, die inzwischen geschrumpft ist: Der Auftrag wartet.
   if (buildObstacle(state, city, id)) return;
   if (isUnit(id)) {
-    const spot = freeSpot(state, id, city.pos);
+    const spot = freeSpot(state, id, city.owner, city.pos);
     if (spot === null) return;
-    addUnit(state, id, city.owner, spot);
+    const unit = addUnit(state, id, city.owner, spot);
     if (id === 'settler') city.pop--;
+    else if (!UNITS[id].civil && city.buildings.includes('barracks')) unit.xp = 15;
   } else if (isBuilding(id)) {
     city.buildings.push(id);
+    if (id === 'walls') city.hp += 100;
   } else {
-    state.outcome = { reason: 'science', player: city.owner };
+    state.outcome ??= { reason: 'science', player: city.owner };
   }
-  city.production -= buildDef(id).cost;
+  city.production -= cost;
   city.build = null;
   events.push({ type: 'built', cityId: city.id, item: id });
 }

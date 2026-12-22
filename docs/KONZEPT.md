@@ -78,8 +78,11 @@ Alle Einheiten sehen 2 Felder weit.
   Die Große Sternwarte ist davon ausgenommen.
 - **Handel treiben:** Ohne sinnvollen Bauauftrag wandelt eine Stadt 2 Produktion in 1 Gold um.
   Nach der nächsten Technologie fragt sie wieder nach einem Auftrag.
-- **Verteidigung:** 200 Lebenspunkte und eigener Fernangriff mit Reichweite 2.
-  Einnehmen können sie nur Nahkampfeinheiten.
+- **Verteidigung:** 200 Lebenspunkte und ein eigener Fernangriff je Runde mit Reichweite 2. Wer ihn nicht nutzt,
+  schießt am Rundenende von selbst. Die Stadtstärke beträgt 13, plus 1 je Technologie, plus ein Fünftel der Stärke
+  der Besatzung. Eine angegriffene Stadt heilt in dieser Runde nicht.
+- **Eroberung:** Einnehmen können Städte nur Nahkampfeinheiten. Dabei geht die Hälfte der Einwohner verloren,
+  Stadtmauer und Kaserne werden zerstört.
 
 | Gebäude | Kosten | Wirkung | Technologie |
 |---|---|---|---|
@@ -159,19 +162,21 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | | Währung | Schrift | 140 | Markt |
 | | Philosophie | Schrift | 160 | Tempel |
 | | Mathematik | Schrift, Mauerwerk | 180 | Katapult |
-| Mittelalter | Ingenieurwesen | Mathematik | 450 | Werkstatt |
-| | Rittertum | Reiten, Eisen | 460 | Ritter |
-| | Mechanik | Mathematik, Eisen | 480 | Armbrustschütze |
-| | Bildung | Philosophie, Währung | 520 | Universität |
-| | Astronomie | Bildung, Ingenieurwesen | 800 | Projekt „Große Sternwarte“ |
+| Mittelalter | Ingenieurwesen | Mathematik | 650 | Werkstatt |
+| | Rittertum | Reiten, Eisen | 560 | Ritter |
+| | Mechanik | Mathematik, Eisen | 560 | Armbrustschütze |
+| | Bildung | Philosophie, Währung | 780 | Universität |
+| | Astronomie | Bildung, Ingenieurwesen | 1400 | Projekt „Große Sternwarte“ |
 
-In 30 simulierten Partien ohne Gegner war die Große Sternwarte zwischen Runde 100 und 115 fertig. Mit Gegnern
-ab Etappe 3 müssen die Kosten erneut geprüft werden.
+In 60 simulierten Partien mit vier Computervölkern endete das Spiel zwischen Runde 117 und 148, fast immer durch
+die Große Sternwarte. Ägypten gewann 19, Rom und Griechenland je 17, die Kelten 7 Partien. Die Kelten führen mehr
+Kriege und fallen dadurch zurück, das ist ein Punkt für Etappe 4.
 
 ### 3.8 Sieg
 
-- **Eroberung:** Du hältst die Hauptstädte aller Gegner.
-- **Wissenschaft:** Du vollendest die Große Sternwarte (300 Produktion). Alle Gegner werden beim
+- **Eroberung:** Du hältst die ursprünglichen Hauptstädte aller Gegner.
+  Umgekehrt ist die Partie verloren, sobald dir keine Stadt und kein Siedler bleibt.
+- **Wissenschaft:** Du vollendest die Große Sternwarte (400 Produktion). Alle Gegner werden beim
   Baubeginn gewarnt und können die Stadt angreifen.
 - **Punkte:** Nach Runde 150 gewinnt, wer aus Einwohnern, Städten, Technologien und Gebieten
   die meisten Punkte hat.
@@ -185,12 +190,18 @@ ab Etappe 3 müssen die Kosten erneut geprüft werden.
 | Griechenland | erste Technologie jedes neuen Zeitalters kostet die Hälfte |
 | Kelten | keine erhöhten Bewegungskosten im Wald |
 
+**Krieg und Frieden:** Völker lernen sich kennen, sobald sie einander sehen, und leben dann zunächst in Frieden.
+Im Frieden ist fremdes Gebiet gesperrt. Ein Krieg dauert mindestens sechs Runden, danach schützt ein Vertrag
+zehn Runden lang. Erbeutete Siedler werden zu Arbeitern.
+
 ### 3.10 Computergegner
 
 Jedes Volk bewertet jede Runde seine Lage und verfolgt ein Ziel: ausbreiten, aufbauen, rüsten,
 angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mit dem höchsten Nutzen.
 
-- Der Computer spielt nach denselben Regeln und sieht nur, was er aufgedeckt hat.
+- Der Computer spielt nach denselben Regeln und sieht nur, was er aufgedeckt hat. Einzige Ausnahme: Vor einer
+  Kriegserklärung oder einem Frieden kennt er die ungefähre Stärke der Heere.
+- Baut ein Volk die Große Sternwarte, erklären ihm die anderen bei ausreichender Stärke den Krieg.
 - **Schwierigkeit:** Leicht (−20 % Erträge), Normal (gleiche Bedingungen), Schwer (+25 % Erträge).
   Der Bonus wird im Spiel offen angezeigt.
 
@@ -273,9 +284,8 @@ wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 und 2 sind programmiert. Den Wissenschaftssieg gibt es bereits seit Etappe 2, damit das Spiel
-allein ein Ziel hat. Kampfeinheiten, Kaserne und Stadtmauer lassen sich schon bauen, wirken aber erst ab Etappe 3.
-Die Völker mit ihren Vorteilen kommen ebenfalls in Etappe 3.
+**Stand:** Etappe 1 bis 3 sind programmiert. Die Schwierigkeitsgrade aus Abschnitt 3.10 folgen in Etappe 4,
+bis dahin spielen alle unter gleichen Bedingungen.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 

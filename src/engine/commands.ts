@@ -1,16 +1,18 @@
-import { buildDef } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
-import { ROMAN_CITIES } from '../data/cityNames';
+import { playTurn } from '../ai/ai';
+import { CIVS } from '../data/civs';
 import type { WorkId } from '../data/improvements';
 import type { TechId } from '../data/techs';
-import { CITY_SIGHT, buildObstacle, buyPrice, foundingObstacle, workableTiles } from './city';
+import { CITY_SIGHT, buildCost, buildObstacle, buyPrice, foundingObstacle, workableTiles } from './city';
+import { attack, autoFire, cityAttack, openPromotions } from './combat';
+import { declareWar, isAlive, makePeace, updateContacts, wantsPeace, warObstacle } from './diplomacy';
 import type { GameEvent } from './events';
 import { withinRange } from './hex';
 import { findPath } from './path';
 import { canResearch } from './research';
-import { possibleWorks } from './state';
-import type { City, Focus, GameState, Unit } from './state';
-import { startNextTurn } from './turn';
+import { possibleWorks, relation } from './state';
+import type { City, Focus, GameState, PromotionId, Unit } from './state';
+import { settleTurn } from './turn';
 import { march } from './units';
 import { markExplored, reveal } from './visibility';
 import { runAuto, startWork } from './worker';
@@ -25,15 +27,24 @@ type UnitCommand =
   | { type: 'cancelOrder'; unitId: number }
   | { type: 'foundCity'; unitId: number }
   | { type: 'work'; unitId: number; kind: WorkId }
-  | { type: 'automate'; unitId: number };
+  | { type: 'automate'; unitId: number }
+  /** Greift ein Feld an und zieht vorher in Reichweite. */
+  | { type: 'attack'; unitId: number; target: number }
+  | { type: 'promote'; unitId: number; promotion: PromotionId };
 
 type CityCommand =
   | { type: 'setBuild'; cityId: number; item: BuildId }
   | { type: 'buy'; cityId: number }
   | { type: 'setFocus'; cityId: number; focus: Focus }
-  | { type: 'toggleTile'; cityId: number; tile: number };
+  | { type: 'toggleTile'; cityId: number; tile: number }
+  | { type: 'cityAttack'; cityId: number; target: number };
 
-export type Command = UnitCommand | CityCommand | { type: 'setResearch'; tech: TechId } | { type: 'endTurn' };
+type DiplomacyCommand =
+  | { type: 'declareWar'; on: number }
+  /** Bietet Frieden an oder nimmt ein Angebot an. Nicht angenommene Angebote verfallen am Rundenende. */
+  | { type: 'makePeace'; with: number };
+
+export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | { type: 'endTurn' };
 
 export type CommandResult =
   | { ok: true; state: GameState; events: GameEvent[] }
@@ -47,14 +58,52 @@ export function applyCommand(prev: GameState, player: number, cmd: Command): Com
   if (prev.outcome) return { ok: false, reason: 'Die Partie ist beendet.' };
   const state = structuredClone(prev);
   const events: GameEvent[] = [];
-  const reason = run(state, player, cmd, events);
-  return reason === null ? { ok: true, state, events } : { ok: false, reason };
+  const reason = cmd.type === 'endTurn' ? endTurn(state, player, events) : perform(state, player, cmd, events);
+  if (reason !== null) return { ok: false, reason };
+  if (cmd.type !== 'skipUnit' && 'unitId' in cmd) updateContacts(state, events);
+  if (state.outcome) events.push({ type: 'gameOver' });
+  return { ok: true, state, events };
 }
 
-/** Führt den Befehl aus oder liefert den Grund der Ablehnung. */
-function run(state: GameState, player: number, cmd: Command, events: GameEvent[]): string | null {
-  if (cmd.type === 'endTurn') {
-    startNextTurn(state, events);
+/** Lässt den Computer eine ganze Runde für den Spieler ziehen. Grundlage der Simulationen. */
+export function playAutomatically(prev: GameState, player: number): { state: GameState; events: GameEvent[] } {
+  const state = structuredClone(prev);
+  const events: GameEvent[] = [];
+  playTurn(state, player, events, (cmd) => perform(state, player, cmd, events) === null);
+  if (!state.outcome) endTurn(state, player, events);
+  return { state, events };
+}
+
+/** Städte feuern, die Computervölker ziehen, dann werden die Erträge verrechnet. */
+function endTurn(state: GameState, player: number, events: GameEvent[]): null {
+  state.offers = [];
+  autoFire(state, player, events);
+  state.players.forEach((_, p) => {
+    if (p === player || state.outcome || !isAlive(state, p)) return;
+    playTurn(state, p, events, (cmd) => perform(state, p, cmd, events) === null);
+    if (!state.outcome) autoFire(state, p, events);
+  });
+  if (!state.outcome) settleTurn(state, events);
+  updateContacts(state, events);
+  return null;
+}
+
+/** Führt den Befehl unmittelbar am Spielstand aus oder liefert den Grund der Ablehnung, ohne etwas zu ändern. */
+function perform(state: GameState, player: number, cmd: Exclude<Command, { type: 'endTurn' }>, events: GameEvent[]): string | null {
+  if (cmd.type === 'declareWar') {
+    const obstacle = warObstacle(state, player, cmd.on);
+    if (!obstacle) declareWar(state, player, cmd.on, events);
+    return obstacle;
+  }
+  if (cmd.type === 'makePeace') {
+    if (!relation(state, player, cmd.with)?.war) return 'Es herrscht kein Krieg.';
+    if (cmd.with === 0) {
+      // Der Mensch entscheidet selbst.
+      if (!state.offers.includes(player)) state.offers.push(player);
+      return null;
+    }
+    if (!state.offers.includes(cmd.with) && !wantsPeace(state, cmd.with, player)) return `Die ${CIVS[state.players[cmd.with]!.civ].people} lehnen ab.`;
+    makePeace(state, player, cmd.with, events);
     return null;
   }
   if (cmd.type === 'setResearch') {
@@ -65,7 +114,7 @@ function run(state: GameState, player: number, cmd: Command, events: GameEvent[]
   }
   if ('cityId' in cmd) {
     const city = state.cities.find((c) => c.id === cmd.cityId);
-    return city?.owner === player ? runCity(state, city, cmd) : 'Diese Stadt gehört dir nicht.';
+    return city?.owner === player ? runCity(state, city, cmd, events) : 'Diese Stadt gehört dir nicht.';
   }
   const unit = state.units.find((u) => u.id === cmd.unitId);
   return unit?.owner === player ? runUnit(state, unit, cmd, events) : 'Diese Einheit gehört dir nicht.';
@@ -89,6 +138,12 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
     case 'cancelOrder':
       clearOrders(unit);
       return null;
+    case 'attack':
+      return attack(state, unit, cmd.target, events);
+    case 'promote':
+      if (openPromotions(unit) <= 0 || unit.promotions.includes(cmd.promotion)) return 'Diese Beförderung ist nicht möglich.';
+      unit.promotions.push(cmd.promotion);
+      return null;
     case 'foundCity':
       return foundCity(state, unit, events);
     case 'work':
@@ -111,6 +166,7 @@ function clearOrders(unit: Unit): void {
   unit.goto = null;
   unit.skipped = unit.resting = unit.auto = false;
   unit.work = null;
+  unit.dug = 0;
 }
 
 function foundCity(state: GameState, unit: Unit, events: GameEvent[]): string | null {
@@ -120,13 +176,14 @@ function foundCity(state: GameState, unit: Unit, events: GameEvent[]): string | 
   if (obstacle) return obstacle;
 
   const player = state.players[unit.owner]!;
+  const names = CIVS[player.civ].cities;
   const n = player.founded++;
-  const round = Math.floor(n / ROMAN_CITIES.length);
+  const round = Math.floor(n / names.length);
   const city: City = {
     id: state.nextId++, owner: unit.owner, pos: unit.pos, pop: 1, food: 0, production: 0,
-    name: ROMAN_CITIES[n % ROMAN_CITIES.length]! + (round ? ` ${round + 1}` : ''),
+    name: names[n % names.length]! + (round ? ` ${round + 1}` : ''),
     build: null, buildings: state.cities.some((c) => c.owner === unit.owner) ? [] : ['palace'],
-    focus: 'balanced', locked: [], border: 0, claimed: 0,
+    focus: 'balanced', locked: [], border: 0, claimed: 0, hp: 200, fired: false, hit: false, capitalOf: n === 0 ? unit.owner : null,
   };
   state.cities.push(city);
   const center = state.map.tiles[unit.pos]!;
@@ -143,23 +200,26 @@ function foundCity(state: GameState, unit: Unit, events: GameEvent[]): string | 
   return null;
 }
 
-function runCity(state: GameState, city: City, cmd: CityCommand): string | null {
+function runCity(state: GameState, city: City, cmd: CityCommand, events: GameEvent[]): string | null {
   switch (cmd.type) {
     case 'setBuild': {
       const obstacle = buildObstacle(state, city, cmd.item);
       if (obstacle) return `Nicht möglich: ${obstacle}.`;
+      if (cmd.item === 'observatory' && city.build !== 'observatory') announceObservatory(state, city, events);
       city.build = cmd.item;
       return null;
     }
     case 'buy': {
-      const price = buyPrice(city);
+      const price = buyPrice(state, city);
       const player = state.players[city.owner]!;
       if (price === null) return 'Das lässt sich nicht kaufen.';
       if (player.gold < price) return 'Dafür reicht das Gold nicht.';
       player.gold -= price;
-      city.production = buildDef(city.build!).cost;
+      city.production = buildCost(state, city, city.build!);
       return null;
     }
+    case 'cityAttack':
+      return cityAttack(state, city, cmd.target, events);
     case 'setFocus':
       city.focus = cmd.focus;
       return null;
@@ -174,4 +234,17 @@ function runCity(state: GameState, city: City, cmd: CityCommand): string | null 
       return null;
     }
   }
+}
+
+/** Der Bau der Sternwarte bleibt nicht geheim: Alle erfahren davon und kennen den Ort. */
+function announceObservatory(state: GameState, city: City, events: GameEvent[]): void {
+  events.push({ type: 'observatoryStarted', player: city.owner, cityId: city.id });
+  state.players.forEach((_, p) => {
+    if (p === city.owner) return;
+    markExplored(state, p, withinRange(state.map, city.pos, 1));
+    const r = relation(state, p, city.owner)!;
+    if (r.met) return;
+    r.met = true;
+    events.push({ type: 'met', a: r.a, b: r.b });
+  });
 }

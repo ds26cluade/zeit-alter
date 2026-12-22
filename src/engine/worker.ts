@@ -6,7 +6,7 @@ import { distance } from './hex';
 import { findPath } from './path';
 import { cityById, possibleWorks } from './state';
 import type { GameState, Unit } from './state';
-import { march } from './units';
+import { hostilesNear, march } from './units';
 
 export function startWork(unit: Unit, kind: WorkId): void {
   unit.work = { kind, left: WORKS[kind].turns };
@@ -37,9 +37,10 @@ export function chooseJob(state: GameState, unit: Unit): { tile: number; kind: W
   );
   const cities = state.cities.filter((c) => c.owner === unit.owner);
   const worked = new Set(cities.flatMap((c) => assignCitizens(state, c).tiles));
+  const danger = hostilesNear(state, unit.owner, unit.pos, 12);
   const jobs: { tile: number; kind: WorkId; value: number }[] = [];
   state.map.tiles.forEach((t, i) => {
-    if (busy.has(i) || !cities.some((c) => c.id === t.city)) return;
+    if (busy.has(i) || !cities.some((c) => c.id === t.city) || danger.some((u) => distance(state.map, u.pos, i) <= 2)) return;
     const kind = possibleWorks(state, unit.owner, i).find((k) => k !== 'road' && k !== 'clear');
     if (!kind) return;
     const value = (worked.has(i) ? 8 : 0) + (t.resource ? 3 : 0) - 1.5 * distance(state.map, unit.pos, i);
@@ -51,7 +52,22 @@ export function chooseJob(state: GameState, unit: Unit): { tile: number; kind: W
 
 /** Automatischer Arbeiter: Auftrag suchen, hingehen, anfangen. */
 export function runAuto(state: GameState, unit: Unit, events: GameEvent[]): void {
-  if (!unit.auto || unit.work || unit.moves <= 0) return;
+  if (!unit.auto || unit.moves <= 0) return;
+  // Vor Feinden in die nächste Stadt fliehen.
+  if (hostilesNear(state, unit.owner, unit.pos, 2).length) {
+    unit.work = null;
+    const refuge = state.cities
+      .filter((c) => c.owner === unit.owner && c.pos !== unit.pos)
+      .sort((a, b) => distance(state.map, a.pos, unit.pos) - distance(state.map, b.pos, unit.pos))
+      .find((c) => findPath(state, unit, c.pos));
+    if (refuge) {
+      unit.goto = refuge.pos;
+      march(state, unit, events);
+      unit.goto = null;
+    }
+    return;
+  }
+  if (unit.work) return;
   const job = chooseJob(state, unit);
   if (!job) return;
   if (job.tile !== unit.pos) {

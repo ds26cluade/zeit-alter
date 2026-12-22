@@ -97,7 +97,7 @@ describe('Wirtschaft', () => {
     let s = capital();
     s.players[0]!.gold = 50;
     s = must(s, { type: 'setBuild', cityId: only(s).id, item: 'scout' });
-    expect(buyPrice(only(s))).toBe(45);
+    expect(buyPrice(s, only(s))).toBe(45);
     s = must(s, { type: 'buy', cityId: only(s).id });
     expect(s.players[0]!.gold).toBe(5);
     expect(refuse(s, { type: 'buy', cityId: only(s).id })).toMatch(/nicht kaufen/);

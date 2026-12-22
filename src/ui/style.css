@@ -164,6 +164,23 @@ dialog.sheet[open] { grid-template-rows: auto; grid-auto-rows: auto; }
 .slot { display: grid; gap: 6px; }
 .slot p { line-height: 1.3; }
 
+#actions .strong small { color: inherit; }
+.people { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding-bottom: 12px; border-bottom: 1.5px solid var(--rule); }
+.people > .fine, .people > button { grid-column: 1 / -1; }
+.people .strong { background: var(--ink); color: #fff; }
+.people h3, #setup-civs b { display: flex; align-items: center; gap: 9px; font-size: 17px; }
+#peoples-list { display: grid; gap: 12px; }
+.token { flex: none; width: 17px; height: 17px; }
+.token.circle { border-radius: 50%; }
+.token.diamond { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transform: scale(1.2); }
+.token.hexagon { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); transform: scale(1.15); }
+#setup-civs { display: grid; gap: 8px; }
+#setup-rivals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+[aria-pressed='true'] { background: var(--ink); color: #fff; }
+[aria-pressed='true'] .token { outline: 2px solid #fff; }
+[aria-pressed='true'] .token.circle, [aria-pressed='true'] .token.square { outline-offset: 0; }
+#setup .option[aria-pressed='true'] .detail { color: #dbe3e5; }
+
 dialog .fine { color: var(--muted); font-size: 14px; }
 
 /* Querformat: Leiste rechts, damit die Karte ihre Höhe behält. */

@@ -14,10 +14,10 @@ function world(rows: string[], pos: number, known = false): GameState {
   const terrain: Record<string, TerrainId> = { '.': 'grass', h: 'hill', f: 'grass', M: 'mountain', '~': 'coast' };
   const tiles = rows.join('').split('').map((c) => (c === 'f' ? { terrain: terrain[c]!, forest: true as const } : { terrain: terrain[c]! }));
   const state: GameState = {
-    version: SAVE_VERSION, seed: 0, rng: 0, turn: 1, nextId: 2, cities: [], outcome: null,
+    version: SAVE_VERSION, seed: 0, rng: 0, turn: 1, nextId: 2, cities: [], relations: [], offers: [], outcome: null,
     map: { width: rows[0]!.length, height: rows.length, tiles },
-    players: [{ name: 'Test', techs: [], research: null, science: 0, gold: 0, founded: 0, explored: tiles.map(() => (known ? 1 : 0)) }],
-    units: [{ id: 1, type: 'scout', owner: 0, pos, hp: 100, moves: 3, goto: null, skipped: false, resting: false, work: null, auto: false }],
+    players: [{ civ: 'rome', techs: [], research: null, science: 0, gold: 0, founded: 0, explored: tiles.map(() => (known ? 1 : 0)) }],
+    units: [{ id: 1, type: 'scout', owner: 0, pos, hp: 100, moves: 3, goto: null, skipped: false, resting: false, work: null, auto: false, xp: 0, promotions: [], dug: 0, acted: false }],
   };
   reveal(state, 0, pos, 2);
   return state;
@@ -112,7 +112,7 @@ describe('Sicht', () => {
 
   test('Schritte melden neu entdeckte Felder', () => {
     const { events } = run(world(['......'], 0), move(1));
-    expect(events[0]).toEqual({ type: 'step', unitId: 1, from: 0, to: 1, revealed: [3] });
+    expect(events[0]).toEqual({ type: 'step', unitId: 1, owner: 0, from: 0, to: 1, revealed: [3] });
   });
 
   test('Wegsuche verrät verdecktes Gelände nicht', () => {
