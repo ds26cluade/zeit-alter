@@ -21,9 +21,9 @@ test('jede Karte ist spielbar', () => {
     for (const r of Object.keys(RESOURCES)) {
       expect(map.tiles.filter((t) => t.resource === r).length, `${r}, Karte ${seed}`).toBeGreaterThanOrEqual(3);
     }
-    expect(units).toHaveLength(2);
+    expect(units).toHaveLength(3);
     for (const u of units) expect(moveCost(map.tiles[u.pos]!)).not.toBeNull();
-    expect(neighbors(map, units[0]!.pos)).toContain(units[1]!.pos);
+    for (const u of units.slice(1)) expect(neighbors(map, units[0]!.pos)).toContain(u.pos);
   }
 });
 

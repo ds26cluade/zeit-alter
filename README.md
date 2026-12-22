@@ -5,7 +5,7 @@ Ein Spieler gegen Computergegner, offline spielbar, Installation über Safari au
 
 **Spielen:** https://ds26cluade.github.io/zeit-alter/
 
-**Stand:** Etappe 1. Zufallskarte erkunden mit Kundschafter und Krieger. Städte, Forschung und Gegner folgen.
+**Stand:** Etappe 2. Städte gründen, Gebiet ausbauen, forschen und die Große Sternwarte vollenden. Gegner und Kämpfe folgen in Etappe 3.
 
 Das vollständige [Konzept](docs/KONZEPT.md) beschreibt Spielregeln, Bedienung, Technik und Etappen.
 

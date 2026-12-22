@@ -1,0 +1,138 @@
+import type { UnitTypeId } from '../data/units';
+
+type Ctx = CanvasRenderingContext2D;
+
+export function poly(c: Ctx, points: readonly number[], close = false): void {
+  c.beginPath();
+  for (let k = 0; k < points.length; k += 2) c.lineTo(points[k]!, points[k + 1]!);
+  if (close) c.closePath();
+}
+
+function lines(c: Ctx, width: number, ...paths: number[][]): void {
+  c.lineWidth = width;
+  for (const p of paths) {
+    poly(c, p);
+    c.stroke();
+  }
+}
+
+function sword(c: Ctx, angle: number, s = 1): void {
+  c.save();
+  c.rotate(angle);
+  c.scale(s, s);
+  poly(c, [0, -12, 2.6, -8, 2.6, 4, -2.6, 4, -2.6, -8]);
+  c.fill();
+  lines(c, 2.6, [-6, 5, 6, 5], [0, 5, 0, 11]);
+  c.restore();
+}
+
+function horseshoe(c: Ctx, y: number, r: number): void {
+  c.beginPath();
+  c.arc(0, y, r, 0.72 * Math.PI, 2.28 * Math.PI);
+  c.lineWidth = 4;
+  c.stroke();
+}
+
+/** Zeichen der Einheiten, gezeichnet in einem Feld von −12 bis 12. */
+const GLYPHS: Record<UnitTypeId, (c: Ctx) => void> = {
+  settler: (c) => {
+    // Zelt mit Fahne
+    poly(c, [0, -5, 11, 10, 3, 10, 0, 4, -3, 10, -11, 10], true);
+    c.fill();
+    lines(c, 1.8, [0, -4, 0, -12]);
+    poly(c, [0, -12, 7, -9.5, 0, -7], true);
+    c.fill();
+  },
+  worker: (c) => {
+    // Hammer
+    c.save();
+    c.rotate(Math.PI / 4);
+    c.fillRect(-7, -11, 14, 7);
+    lines(c, 3.2, [0, -4, 0, 11]);
+    c.restore();
+  },
+  scout: (c) => {
+    // Kompassnadel
+    c.save();
+    c.rotate(Math.PI / 5);
+    poly(c, [0, -11, 4, 0, -4, 0], true);
+    c.fill();
+    poly(c, [0, 11, 4, 0, -4, 0], true);
+    c.lineWidth = 1.6;
+    c.stroke();
+    c.restore();
+  },
+  warrior: (c) => sword(c, Math.PI / 4),
+  archer: (c) => {
+    c.beginPath();
+    c.arc(-5, 0, 11, -0.38 * Math.PI, 0.38 * Math.PI);
+    c.lineWidth = 2.4;
+    c.stroke();
+    lines(c, 1.3, [-1, -10, -5, 0, -1, 10]);
+    lines(c, 2, [-9, 0, 11, 0], [7, -4, 11, 0, 7, 4]);
+  },
+  spearman: (c) => {
+    lines(c, 2.2, [5, -5, 5, 11]);
+    poly(c, [5, -13, 8.5, -5, 1.5, -5], true);
+    c.fill();
+    c.beginPath();
+    c.arc(-4, 2, 5.5, 0, 2 * Math.PI);
+    c.fill();
+  },
+  horseman: (c) => horseshoe(c, -1, 7.5),
+  swordsman: (c) => {
+    sword(c, Math.PI / 4, 0.95);
+    sword(c, -Math.PI / 4, 0.95);
+  },
+  catapult: (c) => {
+    lines(c, 2.6, [-10, 6, 10, 6], [-6, 5, 7, -9], [0, 5, 4, -2]);
+    c.beginPath();
+    c.arc(8, -9, 3, 0, 2 * Math.PI);
+    c.moveTo(-3, 9);
+    c.arc(-6, 9, 3, 0, 2 * Math.PI);
+    c.moveTo(9, 9);
+    c.arc(6, 9, 3, 0, 2 * Math.PI);
+    c.fill();
+  },
+  crossbow: (c) => {
+    c.beginPath();
+    c.arc(0, 3, 11, 1.18 * Math.PI, 1.82 * Math.PI);
+    c.lineWidth = 2.6;
+    c.stroke();
+    lines(c, 1.3, [-9, -3, 0, 4, 9, -3]);
+    lines(c, 2.8, [0, -11, 0, 11]);
+  },
+  knight: (c) => {
+    // Springer aus dem Schachspiel
+    poly(c, [-7, 11, 8, 11, 7, 1, 3, -8, -1, -11, -2, -8, -9, -1, -7, 2, -1, 0, -5, 5], true);
+    c.fill();
+  },
+};
+
+export function unitGlyph(c: Ctx, type: UnitTypeId): void {
+  c.strokeStyle = c.fillStyle = '#fff';
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  GLYPHS[type](c);
+}
+
+export const YIELD_COLORS = { food: '#2f7d32', production: '#9a4d12', gold: '#d79a00' } as const;
+
+/** Ertragszeichen: Nahrung rund, Produktion eckig, Gold als Raute, damit nicht nur die Farbe zählt. */
+export function yieldPip(c: Ctx, kind: keyof typeof YIELD_COLORS, x: number, y: number, r: number): void {
+  c.beginPath();
+  if (kind === 'food') c.arc(x, y, r, 0, 2 * Math.PI);
+  else if (kind === 'production') c.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8);
+  else {
+    c.moveTo(x, y - r * 1.25);
+    c.lineTo(x + r * 1.25, y);
+    c.lineTo(x, y + r * 1.25);
+    c.lineTo(x - r * 1.25, y);
+    c.closePath();
+  }
+  c.fillStyle = YIELD_COLORS[kind];
+  c.fill();
+  c.strokeStyle = '#fff';
+  c.lineWidth = 1;
+  c.stroke();
+}

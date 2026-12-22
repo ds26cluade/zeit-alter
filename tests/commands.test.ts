@@ -5,7 +5,7 @@ import type { Command, GameEvent } from '../src/engine/commands';
 import { distance } from '../src/engine/hex';
 import { newGame } from '../src/engine/newGame';
 import { findPath, reachableTiles, roundsUntil } from '../src/engine/path';
-import { exploredShare, needsOrders } from '../src/engine/state';
+import { SAVE_VERSION, exploredShare, needsOrders } from '../src/engine/state';
 import type { GameState } from '../src/engine/state';
 import { reveal, visibleFrom } from '../src/engine/visibility';
 
@@ -14,10 +14,10 @@ function world(rows: string[], pos: number, known = false): GameState {
   const terrain: Record<string, TerrainId> = { '.': 'grass', h: 'hill', f: 'grass', M: 'mountain', '~': 'coast' };
   const tiles = rows.join('').split('').map((c) => (c === 'f' ? { terrain: terrain[c]!, forest: true as const } : { terrain: terrain[c]! }));
   const state: GameState = {
-    version: 1, seed: 0, rng: 0, turn: 1, nextUnitId: 2,
+    version: SAVE_VERSION, seed: 0, rng: 0, turn: 1, nextId: 2, cities: [], outcome: null,
     map: { width: rows[0]!.length, height: rows.length, tiles },
-    players: [{ name: 'Test', techs: [], explored: tiles.map(() => (known ? 1 : 0)) }],
-    units: [{ id: 1, type: 'scout', owner: 0, pos, hp: 100, moves: 3, goto: null, skipped: false }],
+    players: [{ name: 'Test', techs: [], research: null, science: 0, gold: 0, founded: 0, explored: tiles.map(() => (known ? 1 : 0)) }],
+    units: [{ id: 1, type: 'scout', owner: 0, pos, hp: 100, moves: 3, goto: null, skipped: false, resting: false, work: null, auto: false }],
   };
   reveal(state, 0, pos, 2);
   return state;
@@ -88,6 +88,20 @@ describe('Bewegung', () => {
     s.units.push({ ...s.units[0]!, id: 2, pos: 1 });
     expect(findPath(s, s.units[0]!, 1)).toBeNull();
   });
+
+  test('Kampf- und zivile Einheit dürfen zusammen stehen', () => {
+    const s = world(['....'], 0, true);
+    s.units.push({ ...s.units[0]!, id: 2, type: 'worker', pos: 1 });
+    expect(run(s, move(1)).state.units[0]).toMatchObject({ pos: 1 });
+  });
+
+  test('Straßen halbieren die Kosten', () => {
+    const s = world(['.h.....'], 0, true);
+    s.map.tiles.forEach((t) => (t.road = true));
+    expect(run(s, move(1)).state.units[0]).toMatchObject({ pos: 1, moves: 2 });
+    expect(run(s, move(5)).state.units[0]).toMatchObject({ pos: 5, moves: 0 });
+    expect(reachableTiles(s, s.units[0]!).size).toBe(5);
+  });
 });
 
 describe('Sicht', () => {
@@ -111,7 +125,10 @@ describe('Sicht', () => {
 test('ein Kundschafter kann jede Karte vollständig aufdecken', () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     let s = newGame(seed);
-    const scout = () => s.units[0]!;
+    const { id } = s.units.find((u) => u.type === 'scout')!;
+    const scout = () => s.units.find((u) => u.id === id)!;
+    // Allein unterwegs, damit niemand im Weg steht.
+    s.units = [scout()];
     while (exploredShare(s, 0) < 1 && s.turn < 400) {
       if (needsOrders(scout())) {
         // Zum nächstgelegenen unbekannten Land. Die Auswahl darf hier die ganze Karte kennen.
@@ -119,7 +136,7 @@ test('ein Kundschafter kann jede Karte vollständig aufdecken', () => {
           .map((t, i) => ({ t, i }))
           .filter(({ t, i }) => !s.players[0]!.explored[i] && t.terrain !== 'coast' && t.terrain !== 'mountain')
           .sort((a, b) => distance(s.map, scout().pos, a.i) - distance(s.map, scout().pos, b.i));
-        s = run(s, move(goals[0]!.i)).state;
+        s = run(s, { type: 'moveUnit', unitId: id, target: goals[0]!.i }).state;
       } else {
         s = run(s, { type: 'endTurn' }).state;
       }

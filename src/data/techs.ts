@@ -1,0 +1,36 @@
+export type TechId =
+  | 'ackerbau' | 'toepferei' | 'tierzucht' | 'bogenschiessen' | 'bergbau' | 'schrift' | 'bronze'
+  | 'mauerwerk' | 'reiten' | 'eisen' | 'waehrung' | 'philosophie' | 'mathematik'
+  | 'ingenieurwesen' | 'rittertum' | 'mechanik' | 'bildung' | 'astronomie';
+
+export const ERAS = ['Antike', 'Klassik', 'Mittelalter'] as const;
+
+export interface TechDef {
+  name: string;
+  era: 0 | 1 | 2;
+  cost: number;
+  needs: TechId[];
+}
+
+export const TECHS: Record<TechId, TechDef> = {
+  ackerbau: { name: 'Ackerbau', era: 0, cost: 0, needs: [] },
+  toepferei: { name: 'Töpferei', era: 0, cost: 20, needs: ['ackerbau'] },
+  tierzucht: { name: 'Tierzucht', era: 0, cost: 25, needs: ['ackerbau'] },
+  bogenschiessen: { name: 'Bogenschießen', era: 0, cost: 25, needs: ['ackerbau'] },
+  bergbau: { name: 'Bergbau', era: 0, cost: 25, needs: ['ackerbau'] },
+  schrift: { name: 'Schrift', era: 0, cost: 40, needs: ['toepferei'] },
+  bronze: { name: 'Bronze', era: 0, cost: 40, needs: ['bergbau'] },
+  mauerwerk: { name: 'Mauerwerk', era: 1, cost: 110, needs: ['bergbau'] },
+  reiten: { name: 'Reiten', era: 1, cost: 130, needs: ['tierzucht'] },
+  eisen: { name: 'Eisen', era: 1, cost: 150, needs: ['bronze'] },
+  waehrung: { name: 'Währung', era: 1, cost: 140, needs: ['schrift'] },
+  philosophie: { name: 'Philosophie', era: 1, cost: 160, needs: ['schrift'] },
+  mathematik: { name: 'Mathematik', era: 1, cost: 180, needs: ['schrift', 'mauerwerk'] },
+  ingenieurwesen: { name: 'Ingenieurwesen', era: 2, cost: 450, needs: ['mathematik'] },
+  rittertum: { name: 'Rittertum', era: 2, cost: 460, needs: ['reiten', 'eisen'] },
+  mechanik: { name: 'Mechanik', era: 2, cost: 480, needs: ['mathematik', 'eisen'] },
+  bildung: { name: 'Bildung', era: 2, cost: 520, needs: ['philosophie', 'waehrung'] },
+  astronomie: { name: 'Astronomie', era: 2, cost: 800, needs: ['bildung', 'ingenieurwesen'] },
+};
+
+export const TECH_IDS = Object.keys(TECHS) as TechId[];

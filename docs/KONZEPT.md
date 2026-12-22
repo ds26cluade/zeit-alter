@@ -65,10 +65,19 @@ Alle Einheiten sehen 2 Felder weit.
 - **Ertrag:** Jeder Einwohner bearbeitet ein Feld im Umkreis von 2, ab 6 Einwohnern im Umkreis von 3.
   Das Stadtfeld liefert immer 2 Nahrung und 1 Produktion.
 - **Wachstum:** Jeder Einwohner verbraucht 2 Nahrung. Der Überschuss füllt einen Speicher;
-  die nächste Größe kostet `12 + 6 × (Einwohner − 1)`.
+  die nächste Größe kostet `8 + 6 × (Einwohner − 1)`.
+- **Forschung:** Jeder Einwohner bringt 1 Forschung. Wer kein Feld bearbeitet, ist Gelehrter und bringt 2 weitere.
+  Der Schwerpunkt Forschung macht bis zur Hälfte der Einwohner zu Gelehrten.
+- **Gebiet:** Eine neue Stadt besitzt die sechs Nachbarfelder. Danach wächst das Gebiet Feld für Feld bis zum
+  Umkreis 3, anfangs alle 3 Runden, später langsamer. Nur Felder im eigenen Gebiet lassen sich bearbeiten.
 - **Schwerpunkt statt Kleinarbeit:** Du wählst Ausgewogen, Wachstum, Produktion, Gold oder Forschung,
   das Spiel verteilt die Einwohner. Einzelne Felder lassen sich von Hand festlegen.
-- **Bremse gegen endloses Ausbreiten:** Die n-te Stadt kostet n − 1 Gold Unterhalt pro Runde.
+- **Bremse gegen endloses Ausbreiten:** Die n-te Stadt kostet n − 1 Gold Unterhalt pro Runde. Ist die Kasse leer,
+  geht das fehlende Gold von der Forschung ab.
+- **Kaufen:** Ein Bauauftrag lässt sich für 3 Gold je fehlender Produktion bezahlen und ist nächste Runde fertig.
+  Die Große Sternwarte ist davon ausgenommen.
+- **Handel treiben:** Ohne sinnvollen Bauauftrag wandelt eine Stadt 2 Produktion in 1 Gold um.
+  Nach der nächsten Technologie fragt sie wieder nach einem Auftrag.
 - **Verteidigung:** 200 Lebenspunkte und eigener Fernangriff mit Reichweite 2.
   Einnehmen können sie nur Nahkampfeinheiten.
 
@@ -122,9 +131,16 @@ Spielstand fest: Neu laden ändert den Zufall nicht.
 
 ### 3.6 Arbeiter
 
-Bauernhof (+1 Nahrung), Mine (+1 Produktion auf Hügeln), Weide (Pferde), Straße (halbe
-Bewegungskosten), Wald roden (einmalig 20 Produktion). Arbeiter lassen sich pro Auftrag steuern
-oder automatisch arbeiten.
+| Arbeit | Runden | Wirkung | Wo |
+|---|---|---|---|
+| Bauernhof | 4 | +1 Nahrung | Grasland und Ebene ohne Wald |
+| Mine | 5 | +1 Produktion | Hügel |
+| Weide | 4 | +1 Produktion | Pferde |
+| Wald roden | 3 | einmalig 20 Produktion für die Stadt | Wald |
+| Straße | 2 | halbe Bewegungskosten zwischen Straßenfeldern | überall außer in fremdem Gebiet |
+
+Alles außer Straßen geht nur im eigenen Gebiet. Arbeiter lassen sich pro Auftrag steuern oder arbeiten
+automatisch. Automatische Arbeiter lassen den Wald stehen.
 
 ### 3.7 Technologien
 
@@ -137,17 +153,20 @@ oder automatisch arbeiten.
 | | Bergbau | Ackerbau | 25 | Mine, Wald roden |
 | | Schrift | Töpferei | 40 | Bibliothek |
 | | Bronze | Bergbau | 40 | Speerkämpfer, Kaserne |
-| Klassik | Mauerwerk | Bergbau | 70 | Stadtmauer |
-| | Reiten | Tierzucht | 80 | Reiter, Straße |
-| | Eisen | Bronze | 90 | Schwertkämpfer, Eisen sichtbar |
-| | Währung | Schrift | 90 | Markt |
-| | Philosophie | Schrift | 100 | Tempel |
-| | Mathematik | Schrift, Mauerwerk | 110 | Katapult |
-| Mittelalter | Ingenieurwesen | Mathematik | 170 | Werkstatt |
-| | Rittertum | Reiten, Eisen | 180 | Ritter |
-| | Mechanik | Mathematik, Eisen | 190 | Armbrustschütze |
-| | Bildung | Philosophie, Währung | 200 | Universität |
-| | Astronomie | Bildung, Ingenieurwesen | 260 | Projekt „Große Sternwarte“ |
+| Klassik | Mauerwerk | Bergbau | 110 | Stadtmauer |
+| | Reiten | Tierzucht | 130 | Reiter, Straße |
+| | Eisen | Bronze | 150 | Schwertkämpfer, Eisen sichtbar |
+| | Währung | Schrift | 140 | Markt |
+| | Philosophie | Schrift | 160 | Tempel |
+| | Mathematik | Schrift, Mauerwerk | 180 | Katapult |
+| Mittelalter | Ingenieurwesen | Mathematik | 450 | Werkstatt |
+| | Rittertum | Reiten, Eisen | 460 | Ritter |
+| | Mechanik | Mathematik, Eisen | 480 | Armbrustschütze |
+| | Bildung | Philosophie, Währung | 520 | Universität |
+| | Astronomie | Bildung, Ingenieurwesen | 800 | Projekt „Große Sternwarte“ |
+
+In 30 simulierten Partien ohne Gegner war die Große Sternwarte zwischen Runde 100 und 115 fertig. Mit Gegnern
+ab Etappe 3 müssen die Kosten erneut geprüft werden.
 
 ### 3.8 Sieg
 
@@ -254,8 +273,9 @@ wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 ist programmiert und wartet auf die Probe auf dem iPhone. Bis Etappe 2 gibt es genau einen
-automatischen Spielstand (localStorage), damit eine Partie den App-Wechsel übersteht.
+**Stand:** Etappe 1 und 2 sind programmiert. Den Wissenschaftssieg gibt es bereits seit Etappe 2, damit das Spiel
+allein ein Ziel hat. Kampfeinheiten, Kaserne und Stadtmauer lassen sich schon bauen, wirken aber erst ab Etappe 3.
+Die Völker mit ihren Vorteilen kommen ebenfalls in Etappe 3.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 

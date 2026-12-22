@@ -1,6 +1,6 @@
 import { UNITS } from '../data/units';
 import { neighbors } from './hex';
-import { moveCost } from './state';
+import { sharesSlot, stepCost } from './state';
 import type { GameState, Unit } from './state';
 import { visibleTiles } from './visibility';
 
@@ -8,20 +8,21 @@ import { visibleTiles } from './visibility';
  * Bewegungskosten aus Sicht des Spielers. Unbekannte Felder gelten als eben,
  * damit die Wegsuche nichts über verdecktes Gelände verrät.
  */
-function knownCosts(state: GameState, unit: Unit): (i: number) => number | null {
+function knownCosts(state: GameState, unit: Unit): (from: number, to: number) => number | null {
   const { explored } = state.players[unit.owner]!;
   const visible = visibleTiles(state, unit.owner);
   const blocked = new Set<number>();
   for (const o of state.units) {
-    if (o.id !== unit.id && (o.owner === unit.owner || visible.has(o.pos))) blocked.add(o.pos);
+    if (o.id === unit.id) continue;
+    if (o.owner === unit.owner ? sharesSlot(o.type, unit.type) : visible.has(o.pos)) blocked.add(o.pos);
   }
-  return (i) => {
-    if (blocked.has(i)) return null;
-    return explored[i] ? moveCost(state.map.tiles[i]!) : 1;
+  return (from, to) => {
+    if (blocked.has(to)) return null;
+    return explored[to] ? stepCost(state.map, from, to) : 1;
   };
 }
 
-/** Günstigste Wege ab der Einheit. Bricht ab, sobald `target` erreicht ist. */
+/** Günstigste Wege ab der Einheit, gerechnet in halben Bewegungspunkten. Endet, sobald `target` erreicht ist. */
 function search(state: GameState, unit: Unit, target: number, limit: number) {
   const cost = knownCosts(state, unit);
   const dist = new Map<number, number>([[unit.pos, 0]]);
@@ -33,9 +34,9 @@ function search(state: GameState, unit: Unit, target: number, limit: number) {
       if (dist.get(i) !== d) continue;
       if (i === target) return { dist, prev };
       for (const n of neighbors(state.map, i)) {
-        const c = cost(n);
+        const c = cost(i, n);
         if (c === null) continue;
-        const nd = d + c;
+        const nd = d + 2 * c;
         if (nd < (dist.get(n) ?? Infinity)) {
           dist.set(n, nd);
           prev.set(n, i);
@@ -70,12 +71,14 @@ export function findPath(state: GameState, unit: Unit, target: number): PathStep
   const cost = knownCosts(state, unit);
   let left = unit.moves;
   let turn = 0;
+  let from = unit.pos;
   return tiles.map((tile) => {
     if (left <= 0) {
       turn++;
       left = UNITS[unit.type].moves;
     }
-    left -= cost(tile)!;
+    left -= cost(from, tile)!;
+    from = tile;
     return { tile, turn };
   });
 }
@@ -84,7 +87,7 @@ export function findPath(state: GameState, unit: Unit, target: number): PathStep
 export function reachableTiles(state: GameState, unit: Unit): Set<number> {
   const out = new Set<number>();
   if (unit.moves <= 0) return out;
-  const { dist } = search(state, unit, -1, unit.moves - 1);
+  const { dist } = search(state, unit, -1, 2 * unit.moves - 1);
   for (const i of dist.keys()) if (i !== unit.pos) out.add(i);
   return out;
 }

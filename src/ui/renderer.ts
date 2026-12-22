@@ -1,13 +1,14 @@
 import type { ResourceId, TerrainId } from '../data/terrain';
-import type { UnitTypeId } from '../data/units';
+import { UNITS } from '../data/units';
 import { fromPixel, neighbor, neighbors, toPixel } from '../engine/hex';
 import { roundsUntil } from '../engine/path';
 import type { PathStep } from '../engine/path';
 import { hash2 } from '../engine/rng';
-import { knownResource } from '../engine/state';
-import type { GameState, Tile, Unit } from '../engine/state';
+import { cityAt, knownResource, tileYields } from '../engine/state';
+import type { City, GameState, Tile, Unit } from '../engine/state';
 import { HEX } from './camera';
 import type { Camera } from './camera';
+import { poly, unitGlyph, yieldPip } from './glyphs';
 
 export interface Scene {
   state: GameState;
@@ -19,6 +20,10 @@ export interface Scene {
   infoTile: number | null;
   reachable: Set<number> | null;
   path: PathStep[] | null;
+  /** Geöffnete Stadt mit ihren bearbeitbaren und bearbeiteten Feldern. */
+  city: { city: City; workable: number[]; worked: Set<number> } | null;
+  /** Empfohlener Platz für die nächste Stadt. */
+  site: number | null;
   /** Zwischenposition einer gerade ziehenden Einheit. */
   moving: { unitId: number; x: number; y: number } | null;
 }
@@ -39,6 +44,7 @@ const INK = '#22333b';
 const CONTOUR = '#a8713a';
 const COASTLINE = '#2f76a3';
 const SIGNAL = '#d1232a';
+const NATION = '#1f4e79';
 
 const CORNERS = Array.from({ length: 6 }, (_, k) => {
   const a = (Math.PI / 180) * (60 * k - 30);
@@ -52,9 +58,15 @@ function hexPath(c: Ctx, x: number, y: number, size: number): void {
   c.closePath();
 }
 
-function poly(c: Ctx, points: readonly number[]): void {
-  c.beginPath();
-  for (let k = 0; k < points.length; k += 2) c.lineTo(points[k]!, points[k + 1]!);
+/** Fügt dem Pfad alle Kanten hinzu, für die `open` gilt. */
+function edges(c: Ctx, x: number, y: number, size: number, open: (dir: number) => boolean): void {
+  for (let d = 0; d < 6; d++) {
+    if (!open(d)) continue;
+    const a = CORNERS[d]!;
+    const b = CORNERS[(d + 1) % 6]!;
+    c.moveTo(x + a[0] * size, y + a[1] * size);
+    c.lineTo(x + b[0] * size, y + b[1] * size);
+  }
 }
 
 export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
@@ -136,21 +148,19 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   c.beginPath();
   for (const i of known) {
     if (map.tiles[i]!.terrain === 'coast') continue;
-    const { x, y } = at(i);
-    for (let d = 0; d < 6; d++) {
+    edges(c, at(i).x, at(i).y, HEX, (d) => {
       const n = neighbor(map, i, d);
-      if (!seen(n) || map.tiles[n]!.terrain !== 'coast') continue;
-      const a = CORNERS[d]!;
-      const b = CORNERS[(d + 1) % 6]!;
-      c.moveTo(x + a[0] * HEX, y + a[1] * HEX);
-      c.lineTo(x + b[0] * HEX, y + b[1] * HEX);
-    }
+      return seen(n) && map.tiles[n]!.terrain === 'coast';
+    });
   }
   c.strokeStyle = COASTLINE;
   c.lineWidth = 2.6;
   c.stroke();
 
+  drawRoads(c, scene, known, seen, at);
+
   for (const i of known) {
+    if (detailed && map.tiles[i]!.improvement) drawImprovement(c, map.tiles[i]!, at(i).x, at(i).y);
     const r = knownResource(state.players[player]!, map.tiles[i]!);
     if (r && detailed) drawResource(c, r, at(i).x, at(i).y + 15);
   }
@@ -161,6 +171,20 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   c.fillStyle = 'rgba(226,230,231,.42)';
   c.fill();
 
+  // Gebietsgrenze, knapp innerhalb der eigenen Felder.
+  c.beginPath();
+  for (const i of known) {
+    if (map.tiles[i]!.city === undefined) continue;
+    edges(c, at(i).x, at(i).y, HEX - 2.5, (d) => map.tiles[neighbor(map, i, d)]?.city === undefined);
+  }
+  c.strokeStyle = 'rgba(255,255,255,.75)';
+  c.lineWidth = 7;
+  c.stroke();
+  c.strokeStyle = NATION;
+  c.lineWidth = 3.4;
+  c.stroke();
+
+  if (scene.city) drawCityFields(c, scene, known, at);
   if (scene.reachable) drawReach(c, scene, at);
   if (scene.infoTile !== null) {
     const { x, y } = at(scene.infoTile);
@@ -173,13 +197,229 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
 
   // Beim Herauszoomen schrumpfen Figuren und Wegmarken langsamer als die Karte.
   const markScale = Math.max(1, 0.62 / cam.zoom);
+  for (const city of state.cities) if (seen(city.pos)) drawCity(c, city, at(city.pos).x, at(city.pos).y);
+  if (scene.site !== null) drawSite(c, at(scene.site).x, at(scene.site).y, markScale);
   if (scene.selected && scene.path) drawPath(c, scene, at, markScale);
-  for (const u of state.units) {
-    const own = u.owner === player;
-    if (!own && !visible.has(u.pos)) continue;
-    const m = scene.moving?.unitId === u.id ? scene.moving : at(u.pos);
-    drawUnit(c, u, m.x, m.y, markScale, scene.selected?.id === u.id);
+
+  // Die gewählte Einheit zuletzt, damit sie oben liegt. Zwei Einheiten auf einem Feld stehen nebeneinander.
+  const order = [...state.units].sort((a, b) => Number(a.id === scene.selected?.id) - Number(b.id === scene.selected?.id));
+  for (const u of order) {
+    if (u.owner !== player && !visible.has(u.pos)) continue;
+    const moves = scene.moving?.unitId === u.id;
+    const m = moves ? scene.moving! : at(u.pos);
+    const pair = !moves && state.units.some((o) => o.id !== u.id && o.pos === u.pos && scene.moving?.unitId !== o.id);
+    const inCity = !moves && cityAt(state, u.pos) !== undefined;
+    const side = pair ? (UNITS[u.type].civil ? 13 : -13) : 0;
+    const scale = markScale * (inCity || pair ? 0.74 : 1);
+    drawUnit(c, u, m.x + side, m.y - (inCity ? 15 : 0), scale, scene.selected?.id === u.id);
   }
+  for (const city of state.cities) if (seen(city.pos)) drawCityLabel(c, city, at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42);
+}
+
+function drawRoads(c: Ctx, scene: Scene, known: number[], seen: (i: number) => boolean, at: (i: number) => { x: number; y: number }): void {
+  const { map } = scene.state;
+  c.beginPath();
+  for (const i of known) {
+    if (!map.tiles[i]!.road) continue;
+    const { x, y } = at(i);
+    let linked = false;
+    for (let d = 0; d < 6; d++) {
+      const n = neighbor(map, i, d);
+      if (!seen(n) || !map.tiles[n]!.road) continue;
+      linked = true;
+      if (d > 2) continue;
+      c.moveTo(x, y);
+      c.lineTo(at(n).x, at(n).y);
+    }
+    if (!linked) {
+      c.moveTo(x - 9, y + 3);
+      c.lineTo(x + 9, y - 3);
+    }
+  }
+  c.strokeStyle = INK;
+  c.lineWidth = 6;
+  c.stroke();
+  c.strokeStyle = '#fff';
+  c.lineWidth = 3.4;
+  c.stroke();
+}
+
+function drawImprovement(c: Ctx, t: Tile, x: number, y: number): void {
+  c.save();
+  c.translate(x, y);
+  if (t.improvement === 'farm') {
+    // Zwei Ackerparzellen mit Furchen
+    for (const [px, py, turn] of [[-12, -10, -0.25], [12, -9, 0.3]] as const) {
+      c.save();
+      c.translate(px, py);
+      c.rotate(turn);
+      c.fillStyle = '#f3dc7c';
+      c.fillRect(-9, -7, 18, 14);
+      c.strokeStyle = '#8a6a14';
+      c.lineWidth = 1.2;
+      c.strokeRect(-9, -7, 18, 14);
+      c.beginPath();
+      for (const k of [-4.5, 0, 4.5]) {
+        c.moveTo(k, -6);
+        c.lineTo(k, 6);
+      }
+      c.stroke();
+      c.restore();
+    }
+  } else if (t.improvement === 'mine') {
+    // Schlägel und Eisen, das Kartenzeichen für Bergwerke
+    c.translate(0, -10);
+    for (const side of [1, -1]) {
+      c.save();
+      c.rotate((side * Math.PI) / 4);
+      for (const [color, extra] of [['#fff', 2.4], [INK, 0]] as const) {
+        c.strokeStyle = color;
+        c.lineWidth = 2.6 + extra;
+        poly(c, [0, -8, 0, 10]);
+        c.stroke();
+        c.lineWidth = 5 + extra;
+        poly(c, [-4, -8, 4, -8]);
+        c.stroke();
+      }
+      c.restore();
+    }
+  } else {
+    // Koppel
+    c.strokeStyle = '#7a4a22';
+    c.lineWidth = 1.8;
+    c.strokeRect(-14, -19, 28, 15);
+    c.beginPath();
+    for (const px of [-14, -4.7, 4.7, 14]) {
+      c.moveTo(px, -21);
+      c.lineTo(px, -2);
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+
+/** Stadt als Gruppe von Gebäudegrundrissen, wie auf einer Landeskarte. */
+function drawCity(c: Ctx, city: City, x: number, y: number): void {
+  c.save();
+  c.translate(x, y);
+  c.beginPath();
+  c.arc(0, 0, 23, 0, 2 * Math.PI);
+  c.fillStyle = '#f7efe2';
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = 1.5;
+  c.stroke();
+  const spots = [[0, 0], [-10, -5], [9, -8], [-6, 9], [10, 7], [-1, -14], [-15, 5], [3, 15], [16, -1]] as const;
+  for (const [k, [px, py]] of spots.slice(0, Math.min(9, 3 + city.pop)).entries()) {
+    const h = (n: number) => hash2(city.pos, k * 7 + n, 23);
+    c.save();
+    c.translate(px, py);
+    c.rotate((h(1) - 0.5) * 0.9);
+    const w = 6 + 3.5 * h(2);
+    const d = 5 + 3 * h(3);
+    c.fillStyle = k === 0 && city.buildings.includes('palace') ? SIGNAL : INK;
+    c.fillRect(-w / 2, -d / 2, w, d);
+    c.restore();
+  }
+  c.restore();
+}
+
+function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, named: boolean): void {
+  c.save();
+  c.translate(x, y);
+  c.scale(scale, scale);
+  c.font = '700 13px -apple-system, system-ui, sans-serif';
+  c.textBaseline = 'middle';
+  const name = named ? city.name : '';
+  const pop = String(city.pop);
+  const popW = Math.max(19, c.measureText(pop).width + 10);
+  const w = popW + (name ? c.measureText(name).width + 13 : 0);
+  c.beginPath();
+  c.roundRect(-w / 2, -9.5, w, 19, 5);
+  c.fillStyle = NATION;
+  c.fill();
+  c.beginPath();
+  c.roundRect(-w / 2, -9.5, popW, 19, 5);
+  c.fillStyle = city.build ? '#fff' : SIGNAL;
+  c.fill();
+  c.beginPath();
+  c.roundRect(-w / 2, -9.5, w, 19, 5);
+  c.strokeStyle = '#fff';
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.textAlign = 'center';
+  c.fillStyle = city.build ? INK : '#fff';
+  c.fillText(pop, -w / 2 + popW / 2, 0.8);
+  c.textAlign = 'left';
+  c.fillStyle = '#fff';
+  c.fillText(name, -w / 2 + popW + 6, 0.8);
+  c.restore();
+}
+
+/** Stadtansicht: Umland tritt zurück, bearbeitete Felder tragen eine Scheibe mit ihren Erträgen. */
+function drawCityFields(c: Ctx, scene: Scene, known: number[], at: (i: number) => { x: number; y: number }): void {
+  const { city, workable, worked } = scene.city!;
+  const { map, players } = scene.state;
+  const inside = new Set([city.pos, ...workable]);
+  c.beginPath();
+  for (const i of known) if (!inside.has(i)) hexPath(c, at(i).x, at(i).y, HEX + 0.5);
+  c.fillStyle = 'rgba(34,51,59,.42)';
+  c.fill();
+  for (const i of workable) {
+    const { x, y } = at(i);
+    const t = map.tiles[i]!;
+    if (worked.has(i)) {
+      const locked = city.locked.includes(i);
+      c.beginPath();
+      c.arc(x, y, 20, 0, 2 * Math.PI);
+      c.fillStyle = 'rgba(255,255,255,.95)';
+      c.fill();
+      c.strokeStyle = locked ? SIGNAL : INK;
+      c.lineWidth = locked ? 4 : 2;
+      c.stroke();
+    } else {
+      c.beginPath();
+      c.arc(x, y, 17, 0, 2 * Math.PI);
+      c.fillStyle = 'rgba(255,255,255,.58)';
+      c.fill();
+    }
+    const yields = tileYields(t, knownResource(players[city.owner]!, t));
+    const rows = (['food', 'production', 'gold'] as const).filter((k) => yields[k] > 0);
+    rows.forEach((kind, r) => {
+      const n = yields[kind];
+      for (let k = 0; k < n; k++) {
+        yieldPip(c, kind, x + (k - (n - 1) / 2) * 8.5, y + (r - (rows.length - 1) / 2) * 10, 3.8);
+      }
+    });
+  }
+}
+
+/** Fahne am empfohlenen Stadtplatz. */
+function drawSite(c: Ctx, x: number, y: number, scale: number): void {
+  c.beginPath();
+  hexPath(c, x, y, HEX - 4);
+  c.setLineDash([7, 5]);
+  c.strokeStyle = '#fff';
+  c.lineWidth = 6;
+  c.stroke();
+  c.strokeStyle = '#17692b';
+  c.lineWidth = 3.2;
+  c.stroke();
+  c.setLineDash([]);
+  c.save();
+  c.translate(x, y);
+  c.scale(scale, scale);
+  for (const [color, extra] of [['#fff', 3], ['#17692b', 0]] as const) {
+    c.strokeStyle = c.fillStyle = color;
+    c.lineWidth = 2.6 + extra;
+    poly(c, [-5, 12, -5, -13]);
+    c.stroke();
+    poly(c, [-5, -13, 10, -8, -5, -3], true);
+    c.lineWidth = 1 + extra;
+    c.fill();
+    c.stroke();
+  }
+  c.restore();
 }
 
 function drawReach(c: Ctx, scene: Scene, at: (i: number) => { x: number; y: number }): void {
@@ -187,14 +427,7 @@ function drawReach(c: Ctx, scene: Scene, at: (i: number) => { x: number; y: numb
   const inside = (i: number) => reachable!.has(i) || i === selected!.pos;
   c.beginPath();
   for (const i of [...reachable!, selected!.pos]) {
-    const { x, y } = at(i);
-    for (let d = 0; d < 6; d++) {
-      if (inside(neighbor(state.map, i, d))) continue;
-      const a = CORNERS[d]!;
-      const b = CORNERS[(d + 1) % 6]!;
-      c.moveTo(x + a[0] * HEX, y + a[1] * HEX);
-      c.lineTo(x + b[0] * HEX, y + b[1] * HEX);
-    }
+    edges(c, at(i).x, at(i).y, HEX, (d) => !inside(neighbor(state.map, i, d)));
   }
   c.strokeStyle = 'rgba(255,255,255,.9)';
   c.lineWidth = 6;
@@ -389,37 +622,6 @@ function drawResource(c: Ctx, r: ResourceId, x: number, y: number): void {
   c.restore();
 }
 
-/** Zeichen der Einheiten, gezeichnet in einem Feld von −12 bis 12. */
-export function unitGlyph(c: Ctx, type: UnitTypeId): void {
-  c.strokeStyle = c.fillStyle = '#fff';
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  if (type === 'scout') {
-    // Kompassnadel
-    c.save();
-    c.rotate(Math.PI / 5);
-    poly(c, [0, -11, 4, 0, -4, 0]);
-    c.fill();
-    poly(c, [0, 11, 4, 0, -4, 0]);
-    c.closePath();
-    c.lineWidth = 1.6;
-    c.stroke();
-    c.restore();
-  } else {
-    // Schwert
-    c.save();
-    c.rotate(Math.PI / 4);
-    poly(c, [0, -12, 2.6, -8, 2.6, 4, -2.6, 4, -2.6, -8]);
-    c.fill();
-    c.lineWidth = 2.6;
-    poly(c, [-6, 5, 6, 5]);
-    c.stroke();
-    poly(c, [0, 5, 0, 11]);
-    c.stroke();
-    c.restore();
-  }
-}
-
 function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, selected: boolean): void {
   c.save();
   c.translate(x, y - 2);
@@ -435,24 +637,27 @@ function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, selected
   }
   c.beginPath();
   c.arc(0, 0, 18, 0, 2 * Math.PI);
-  c.fillStyle = u.moves > 0 ? '#1f4e79' : '#75899b';
+  c.fillStyle = u.moves > 0 ? NATION : '#75899b';
   c.fill();
   c.strokeStyle = '#fff';
   c.lineWidth = 2.4;
   c.stroke();
   unitGlyph(c, u.type);
-  if (u.goto !== null) {
-    // Kleines Pfeilzeichen: Einheit ist auf dem Marsch.
+  // Kleines Zeichen für den laufenden Auftrag: Restrunden, Automatik, Marsch oder Ruhe.
+  const badge = u.work ? String(u.work.left) : u.auto ? 'A' : u.goto !== null ? '›' : u.resting ? 'z' : '';
+  if (badge) {
     c.translate(14, -14);
     c.beginPath();
-    c.arc(0, 0, 7, 0, 2 * Math.PI);
-    c.fillStyle = SIGNAL;
+    c.arc(0, 0, 8, 0, 2 * Math.PI);
+    c.fillStyle = u.resting ? '#53646c' : SIGNAL;
     c.fill();
     c.lineWidth = 1.5;
     c.stroke();
-    poly(c, [-2, -3.5, 2, 0, -2, 3.5]);
-    c.lineWidth = 2;
-    c.stroke();
+    c.font = '700 12px -apple-system, system-ui, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#fff';
+    c.fillText(badge, 0, 0.5);
   }
   c.restore();
 }

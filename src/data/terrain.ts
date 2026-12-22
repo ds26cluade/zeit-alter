@@ -1,3 +1,5 @@
+import type { TechId } from './techs';
+
 export type TerrainId = 'grass' | 'plains' | 'tundra' | 'desert' | 'hill' | 'coast' | 'mountain';
 export type ResourceId = 'wheat' | 'fish' | 'gold' | 'horses' | 'iron';
 
@@ -29,7 +31,7 @@ export const FOREST = { name: 'Wald', production: 1, moveCost: 2 };
 export interface ResourceDef extends Yields {
   name: string;
   /** Vorkommen ist erst mit dieser Technologie erkennbar. */
-  revealedBy?: string;
+  revealedBy?: TechId;
 }
 
 export const RESOURCES: Record<ResourceId, ResourceDef> = {

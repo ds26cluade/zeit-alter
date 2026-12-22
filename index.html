@@ -17,56 +17,89 @@
     <canvas id="map" role="img" aria-label="Spielkarte"></canvas>
 
     <header id="top">
-      <span>Runde <b id="turn"></b></span>
-      <span>Erkundet <b id="explored"></b></span>
+      <span class="stat" title="Gold"><svg viewBox="0 0 16 16" aria-label="Gold"><path class="gold" d="M8 1l7 7-7 7-7-7z" /></svg><b id="gold"></b><small id="income"></small></span>
+      <button id="research-open" class="stat" aria-haspopup="dialog">
+        <svg viewBox="0 0 16 16" aria-label="Forschung"><path class="flask" d="M6 1h4M6.7 1v5L2.5 13.2c-.5.9 0 1.8 1 1.8h9c1 0 1.5-.9 1-1.8L9.3 6V1" /></svg><b id="science"></b><small id="research"></small>
+      </button>
+      <span class="stat round">Rd. <b id="turn"></b></span>
       <button id="menu-open" aria-label="Menü" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
       </button>
     </header>
 
-    <p id="toast" role="status"></p>
+    <div id="toast" role="status"></div>
 
     <section id="panel" aria-label="Auswahl">
       <div id="info" aria-live="polite">
         <h1 id="info-title"></h1>
         <p id="info-text"></p>
       </div>
-      <div id="actions">
-        <button id="undo">Zurücknehmen</button>
-        <button id="cancel">Marsch abbrechen</button>
-        <button id="skip">Aussetzen</button>
-      </div>
+      <dl id="yields" hidden></dl>
+      <div id="actions"></div>
       <button id="next" class="primary"></button>
     </section>
 
     <dialog id="menu" aria-labelledby="menu-title">
       <h2 tabindex="-1" autofocus id="menu-title">Menü</h2>
+      <p id="standing"></p>
       <button id="show-all">Ganze Karte zeigen</button>
+      <button id="saves-open">Spielstände</button>
       <button id="help-open">So wird gespielt</button>
       <button id="new-game">Neue Karte</button>
-      <p class="fine">Karte Nr. <span id="seed"></span> · Etappe 1</p>
-      <button id="menu-close" class="primary">Weiterspielen</button>
+      <p class="fine">Karte Nr. <span id="seed"></span> · Etappe 2</p>
+      <button data-close class="primary">Weiterspielen</button>
+    </dialog>
+
+    <dialog id="chooser" class="sheet" aria-labelledby="chooser-title">
+      <div>
+        <h2 tabindex="-1" autofocus id="chooser-title"></h2>
+        <p id="chooser-note" class="fine"></p>
+      </div>
+      <div id="chooser-list"></div>
+      <button data-close>Schließen</button>
+    </dialog>
+
+    <dialog id="saves" class="sheet" aria-labelledby="saves-title">
+      <h2 tabindex="-1" autofocus id="saves-title">Spielstände</h2>
+      <p class="fine">Nach jedem Zug wird automatisch gespeichert. Hier legst du zusätzliche Stände an.</p>
+      <div id="saves-list"></div>
+      <div class="pair">
+        <button id="save-export">Als Datei sichern</button>
+        <button id="save-import">Datei laden</button>
+      </div>
+      <input id="save-file" type="file" accept=".json,application/json" hidden />
+      <button data-close class="primary">Schließen</button>
     </dialog>
 
     <dialog id="confirm" aria-labelledby="confirm-title">
-      <h2 tabindex="-1" autofocus id="confirm-title">Neue Karte beginnen?</h2>
-      <p>Die aktuelle Partie geht dabei verloren.</p>
-      <button id="confirm-yes" class="primary">Neue Karte</button>
-      <button id="confirm-no">Abbrechen</button>
+      <h2 tabindex="-1" autofocus id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <button id="confirm-yes" class="primary"></button>
+      <button data-close>Abbrechen</button>
+    </dialog>
+
+    <dialog id="result" aria-labelledby="result-title">
+      <h2 tabindex="-1" autofocus id="result-title"></h2>
+      <p id="result-text"></p>
+      <dl id="result-score"></dl>
+      <button id="result-new" class="primary">Neue Karte</button>
+      <button data-close>Karte ansehen</button>
     </dialog>
 
     <dialog id="help" aria-labelledby="help-title">
-      <h2 tabindex="-1" autofocus id="help-title">Decke das unbekannte Land auf</h2>
+      <h2 tabindex="-1" autofocus id="help-title">Baue dein Reich auf</h2>
       <ul>
+        <li><b>Ziel:</b> Vollende die Große Sternwarte oder sammle bis Runde 150 möglichst viele Punkte. Gegner kommen in Etappe 3.</li>
+        <li><b>Der rote Knopf</b> führt dich immer zur nächsten offenen Entscheidung und beendet dann die Runde.</li>
+        <li><b>Ziehen:</b> Zielfeld antippen, Weg prüfen, dann noch einmal tippen. Die rote Linie zeigt, wie weit die Einheit diese Runde kommt.</li>
+        <li><b>Städte:</b> Mit dem Siedler gründen, die grüne Fahne zeigt einen guten Platz. Stadt antippen öffnet sie. Tippe dann auf Felder, um festzulegen, welche deine Einwohner bearbeiten.</li>
+        <li><b>Arbeiter</b> verbessern Felder im eigenen Gebiet, auf Wunsch von selbst.</li>
         <li><b>Karte:</b> mit einem Finger schieben, mit zwei Fingern zoomen.</li>
-        <li><b>Ziehen:</b> Zielfeld antippen, Weg prüfen, dann noch einmal tippen.</li>
-        <li><b>Rote Linie:</b> So weit kommt die Einheit in dieser Runde. Fernere Ziele läuft sie von selbst weiter an.</li>
-        <li><b>Hügel und Wald</b> kosten 2 Bewegungspunkte. Gebirge und Wasser sind gesperrt.</li>
       </ul>
       <p id="install" hidden>
         <b>Als App speichern:</b> In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen. Danach läuft das Spiel im Vollbild und ohne Internet.
       </p>
-      <button id="help-close" class="primary">Los geht’s</button>
+      <button data-close class="primary">Los geht’s</button>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

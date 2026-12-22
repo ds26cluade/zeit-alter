@@ -1,0 +1,209 @@
+import { BUILDINGS, BUILD_IDS, buildDef, isBuilding, isUnit } from '../data/buildings';
+import type { BuildId } from '../data/buildings';
+import { UNITS } from '../data/units';
+import { distance, neighbors, withinRange } from './hex';
+import { cityById, knownResource, tileOwner, tileYields } from './state';
+import type { City, Focus, GameState } from './state';
+
+export const CITY_SIGHT = 2;
+export const MIN_CITY_DISTANCE = 3;
+/** Gelehrte bearbeiten kein Feld und liefern zusätzliche Forschung. */
+const SCHOLAR_SCIENCE = 2;
+const GOLD_PER_PRODUCTION = 3;
+
+export const growthCost = (pop: number): number => 8 + 6 * (pop - 1);
+export const borderCost = (claimed: number): number => 3 + Math.ceil(claimed / 2);
+export const workRadius = (pop: number): number => (pop >= 6 ? 3 : 2);
+
+const WEIGHTS: Record<Focus, { food: number; production: number; gold: number; surplus: number }> = {
+  balanced: { food: 1.1, production: 1.2, gold: 0.7, surplus: 3 },
+  growth: { food: 3, production: 0.8, gold: 0.4, surplus: 3 },
+  production: { food: 0.6, production: 3, gold: 0.4, surplus: 0 },
+  gold: { food: 0.6, production: 0.7, gold: 3, surplus: 0 },
+  science: { food: 1.2, production: 1, gold: 0.7, surplus: 1 },
+};
+
+function yieldsAt(state: GameState, city: City, tile: number) {
+  const t = state.map.tiles[tile]!;
+  return tileYields(t, knownResource(state.players[city.owner]!, t));
+}
+
+/** Felder, die die Stadt bearbeiten darf. */
+export function workableTiles(state: GameState, city: City): number[] {
+  return withinRange(state.map, city.pos, workRadius(city.pop)).filter(
+    (i) => i !== city.pos && state.map.tiles[i]!.city === city.id,
+  );
+}
+
+/**
+ * Verteilt die Einwohner nach dem Schwerpunkt. Festgelegte Felder haben Vorrang, danach zählt der
+ * Ertrag, zuletzt wird gegen Nahrung getauscht, bis die Stadt nicht mehr hungert.
+ */
+export function assignCitizens(state: GameState, city: City): { tiles: number[]; scholars: number } {
+  const w = WEIGHTS[city.focus];
+  const available = workableTiles(state, city).map((i) => ({ i, y: yieldsAt(state, city, i) }));
+  const value = (y: { food: number; production: number; gold: number }) => y.food * w.food + y.production * w.production + y.gold * w.gold;
+  available.sort((a, b) => value(b.y) - value(a.y) || a.i - b.i);
+  const fixed = available.filter((a) => city.locked.includes(a.i)).slice(0, city.pop);
+  const free = available.filter((a) => !fixed.includes(a));
+  const flatFood = 2 + city.buildings.reduce((n, b) => n + (BUILDINGS[b].flat?.food ?? 0), 0);
+
+  const fill = (slots: number) => {
+    const chosen = free.slice(0, slots);
+    const spare = free.slice(slots);
+    const surplus = () => flatFood + [...fixed, ...chosen].reduce((n, a) => n + a.y.food, 0) - 2 * city.pop;
+    while (surplus() < w.surplus) {
+      let best: { out: number; into: number; loss: number } | null = null;
+      chosen.forEach((c, out) =>
+        spare.forEach((s, into) => {
+          const gain = s.y.food - c.y.food;
+          if (gain <= 0) return;
+          const loss = (value(c.y) - value(s.y)) / gain;
+          if (!best || loss < best.loss) best = { out, into, loss };
+        }),
+      );
+      if (!best) break;
+      const { out, into } = best as { out: number; into: number };
+      [chosen[out], spare[into]] = [spare[into]!, chosen[out]!];
+    }
+    return { tiles: [...fixed, ...chosen].map((a) => a.i), surplus: surplus() };
+  };
+
+  const open = city.pop - fixed.length;
+  let slots = Math.min(open, free.length);
+  let result = fill(slots);
+  if (city.focus === 'science') {
+    // Bis zur Hälfte der Einwohner forscht, solange die Stadt sich ernähren kann.
+    while (city.pop - fixed.length - slots < Math.floor(city.pop / 2) && slots > 0) {
+      const next = fill(slots - 1);
+      if (next.surplus < 0) break;
+      slots--;
+      result = next;
+    }
+  }
+  return { tiles: result.tiles, scholars: city.pop - result.tiles.length };
+}
+
+export interface CityYields {
+  food: number;
+  /** Nahrung nach Abzug des Verbrauchs. */
+  surplus: number;
+  production: number;
+  gold: number;
+  science: number;
+}
+
+export function cityYields(state: GameState, city: City): CityYields {
+  const { tiles, scholars } = assignCitizens(state, city);
+  const sum = { food: 2, production: 1, gold: 0, science: city.pop + scholars * SCHOLAR_SCIENCE };
+  for (const i of tiles) {
+    const y = yieldsAt(state, city, i);
+    sum.food += y.food;
+    sum.production += y.production;
+    sum.gold += y.gold;
+  }
+  if (city.buildings.includes('library')) sum.science += Math.floor(city.pop / 2);
+  const percent = { production: 100, gold: 100, science: 100 };
+  for (const b of city.buildings) {
+    const { flat, percent: p } = BUILDINGS[b];
+    sum.food += flat?.food ?? 0;
+    sum.production += flat?.production ?? 0;
+    sum.gold += flat?.gold ?? 0;
+    sum.science += flat?.science ?? 0;
+    percent.production += p?.production ?? 0;
+    percent.gold += p?.gold ?? 0;
+    percent.science += p?.science ?? 0;
+  }
+  const scale = (n: number, p: number) => Math.floor((n * p) / 100);
+  const production = scale(sum.production, percent.production);
+  const trading = city.build === 'trade';
+  return {
+    food: sum.food,
+    surplus: sum.food - 2 * city.pop,
+    production: trading ? 0 : production,
+    gold: scale(sum.gold, percent.gold) + (trading ? Math.floor(production / 2) : 0),
+    science: scale(sum.science, percent.science),
+  };
+}
+
+/** Die n-te Stadt kostet n − 1 Gold pro Runde. */
+export const cityUpkeep = (cities: number): number => (cities * (cities - 1)) / 2;
+
+export function playerIncome(state: GameState, player: number): { gold: number; science: number } {
+  const cities = state.cities.filter((c) => c.owner === player);
+  let gold = -cityUpkeep(cities.length);
+  let science = 0;
+  for (const c of cities) {
+    const y = cityYields(state, c);
+    gold += y.gold;
+    science += y.science;
+  }
+  // Fehlendes Gold bremst die Forschung, Schulden gibt es nicht.
+  const missing = Math.max(0, -(state.players[player]!.gold + gold));
+  return { gold, science: Math.max(0, science - missing) };
+}
+
+/** Grund, warum die Stadt etwas nicht bauen kann, oder `null`. */
+export function buildObstacle(state: GameState, city: City, id: BuildId): string | null {
+  const player = state.players[city.owner]!;
+  const { tech } = buildDef(id);
+  if (tech && !player.techs.includes(tech)) return 'Technologie fehlt';
+  if (isBuilding(id)) return id === 'palace' || city.buildings.includes(id) ? 'schon vorhanden' : null;
+  if (isUnit(id)) {
+    if (id === 'settler' && city.pop < 2) return 'braucht 2 Einwohner';
+    const need = UNITS[id].resource;
+    const has = !need || state.map.tiles.some((t) => t.resource === need && cityById(state, t.city)?.owner === city.owner);
+    if (!has) return need === 'iron' ? 'braucht Eisen im eigenen Gebiet' : 'braucht Pferde im eigenen Gebiet';
+  }
+  return null;
+}
+
+export function buildOptions(state: GameState, city: City): BuildId[] {
+  return BUILD_IDS.filter((id) => !buildObstacle(state, city, id));
+}
+
+/** Runden bis zur Fertigstellung, `null`, wenn es kein Ende gibt. */
+export function turnsToBuild(state: GameState, city: City, id: BuildId): number | null {
+  const { cost } = buildDef(id);
+  if (!Number.isFinite(cost)) return null;
+  const { production } = cityYields(state, { ...city, build: id });
+  return Math.max(1, Math.ceil((cost - city.production) / production));
+}
+
+/** Gold, um den laufenden Auftrag sofort zu bezahlen, `null`, wenn das nicht geht. */
+export function buyPrice(city: City): number | null {
+  if (!city.build || city.build === 'observatory') return null;
+  const missing = buildDef(city.build).cost - city.production;
+  return Number.isFinite(missing) && missing > 0 ? missing * GOLD_PER_PRODUCTION : null;
+}
+
+/** Runden bis zum nächsten Einwohner, `null` bei Stillstand oder Hunger. */
+export function turnsToGrow(state: GameState, city: City): number | null {
+  const { surplus } = cityYields(state, city);
+  return surplus > 0 ? Math.max(1, Math.ceil((growthCost(city.pop) - city.food) / surplus)) : null;
+}
+
+/** Nächstes Feld, um das die Stadtgrenze wächst. */
+export function nextClaim(state: GameState, city: City): number | null {
+  const { map } = state;
+  let best: number | null = null;
+  let bestScore = -Infinity;
+  for (const i of withinRange(map, city.pos, 3)) {
+    if (map.tiles[i]!.city !== undefined) continue;
+    if (!neighbors(map, i).some((n) => map.tiles[n]!.city === city.id)) continue;
+    const y = yieldsAt(state, city, i);
+    const s = -100 * distance(map, city.pos, i) + 2 * y.food + 2 * y.production + y.gold + (map.tiles[i]!.resource ? 6 : 0);
+    if (s > bestScore) {
+      best = i;
+      bestScore = s;
+    }
+  }
+  return best;
+}
+
+/** Grund, warum hier keine Stadt entstehen kann, oder `null`. */
+export function foundingObstacle(state: GameState, player: number, tile: number): string | null {
+  if (state.cities.some((c) => distance(state.map, c.pos, tile) < MIN_CITY_DISTANCE)) return 'Zu nah an einer anderen Stadt.';
+  const owner = tileOwner(state, tile);
+  return owner !== null && owner !== player ? 'Das Gebiet gehört einem anderen Volk.' : null;
+}

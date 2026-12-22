@@ -1,0 +1,130 @@
+import { suggestBuild, suggestResearch } from '../ai/advisor';
+import { BUILDINGS, BUILD_IDS, PROJECTS, buildDef, isBuilding, isUnit } from '../data/buildings';
+import type { BuildId } from '../data/buildings';
+import { WORKS } from '../data/improvements';
+import { ERAS, TECHS, TECH_IDS } from '../data/techs';
+import type { TechId } from '../data/techs';
+import { RESOURCES } from '../data/terrain';
+import { UNITS } from '../data/units';
+import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
+import { canResearch, turnsToResearch } from '../engine/research';
+import type { City, GameState } from '../engine/state';
+import { $, dialog, el } from './dom';
+import { rounds } from './format';
+
+interface Option {
+  name: string;
+  right: string;
+  detail: string;
+  tip?: boolean;
+  current?: boolean;
+  done?: boolean;
+  disabled?: boolean;
+  pick: () => void;
+}
+
+function optionButton(o: Option): HTMLButtonElement {
+  const b = el('button', '', `option${o.current ? ' current' : ''}${o.done ? ' done' : ''}`);
+  if (o.tip) b.append(el('span', 'Vorschlag', 'tip'));
+  b.append(document.createTextNode(o.name), el('span', o.right), el('span', o.detail, 'detail'));
+  b.disabled = !!o.disabled || !!o.done;
+  b.addEventListener('click', () => {
+    dialog('chooser').close();
+    o.pick();
+  });
+  return b;
+}
+
+function show(title: string, note: string, groups: { heading?: string; options: Option[] }[]): void {
+  $('chooser-title').textContent = title;
+  $('chooser-note').textContent = note;
+  $('chooser-list').replaceChildren(
+    ...groups.filter((g) => g.options.length).flatMap((g) => [
+      ...(g.heading ? [el('h3', g.heading)] : []),
+      ...g.options.map(optionButton),
+    ]),
+  );
+  dialog('chooser').showModal();
+  $('chooser-list').scrollTop = 0;
+}
+
+function buildDetail(id: BuildId): string {
+  if (isBuilding(id)) return BUILDINGS[id].effect;
+  if (!isUnit(id)) return PROJECTS[id].effect;
+  if (id === 'settler') return 'Gründet eine Stadt, kostet 1 Einwohner';
+  if (id === 'worker') return 'Verbessert Felder und baut Straßen';
+  const u = UNITS[id];
+  return `Stärke ${u.strength}${u.ranged ? `, Fernkampf ${u.ranged}` : ''}, Bewegung ${u.moves}`;
+}
+
+export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) => void): void {
+  const tip = suggestBuild(state, city);
+  const player = state.players[city.owner]!;
+  const option = (id: BuildId): Option => {
+    const obstacle = buildObstacle(state, city, id);
+    const turns = turnsToBuild(state, city, id);
+    return {
+      name: buildDef(id).name,
+      right: obstacle ?? (turns === null ? 'laufend' : rounds(turns)),
+      detail: buildDetail(id),
+      tip: id === tip,
+      current: id === city.build,
+      disabled: obstacle !== null,
+      pick: () => pick(id),
+    };
+  };
+  // Unerforschtes und Vorhandenes fehlt in der Liste, andere Hindernisse werden erklärt.
+  const offered = BUILD_IDS.filter((id) => {
+    const { tech } = buildDef(id);
+    return id !== tip && (!tech || player.techs.includes(tech)) && !(isBuilding(id) && city.buildings.includes(id));
+  });
+  const military = (id: BuildId) => (isUnit(id) ? !UNITS[id].civil && id !== 'scout' : isBuilding(id) && !!BUILDINGS[id].military);
+  const peaceful = offered.filter((id) => !military(id));
+  show(`${city.name} baut`, `${cityYields(state, { ...city, build: null }).production} Produktion pro Runde, ${city.production} angesammelt`, [
+    { options: [option(tip)] },
+    { heading: 'Weitere Möglichkeiten', options: peaceful.map(option) },
+    { heading: 'Militär (Kämpfe folgen in Etappe 3)', options: offered.filter(military).map(option) },
+  ]);
+}
+
+/** Was eine Technologie bringt. */
+export function unlocks(tech: TechId): string {
+  const names = [
+    ...BUILD_IDS.filter((id) => buildDef(id).tech === tech).map((id) => buildDef(id).name),
+    ...Object.values(WORKS).filter((w) => w.tech === tech).map((w) => w.name),
+    ...Object.values(RESOURCES).filter((r) => r.revealedBy === tech).map((r) => `${r.name} sichtbar`),
+  ];
+  return names.join(', ');
+}
+
+export function chooseResearch(state: GameState, player: number, pick: (tech: TechId) => void): void {
+  const p = state.players[player]!;
+  const { science } = playerIncome(state, player);
+  const tip = suggestResearch(state, player);
+  const option = (tech: TechId): Option => {
+    const done = p.techs.includes(tech);
+    const open = canResearch(p, tech);
+    const turns = turnsToResearch(p, tech, science);
+    const missing = TECHS[tech].needs.filter((t) => !p.techs.includes(t)).map((t) => TECHS[t].name);
+    return {
+      name: TECHS[tech].name,
+      right: done ? 'erforscht' : open ? (turns === null ? `Kosten ${TECHS[tech].cost}` : rounds(turns)) : `braucht ${missing.join(', ')}`,
+      detail: unlocks(tech),
+      tip: tech === tip && !p.research,
+      current: tech === p.research,
+      done,
+      disabled: !open,
+      pick: () => pick(tech),
+    };
+  };
+  const rank = (t: TechId) => (p.techs.includes(t) ? 2 : canResearch(p, t) ? 0 : 1);
+  const open = TECH_IDS.filter((t) => rank(t) === 0).sort((a, b) => Number(b === tip) - Number(a === tip));
+  show('Forschung', `${science} pro Runde, ${p.science} angesammelt`, [
+    { heading: 'Jetzt möglich', options: open.map(option) },
+    ...ERAS.map((era, k) => ({
+      heading: `Später: ${era}`,
+      options: TECH_IDS.filter((t) => TECHS[t].era === k && rank(t) === 1).map(option),
+    })),
+    { heading: 'Erforscht', options: TECH_IDS.filter((t) => rank(t) === 2).map(option) },
+  ]);
+}
