@@ -37,6 +37,7 @@ import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed } from './format';
 import { attachGestures } from './gestures';
 import { Hints } from './hints';
+import { Overview } from './overview';
 import { peopleOf, relationText, setupNewGame, showPeoples } from './peoples';
 import { applyEvent, stageOf, worthShowing } from './playback';
 import { draw, tileAt } from './renderer';
@@ -52,7 +53,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '9';
+const NEWS = '10';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -112,6 +113,22 @@ export async function startApp(): Promise<void> {
     return game.cities.some((c) => c.owner === PLAYER) && !p.research && researchOptions(game, PLAYER).length > 0;
   };
   const at = (tile: number) => toPixel(game.map, tile, HEX);
+  const overview = new Overview($<HTMLCanvasElement>('overview-map'), camera, {
+    grab: () => {
+      cancelAnimationFrame(cameraFlight);
+      gestures?.stop();
+    },
+    change: () => redraw(),
+  });
+  let gestures: ReturnType<typeof attachGestures> | null = null;
+  /** Blendet die Übersicht nach Wunsch ein. In der Stadtansicht würde sie Felder verdecken. */
+  function showOverview(): void {
+    const on = getSetting('uebersicht') !== 'aus';
+    $('overview').hidden = cityId !== null;
+    $('overview-map').hidden = !on;
+    $('overview-toggle').setAttribute('aria-pressed', String(on));
+    $('overview-toggle').setAttribute('aria-label', on ? 'Übersicht der Welt ausblenden' : 'Übersicht der Welt einblenden');
+  }
 
   // ---------- Zeichnen ----------
 
@@ -121,6 +138,7 @@ export async function startApp(): Promise<void> {
       frame = 0;
       Object.assign(scene, { moving, hits, hitProgress });
       draw(ctx, camera, canvas.width / camera.width, scene);
+      overview.draw(scene);
     });
   }
 
@@ -170,6 +188,9 @@ export async function startApp(): Promise<void> {
   }
 
   function updateInsets(): void {
+    showOverview();
+    const corner = $('overview').getBoundingClientRect();
+    camera.cover = { x: corner.right, y: corner.bottom };
     const panel = $('panel').getBoundingClientRect();
     const beside = panel.width < camera.width * 0.8;
     document.documentElement.style.setProperty('--panel', `${window.innerHeight - panel.top}px`);
@@ -812,6 +833,8 @@ export async function startApp(): Promise<void> {
   }
 
   function openMood(city: City): void {
+    hints.finish('zufriedenheit');
+    showHint();
     showMood(game, city, {
       build: (item) => void execute({ type: 'setBuild', cityId: city.id, item }),
       trade: () => openRoutes(city),
@@ -956,6 +979,11 @@ export async function startApp(): Promise<void> {
     labelToggles();
     refresh();
   });
+  click('overview-toggle', () => {
+    setSetting('uebersicht', getSetting('uebersicht') === 'aus' ? 'an' : 'aus');
+    updateInsets();
+    redraw();
+  });
   click('hint-close', () => {
     if (hintId) hints.finish(hintId);
     refresh();
@@ -1008,7 +1036,7 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
   window.addEventListener('resize', resize);
   resize();
   begin(game);
-  attachGestures(canvas, camera, { change: redraw, tap: onTap, grab: () => cancelAnimationFrame(cameraFlight) });
+  gestures = attachGestures(canvas, camera, { change: redraw, tap: onTap, grab: () => cancelAnimationFrame(cameraFlight) });
   // Bittet den Browser, Spielstände nicht bei Speichermangel zu löschen.
   void navigator.storage?.persist?.().catch(() => false);
 
@@ -1019,8 +1047,8 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Zufriedenheit: Je größer eine Stadt, desto mehr braucht sie. Bei 0 wächst sie nicht weiter. Theater, Tempel, Besatzung und Handel helfen, langer Krieg schadet.',
-      'Tippe in einer Stadt auf „Zufriedenheit“, dann siehst du alle Gründe und was hilft. Städte deiner laufenden Partie, die dafür schon zu groß sind, bekommen einen Ausgleich.',
+      'Übersicht: Links oben siehst du jetzt die ganze Welt im Kleinen. Tippe hinein, um dorthin zu springen. Der Knopf daneben blendet sie aus und wieder ein.',
+      ...(Number(getSetting('neues')) >= 9 ? [] : ['Zufriedenheit: Je größer eine Stadt, desto mehr braucht sie. Bei 0 wächst sie nicht weiter. Theater, Tempel, Besatzung und Handel helfen, langer Krieg schadet.', 'Tippe in einer Stadt auf „Zufriedenheit“, dann siehst du alle Gründe und was hilft. Städte deiner laufenden Partie, die dafür schon zu groß sind, bekommen einen Ausgleich.']),
       ...(Number(getSetting('neues')) >= 8 ? [] : ['Geleitpflicht: Kampfeinheiten gehen nur noch aufs Meer, wenn am Ufer ein eigenes Schiff neben dem Wasserfeld liegt. Unterwegs können sie auch allein weiterfahren.']),
       ...(Number(getSetting('neues')) >= 7 ? [] : ['Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Lang“. Sie führt über Renaissance und Industriezeitalter bis zur Weltausstellung.', 'Modernisieren: Veraltete Einheiten rüstest du im eigenen Gebiet gegen Gold um. Erfahrung und Beförderungen bleiben.', 'Deine laufende Partie bleibt kurz: 150 Runden, Ziel ist die Große Sternwarte.']),
       ...(Number(getSetting('neues')) >= 6 ? [] : ['Handelswege: Städte mit Markt oder Hafen handeln für jede Runde Gold mit einer Partnerstadt.']),

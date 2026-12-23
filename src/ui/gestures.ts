@@ -2,12 +2,12 @@ import type { Camera } from './camera';
 
 const TAP_SLOP = 9;
 
-/** Ein Finger schiebt (mit Nachlauf), zwei Finger zoomen, kurzes Antippen wählt. */
+/** Ein Finger schiebt (mit Nachlauf), zwei Finger zoomen, kurzes Antippen wählt. `stop` beendet den Nachlauf. */
 export function attachGestures(
   el: HTMLElement,
   camera: Camera,
   on: { change: () => void; tap: (x: number, y: number) => void; grab: () => void },
-): void {
+): { stop: () => void } {
   const pointers = new Map<number, { x: number; y: number }>();
   let start = { x: 0, y: 0 };
   let dragging = false;
@@ -106,4 +106,5 @@ export function attachGestures(
   );
   // Safari würde sonst zusätzlich die ganze Seite vergrößern.
   document.addEventListener('gesturestart', (e) => e.preventDefault());
+  return { stop: () => cancelAnimationFrame(inertia) };
 }

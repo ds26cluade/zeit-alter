@@ -110,6 +110,22 @@ select {
 }
 #next { width: 100%; font-size: 18px; min-height: 52px; }
 
+/* Kleine Weltkarte links oben, der Knopf bleibt beim Ein- und Ausblenden an seinem Platz. */
+#overview {
+  position: fixed;
+  top: calc(52px + var(--top));
+  left: calc(8px + var(--left));
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+#overview > * { pointer-events: auto; border: 2px solid var(--ink); border-radius: 8px; }
+#overview button { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
+#overview button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+#overview svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
+#overview canvas { width: min(150px, 38vw); touch-action: none; }
+
 #toast {
   position: fixed;
   top: calc(56px + var(--top));

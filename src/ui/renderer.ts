@@ -39,7 +39,7 @@ export interface Scene {
 }
 
 // Farben und Zeichen lehnen sich an gedruckte Landeskarten an.
-const FILL: Record<TerrainId, string> = {
+export const FILL: Record<TerrainId, string> = {
   grass: '#c3dfa2',
   plains: '#ece5a8',
   tundra: '#dbe2de',
@@ -48,7 +48,7 @@ const FILL: Record<TerrainId, string> = {
   coast: '#b5dcee',
   mountain: '#c5cad1',
 };
-const DEEP = '#93c8e3';
+export const DEEP = '#93c8e3';
 const PAPER = '#eceeed';
 const INK = '#22333b';
 const CONTOUR = '#a8713a';

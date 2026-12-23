@@ -27,6 +27,13 @@
       </button>
     </header>
 
+    <aside id="overview">
+      <button id="overview-toggle">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5zM9 4v13.5M15 6.5v13.5" /></svg>
+      </button>
+      <canvas id="overview-map" role="img" aria-label="Übersicht der Welt mit dem sichtbaren Ausschnitt"></canvas>
+    </aside>
+
     <div id="toast" role="status"></div>
 
     <aside id="hint" aria-live="polite" hidden>
@@ -153,7 +160,7 @@
         <li><b>Handel:</b> Städte mit Markt oder Hafen eröffnen für 30 Gold einen Handelsweg. Weite Wege zu fremden Völkern bringen am meisten. Ein Schiff auf dem Seeweg schützt ihn und bringt 2 Gold mehr. Krieg beendet den Handel mit dem Gegner.</li>
         <li><b>Krieg und Frieden</b> findest du im Menü unter „Völker“. Im Frieden ist fremdes Gebiet gesperrt.</li>
         <li><b>Arbeiter</b> verbessern Felder im eigenen Gebiet, auf Wunsch von selbst.</li>
-        <li><b>Karte:</b> mit einem Finger schieben, mit zwei Fingern zoomen.</li>
+        <li><b>Karte:</b> mit einem Finger schieben, mit zwei Fingern zoomen. Die kleine Übersicht links oben zeigt die ganze Welt, tippe hinein, um dorthin zu springen. Der Knopf daneben blendet sie aus und wieder ein.</li>
       </ul>
       <p id="solo" hidden>
         <b>Deine laufende Partie</b> stammt aus der vorigen Fassung und geht ohne Gegner weiter. Computervölker gibt es, sobald du im Menü eine neue Partie beginnst.

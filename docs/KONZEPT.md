@@ -340,6 +340,9 @@ Jede Stadt hat eine Zufriedenheit. Sie ergibt sich jede Runde neu aus der Lage, 
 - **Zwei Tipper statt Fehlgriff:** Der erste Tipp auf ein Zielfeld zeigt Weg oder Kampfvorschau,
   der zweite führt aus.
 - Bewegungen lassen sich zurücknehmen, solange dabei nichts Neues aufgedeckt wurde.
+- **Übersicht:** Links oben zeigt eine kleine Weltkarte Gelände, Gebiete, Städte, eigene Einheiten und sichtbare Feinde, dazu
+  rot umrandet den aktuellen Ausschnitt. Tippen oder Ziehen verschiebt ihn. Ein Knopf blendet sie aus und wieder ein, die
+  Wahl bleibt gespeichert. In der Stadtansicht verschwindet sie, damit sie keine Felder verdeckt. Unbekanntes bleibt grau.
 - Bedienflächen sind mindestens 44 × 44 Punkt groß, Aussparung und Home-Balken bleiben frei.
 - Hochformat ist die Hauptansicht, Querformat funktioniert ebenfalls.
 - Völker unterscheiden sich durch Farbe **und** Symbol, damit Farbsehschwäche kein Hindernis ist.

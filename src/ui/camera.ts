@@ -21,6 +21,9 @@ export class Camera {
   /** Von Leisten verdeckte Ränder. Zentriert wird auf den freien Bereich. */
   insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
+  /** Von der Übersicht verdeckte Ecke links oben, bis zu diesem Bildschirmpunkt. */
+  cover = { x: 0, y: 0 };
+
   constructor(private grid: Grid) {}
 
   private get world() {
@@ -80,6 +83,7 @@ export class Camera {
     const f = this.free;
     const sx = (p.x - this.x) * this.zoom;
     const sy = (p.y - this.y) * this.zoom;
+    if (sx < this.cover.x && sy < this.cover.y) return false;
     const m = Math.min(90, f.width / 4, f.height / 4);
     return sx > f.x + m && sx < f.x + f.width - m && sy > f.y + m && sy < f.y + f.height - m;
   }
