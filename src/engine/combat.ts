@@ -5,6 +5,7 @@ import { distance } from './hex';
 import { movesLeftAt } from './path';
 import { Rng } from './rng';
 import { SEA_PENALTY, isAfloat, isShip, isWater } from './sea';
+import { callHome } from './spies';
 import { atWar, cityAt, techLevel } from './state';
 import type { City, GameState, PromotionId, Unit } from './state';
 import { march } from './units';
@@ -212,9 +213,10 @@ function captureCity(state: GameState, city: City, unit: Unit, events: GameEvent
   Object.assign(city, {
     owner: unit.owner, pop: Math.max(1, Math.ceil(city.pop / 2)), food: 0, production: 0, build: null, locked: [], focus: 'balanced',
     fired: true, hit: false, buildings: city.buildings.filter((b) => b !== 'palace' && b !== 'walls' && b !== 'barracks'), hp: 80,
-    taken: city.founder === unit.owner ? null : state.turn, grace: 0,
+    taken: city.founder === unit.owner ? null : state.turn, grace: 0, agitated: 0,
   } satisfies Partial<City>);
   events.push({ type: 'cityCaptured', cityId: city.id, from: loser, by: unit.owner });
+  for (const s of state.spies) if (s.city === city.id && s.owner === unit.owner) callHome(s);
   enter(state, unit, city.pos, events);
   reveal(state, unit.owner, city.pos, CITY_SIGHT);
   // Die eigene alte Hauptstadt zurückzuerobern bringt auch den Palast zurück.
@@ -236,6 +238,7 @@ function checkElimination(state: GameState, player: number, by: number, events: 
   if (isAlive(state, player)) return;
   state.units = state.units.filter((u) => u.owner !== player);
   state.offers = state.offers.filter((o) => o !== player);
+  state.spies = state.spies.filter((s) => s.owner !== player);
   for (const r of state.relations) if (r.a === player || r.b === player) r.war = false;
   events.push({ type: 'eliminated', player });
   if (player === 0) state.outcome ??= { reason: 'eliminated', player: by };

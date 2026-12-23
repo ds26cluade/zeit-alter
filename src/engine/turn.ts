@@ -6,8 +6,9 @@ import { isAlive } from './diplomacy';
 import type { GameEvent } from './events';
 import { neighbors } from './hex';
 import { canGrow, mood } from './mood';
-import { techCost } from './research';
+import { learnTech, techCost } from './research';
 import { fullMoves } from './sea';
+import { advanceSpies } from './spies';
 import { lastTurn, score } from './state';
 import type { City, GameState } from './state';
 import { plunderRoutes } from './trade';
@@ -35,13 +36,10 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
     const tech = player.research;
     if (tech && player.science >= techCost(player, tech)) {
       player.science -= techCost(player, tech);
-      player.techs.push(tech);
-      player.research = null;
-      // Handel ist nur ein Lückenfüller: Nach neuem Wissen fragt die Stadt wieder nach einem Auftrag.
-      for (const c of state.cities) if (c.owner === p && c.build === 'trade') c.build = null;
-      events.push({ type: 'techDone', player: p, tech });
+      learnTech(state, p, tech, events);
     }
   });
+  advanceSpies(state, events);
   for (const u of state.units) advanceWork(state, u, events);
 
   if (state.outcome === null && state.turn >= lastTurn(state)) state.outcome = { reason: 'time', player: leader(state) };
@@ -109,6 +107,8 @@ function finishBuild(state: GameState, city: City, events: GameEvent[]): void {
   } else if (isBuilding(id)) {
     city.buildings.push(id);
     if (id === 'walls') city.hp += 100;
+  } else if (id === 'spy') {
+    state.spies.push({ id: state.nextId++, owner: city.owner, city: null, mission: null, arrived: false, left: 0 });
   } else {
     state.outcome ??= { reason: 'science', player: city.owner };
   }

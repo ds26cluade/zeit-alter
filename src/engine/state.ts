@@ -1,4 +1,5 @@
 import type { BuildId, BuildingId } from '../data/buildings';
+import type { MissionId } from '../data/missions';
 import type { CivId } from '../data/civs';
 import type { DifficultyId } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
@@ -15,7 +16,7 @@ import type { WorldId } from '../data/worlds';
 import type { Grid } from './hex';
 import { canSail, isShip, isWater } from './sea';
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export interface Tile {
   terrain: TerrainId;
@@ -94,6 +95,8 @@ export interface City {
   restless: boolean;
   /** Ausgleich für Städte aus Partien, die vor der Zufriedenheit begonnen haben. */
   grace?: number;
+  /** Bis zu dieser Runde schüren fremde Spione Unmut. */
+  agitated?: number;
 }
 
 export interface Player {
@@ -117,6 +120,18 @@ export interface Route {
   path: number[];
   /** Wurde in der letzten Runde geplündert. */
   raided: boolean;
+}
+
+/** Spion. Ohne Stadt ist er zu Hause und schützt das eigene Volk. */
+export interface Spy {
+  id: number;
+  owner: number;
+  /** Fremde Stadt, in der er arbeitet oder zu der er reist. */
+  city: number | null;
+  mission: MissionId | null;
+  arrived: boolean;
+  /** Runden bis zur Ankunft oder bis zum Ende des laufenden Versuchs. */
+  left: number;
 }
 
 /** Verhältnis zweier Völker, `a` ist der kleinere Index. */
@@ -156,6 +171,7 @@ export interface GameState {
   units: Unit[];
   cities: City[];
   routes: Route[];
+  spies: Spy[];
   nextId: number;
   outcome: Outcome | null;
 }

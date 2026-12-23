@@ -1,7 +1,10 @@
 import { isGoal, isUnit } from '../data/buildings';
 import type { BuildId, BuildingId } from '../data/buildings';
 import { CIVS } from '../data/civs';
+import type { MissionId } from '../data/missions';
+import { TECHS } from '../data/techs';
 import type { TechId } from '../data/techs';
+import { hash2 } from '../engine/rng';
 import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
 import { buildOptions, cityUpkeep, cityYields, foundingObstacle, playerIncome } from '../engine/city';
@@ -12,7 +15,8 @@ import { canSail, isShip, isWater, needsEscort } from '../engine/sea';
 import { researchOptions } from '../engine/research';
 import { LENGTHS } from '../data/lengths';
 import { atWar, knownResource, lastTurn, moveCost, playerYields, possibleWorks } from '../engine/state';
-import type { City, GameState, Unit } from '../engine/state';
+import type { City, GameState, Spy, Unit } from '../engine/state';
+import { missionChance, spiesOf, spyObstacle, stealable } from '../engine/spies';
 import { ROUTE_COST, escortOf, isSeaRoute, routeOptions } from '../engine/trade';
 import type { RouteOption } from '../engine/trade';
 import { hostilesNear } from '../engine/units';
@@ -193,6 +197,8 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
   const wet = state.map.tiles.filter((t) => t.city === city.id && isWater(t)).length;
   if (wet >= 4 && city.pop >= 3 && can('harbor')) return 'harbor';
 
+  if (can('spy') && city.buildings.length > 2 && !planned((id) => id === 'spy') && state.cities.some((c) => !spyObstacle(state, owner, c))) return 'spy';
+
   const order: BuildId[] = income < 2 ? ['market', 'granary', 'library'] : ['granary', 'library', 'market'];
   const building = [...order, ...LATER].find(can);
   if (building) return building;
@@ -256,6 +262,36 @@ function nearestOf(state: GameState, unit: Unit, tiles: number[]): number | null
   const cost = (i: number) => reach.get(i) ?? Infinity;
   const best = tiles.reduce((a, b) => (cost(b) < cost(a) ? b : a));
   return cost(best) < Infinity ? best : null;
+}
+
+/** Lohnendster Auftrag für einen Spion, auf Wunsch nur in einer bestimmten Stadt. */
+export function suggestMission(state: GameState, spy: Spy, only?: City): { city: City; mission: MissionId } | null {
+  const { owner } = spy;
+  const others = spiesOf(state, owner).filter((s) => s.id !== spy.id && s.city !== null);
+  let best: { city: City; mission: MissionId } | null = null;
+  let bestValue = 0;
+  for (const city of only ? [only] : state.cities) {
+    if (spyObstacle(state, owner, city)) continue;
+    const war = atWar(state, owner, city.owner);
+    const tech = stealable(state, owner, city.owner);
+    // Vom Bau der Sternwarte oder Weltausstellung erfahren alle Völker.
+    const worth: [MissionId, number][] = [
+      ['sabotage', isGoal(city.build) ? 200 : war ? 30 : 10],
+      ['research', tech ? 60 + 20 * TECHS[tech].era : 0],
+      ['gold', 25 + 3 * city.pop],
+      ['unrest', war ? 45 : 15],
+    ];
+    for (const [mission, value] of worth) {
+      if (others.some((s) => s.city === city.id && s.mission === mission)) continue;
+      // Ein fester Zufallsanteil verteilt die Spione auf mehrere Städte.
+      const v = value * missionChance(state, city, mission) * (0.85 + 0.3 * hash2(spy.id, city.id, 91));
+      if (v > bestValue) {
+        best = { city, mission };
+        bestValue = v;
+      }
+    }
+  }
+  return best;
 }
 
 export const ambitionOf = (state: GameState, player: number): number => CIVS[state.players[player]!.civ].aggression;

@@ -1,6 +1,7 @@
 import { TECHS, TECH_IDS } from '../data/techs';
 import type { TechId } from '../data/techs';
 import { LENGTHS } from '../data/lengths';
+import type { GameEvent } from './events';
 import type { GameState, Player } from './state';
 
 export function canResearch(state: GameState, player: number, tech: TechId): boolean {
@@ -22,4 +23,14 @@ export function turnsToResearch(player: Player, tech: TechId, science: number): 
   const missing = techCost(player, tech) - player.science;
   if (missing <= 0) return 1;
   return science > 0 ? Math.ceil(missing / science) : null;
+}
+
+/** Das Volk beherrscht die Technologie ab jetzt, ob erforscht oder gestohlen. */
+export function learnTech(state: GameState, player: number, tech: TechId, events: GameEvent[]): void {
+  const p = state.players[player]!;
+  p.techs.push(tech);
+  if (p.research === tech) p.research = null;
+  // Handel ist nur ein Lückenfüller: Nach neuem Wissen fragt die Stadt wieder nach einem Auftrag.
+  for (const c of state.cities) if (c.owner === player && c.build === 'trade') c.build = null;
+  events.push({ type: 'techDone', player, tech });
 }

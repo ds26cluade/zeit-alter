@@ -23,7 +23,7 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 **Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3 oder 5 Zeitalter,
 31 Technologien, 20 Einheiten, 18 Gebäude, 3 Siegwege, automatisches Speichern.
 
-**Bewusst noch nicht enthalten:** Religion, Spionage, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
+**Bewusst noch nicht enthalten:** Religion, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
 
 ## 3. Spielregeln
 
@@ -238,7 +238,7 @@ In simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte 
 
 Fast alle endeten durch das wissenschaftliche Ziel. Die Tabelle stammt aus der Zeit vor Geleitpflicht und Zufriedenheit.
 Mit beiden waren es in 160 kurzen Partien 33 % für Ägypten, 28 % für Griechenland, 21 % für die Kelten und 19 % für Rom,
-mit dem Ende im Schnitt in Runde 134.
+mit dem Ende im Schnitt in Runde 134. Spione verlängern kurze Partien im Schnitt um etwa fünf Runden.
 
 ### 3.8 Sieg
 
@@ -272,9 +272,9 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 - Baut ein Volk die Große Sternwarte oder die Weltausstellung, erklären ihm die anderen bei ausreichender Stärke den Krieg.
 - **Schwierigkeit:** Leicht (−20 %), Normal (gleiche Bedingungen), Schwer (+15 %). Das betrifft Produktion, Gold und
   Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
-  Gegner in der Simulation auf Leicht 24 von 32, auf Normal 14 von 32 und auf Schwer 3 von 32 kurzen Partien, je zur
+  Gegner in der Simulation auf Leicht 22 von 32, auf Normal 10 von 32 und auf Schwer 4 von 32 kurzen Partien, je zur
   Hälfte auf Festland und Inseln. Bei langen Partien waren es 22, 5 und 0 von 24
-  (vor Geleitpflicht und Zufriedenheit gemessen).
+  (vor Geleitpflicht, Zufriedenheit und Spionen gemessen).
   Der Bonus wird im Spiel offen angezeigt.
 
 ### 3.11 Handel
@@ -303,19 +303,43 @@ Jede Stadt hat eine Zufriedenheit. Sie ergibt sich jede Runde neu aus der Lage, 
 | Palast | +3 | Krieg seit 15 Runden, seit 30 Runden | −1, −2 |
 | Tempel, Theater, Stadtpark | +2, +3, +4 | frisch erobert, alle 5 Runden 1 weniger | −3 |
 | Kampfeinheit in der Stadt | +1 | | |
-| Handelsweg, eigener oder fremder, nicht geplündert | +1 | | |
+| Handelsweg, eigener oder fremder, nicht geplündert | +1 | fremde Aufwiegler, 8 Runden lang | −3 |
 
 - **Über 0** wächst die Stadt. **Ab +3** und 5 Einwohnern feiert sie und bringt 10 % mehr Produktion, Gold und Forschung.
 - **Bei 0** wächst sie nicht weiter, hat aber keinen Nachteil. Ihre Einwohner arbeiten dann eher für Produktion und Gold.
   Der Nahrungsspeicher bleibt voll, bis es weitergeht.
 - **Unter 0** herrscht Unruhe: kein Wachstum und 25 % weniger Erträge. Allein durch Wachstum kommt es dazu nie, nur durch
-  Krieg, Eroberung, den Verlust eines Handelswegs oder wenn die Besatzung abzieht. Städte fallen nicht ab.
+  Krieg, Eroberung, fremde Spione, den Verlust eines Handelswegs oder wenn die Besatzung abzieht. Städte fallen nicht ab.
 - **Eigene Städte zurückerobern** löst keinen Unmut aus.
 - **Ohne Routineklicks:** Es gibt keine Regler. Ein Knopf in der Stadt zeigt alle Gründe und was hilft, Gebäude lassen sich
   dort gleich in Auftrag geben. Der Bauvorschlag sorgt vor, bevor eine größere Stadt an ihre Grenze stößt. Beginn und Ende
   einer Unruhe werden gemeldet, auf der Karte trägt die Stadt so lange ein Ausrufezeichen.
 - **Ältere Partien:** Städte, die beim Umstieg schon zu groß sind, erhalten einen bleibenden Ausgleich.
 - Für Computervölker gelten dieselben Regeln.
+
+### 3.13 Spione
+
+- **Ausbilden:** Jede Stadt kann ab „Mathematik“ Spione ausbilden, für 50 Produktion. Ein Volk darf ab der Klassik je
+  erreichtem Zeitalter einen haben. Ein Spion ist keine Figur auf der Karte, man schickt ihn direkt in eine Stadt.
+- **Ziele:** alle bekannten Städte anderer Völker, im Frieden wie im Krieg. Die Reise dauert 3 Runden. Danach sieht man
+  die Stadt, ihr Umland und was sie gerade baut.
+
+| Auftrag | Dauer | Grundchance | Wirkung |
+|---|---|---|---|
+| Technologie stehlen | 10 Runden | 50 % | die wertvollste, die man selbst schon erforschen könnte |
+| Gold stehlen | 6 Runden | 70 % | 15 Gold und 5 je Einwohner, höchstens was das Volk besitzt |
+| Sabotage | 10 Runden | 55 % | zerstört die Hälfte der angesammelten Produktion, höchstens 50 |
+| Unruhe stiften | 6 Runden | 65 % | 8 Runden lang 3 Zufriedenheit weniger |
+| Beobachten | unbegrenzt | – | nur Sicht, ohne Gefahr |
+
+- **Abwehr:** Jeder Spion, der zu Hause bleibt, senkt die Chance fremder Aufträge um 15 Prozentpunkte, höchstens zwei
+  zählen. Ein Palast senkt sie um 10. Die Chance wird vor dem Auftrag angezeigt.
+- **Fehlschlag:** In der Hälfte der Fälle fliegt der Spion auf. Dann ist er verloren, das andere Volk erfährt den
+  Auftraggeber, und ein laufender Friedensvertrag endet. Krieg bricht dadurch nicht von selbst aus. Bei Erfolg erfährt
+  das Opfer nur, was geschehen ist.
+- **Ohne Routineklicks:** Ein Spion wiederholt seinen Auftrag, bis man ihn ändert oder nichts mehr zu holen ist. Der rote
+  Knopf legt einen Spion ohne Auftrag einmal vor und empfiehlt eine Stadt.
+- **Computervölker** spionieren nach denselben Regeln. Baut jemand am wissenschaftlichen Sieg, sabotieren sie dort.
 
 ## 4. Bedienung auf dem iPhone
 
@@ -404,7 +428,7 @@ wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln, der Handel, zwei weitere Zeitalter und die Zufriedenheit.
+**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln, der Handel, zwei weitere Zeitalter, die Zufriedenheit und die Spione.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 
@@ -414,7 +438,7 @@ Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 | 2. Aufbau | Städte, Wachstum, Produktion, Arbeiter, Forschung, Speichern | man 150 Runden allein durchspielen und jederzeit fortsetzen kann |
 | 3. Gegner | Kampf, Computervölker, Krieg und Frieden, alle Siegwege | eine Partie gewonnen und verloren werden kann |
 | 4. Feinschliff | Balance, Einstiegshilfe, Töne, Schwierigkeitsgrade | jemand ohne Erklärung eine Partie spielen kann |
-| 5. Erweiterungen | Schiffe und Inseln, Zufriedenheit, Handel, weitere Zeitalter | nach Wunsch |
+| 5. Erweiterungen | Schiffe und Inseln, Zufriedenheit, Handel, Spione, weitere Zeitalter | nach Wunsch |
 
 **Größte Risiken:** ein überzeugender Computergegner (deshalb früh in Simulationen testen) und
 Übersicht auf dem kleinen Bildschirm (deshalb schon Etappe 1 auf dem echten Gerät prüfen).

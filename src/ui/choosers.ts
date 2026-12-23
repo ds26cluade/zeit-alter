@@ -20,7 +20,7 @@ import type { RouteOption } from '../engine/trade';
 import { $, dialog, el } from './dom';
 import { rounds, signed } from './format';
 
-interface Option {
+export interface Option {
   name: string;
   right: string;
   detail: string;
@@ -43,7 +43,7 @@ function optionButton(o: Option): HTMLButtonElement {
   return b;
 }
 
-function show(title: string, note: string, groups: { heading?: string; options: Option[] }[], facts: [string, string][] = []): void {
+export function show(title: string, note: string, groups: { heading?: string; options: Option[] }[], facts: [string, string][] = []): void {
   $('chooser-title').textContent = title;
   $('chooser-note').textContent = note;
   const list = el('dl', '', 'facts');
@@ -131,13 +131,14 @@ export function chooseRoute(state: GameState, city: City, act: { open: (to: numb
 
 const MOOD_REASONS: Record<MoodReason, string> = {
   base: 'Grundwert', palace: 'Palast', buildings: 'Gebäude', garrison: 'Besatzung', trade: 'Handelsweg', grace: 'Gewöhnung aus früheren Runden',
-  people: 'Einwohner', war: 'Langer Krieg', conquest: 'Frisch erobert',
+  people: 'Einwohner', war: 'Langer Krieg', conquest: 'Frisch erobert', agitation: 'Aufwiegler',
 };
 
 /** Hauptgrund für Unruhe, als Satz für Meldungen. */
 export function unrestCause(state: GameState, city: City): string {
   const parts = new Map(moodParts(state, city));
   if (parts.has('conquest')) return 'Die Einwohner nehmen die Eroberung übel, das legt sich mit der Zeit';
+  if (parts.has('agitation')) return 'Fremde Spione wiegeln die Einwohner auf';
   if (parts.has('war')) return 'Die Einwohner sind den Krieg leid';
   return parts.has('garrison') ? 'Die Stadt ist zu groß für ihre Versorgung' : 'Die Besatzung fehlt';
 }

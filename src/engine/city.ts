@@ -7,6 +7,7 @@ import { UNITS } from '../data/units';
 import { distance, neighbors, withinRange } from './hex';
 import { canGrow, mood, moodPercent } from './mood';
 import { isHarborSite, isShip, isWater } from './sea';
+import { spiesOf, spyLimit } from './spies';
 import { tradeGold } from './trade';
 import { cityById, playerYields, tileOwner } from './state';
 import type { City, Focus, GameState } from './state';
@@ -170,6 +171,7 @@ export function buildObstacle(state: GameState, city: City, id: BuildId): string
   if (only && only !== state.length) return 'gibt es in dieser Partie nicht';
   if (tech && !player.techs.includes(tech)) return 'Technologie fehlt';
   if ((id === 'harbor' || (isUnit(id) && isShip(id))) && !isHarborSite(state.map, city.pos)) return 'braucht eine Stadt am Meer';
+  if (id === 'spy') return spiesOf(state, city.owner).length >= spyLimit(state, city.owner) ? 'im nächsten Zeitalter wieder' : null;
   if (isBuilding(id)) return id === 'palace' || city.buildings.includes(id) ? 'schon vorhanden' : null;
   if (isUnit(id)) {
     if (id === 'settler' && city.pop < 2) return 'braucht 2 Einwohner';

@@ -1,5 +1,6 @@
 import type { BuildId } from '../data/buildings';
 import type { WorkId } from '../data/improvements';
+import type { MissionId } from '../data/missions';
 import type { TechId } from '../data/techs';
 import type { UnitTypeId } from '../data/units';
 
@@ -38,4 +39,10 @@ export type GameEvent =
   /** Beginn einer Plünderung, sie dauert an, solange die feindliche Einheit auf dem Weg steht. */
   | { type: 'routeRaided'; owner: number; by: number; cityId: number; to: number }
   | { type: 'upgraded'; unitId: number; owner: number; from: UnitTypeId; to: UnitTypeId }
+  | { type: 'spyArrived'; owner: number; cityId: number }
+  /** Der Auftrag ist hier nicht mehr möglich, der Spion beobachtet nur noch. */
+  | { type: 'spyIdle'; owner: number; spyId: number; cityId: number }
+  /** Gelungener Auftrag, `amount` ist gestohlenes Gold oder zerstörte Produktion. Das Opfer erfährt den Täter nicht. */
+  | { type: 'spyDone'; owner: number; on: number; cityId: number; mission: MissionId; amount: number }
+  | { type: 'spyFailed'; owner: number; on: number; cityId: number; caught: boolean }
   | { type: 'gameOver' };

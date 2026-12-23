@@ -1,4 +1,4 @@
-import { suggestEscort, suggestRoute, suggestSite } from '../ai/advisor';
+import { suggestEscort, suggestMission, suggestRoute, suggestSite } from '../ai/advisor';
 import { buildDef, isGoal } from '../data/buildings';
 import { LENGTHS } from '../data/lengths';
 import { WORLDS } from '../data/worlds';
@@ -26,7 +26,9 @@ import { researchOptions, turnsToResearch } from '../engine/research';
 import {
   atWar, cityAt, exploredShare, knownResource, lastTurn, moveCost, needsOrders, playerYields, possibleWorks, relation, score, tileOwner,
 } from '../engine/state';
-import type { City, Focus, GameState, PromotionId, Unit } from '../engine/state';
+import { MISSIONS } from '../data/missions';
+import type { City, Focus, GameState, PromotionId, Spy, Unit } from '../engine/state';
+import { spiesOf, spyObstacle } from '../engine/spies';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
 import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { visibleTiles } from '../engine/visibility';
@@ -43,6 +45,7 @@ import { applyEvent, stageOf, worthShowing } from './playback';
 import { draw, tileAt } from './renderer';
 import type { Scene } from './renderer';
 import { setupSaves } from './saveDialog';
+import { chooseMission, chooseTarget, showSpies, spyStatus } from './spies';
 import { getSetting, setSetting } from './settings';
 import { play as playSound, setSound, setupSound, soundFor, soundOn } from './sound';
 
@@ -53,7 +56,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '10';
+const NEWS = '11';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -107,6 +110,9 @@ export async function startApp(): Promise<void> {
   /** Erste Stadt mit einem lohnenden, bezahlbaren Handelsweg, der noch nicht vorgeschlagen wurde. */
   const tradeCity = (): City | null => (game.players[PLAYER]!.gold < ROUTE_COST ? null
     : game.cities.find((c) => c.owner === PLAYER && !offeredTrade.has(c.id) && suggestRoute(game, c) !== null) ?? null);
+  /** Spione, die der rote Knopf schon einmal vorgelegt hat. */
+  const offeredSpies = new Set<number>();
+  const idleSpy = (): Spy | null => spiesOf(game, PLAYER).find((s) => !offeredSpies.has(s.id) && (s.city === null || (s.arrived && s.mission === 'watch')) && suggestMission(game, s) !== null) ?? null;
   const goalName = (): string => buildDef(LENGTHS[game.length].goal).name;
   const needsResearch = (): boolean => {
     const p = game.players[PLAYER]!;
@@ -299,7 +305,8 @@ export async function startApp(): Promise<void> {
     if (!game.players[PLAYER]!.explored[tile]) return null;
     const city = cityAt(game, tile);
     if (city && city.owner !== PLAYER) {
-      const works = city.build && isGoal(city.build) ? `baut die ${buildDef(city.build).name}` : relationText(game, PLAYER, city.owner);
+      const works = city.build && isGoal(city.build) ? `baut die ${buildDef(city.build).name}`
+        : spiesOf(game, PLAYER).some((s) => s.arrived && s.city === city.id) ? (city.build ? `baut: ${buildDef(city.build).name}` : 'baut nichts') : relationText(game, PLAYER, city.owner);
       return { owner: city.owner, title: `${city.name} der ${peopleOf(game, city.owner)}`, text: `Stärke ${cityStrength(game, city)} · Leben ${city.hp} · ${works}` };
     }
     const units = scene.visible.has(tile) ? game.units.filter((u) => u.pos === tile && u.owner !== PLAYER) : [];
@@ -434,7 +441,8 @@ export async function startApp(): Promise<void> {
     if (city) return `Bauauftrag: ${city.name}`;
     if (needsResearch()) return 'Forschung wählen';
     const trader = tradeCity();
-    return trader ? `Handelsweg: ${trader.name}` : 'Runde beenden';
+    if (trader) return `Handelsweg: ${trader.name}`;
+    return idleSpy() ? 'Spion einsetzen' : 'Runde beenden';
   }
 
   function refresh(): void {
@@ -479,6 +487,8 @@ export async function startApp(): Promise<void> {
       }
       if (unit) actions.push(...unitActions(unit));
       if (city) actions.push(...cityActions(city));
+      const there = infoTile !== null ? cityAt(game, infoTile) : undefined;
+      if (foreign && there) actions.push(...spyAction(there));
       if (foreign && relation(game, PLAYER, foreign.owner)?.met) actions.push(button('Krieg und Frieden', openPeoples, { className: 'wide' }));
     }
     $('actions').replaceChildren(...actions);
@@ -532,6 +542,7 @@ export async function startApp(): Promise<void> {
     persist();
 
     const { events } = result;
+    for (const e of events) if (e.type === 'spyIdle') offeredSpies.delete(e.spyId);
     // Zurücknehmen geht nur, solange der Zug nichts verraten hat.
     const harmless = cmd.type === 'moveUnit' && events.every((e) => e.type === 'arrived' || (e.type === 'step' && !e.revealed.length));
     undoState = harmless ? before : null;
@@ -593,6 +604,10 @@ export async function startApp(): Promise<void> {
 
   const dative = (player: number): string => peopleOf(game, player).replace(/([^n])$/, '$1n');
 
+  const spyResult = (mission: keyof typeof MISSIONS, amount: number): string => ({
+    research: 'Technologie gestohlen', gold: `${amount} Gold gestohlen`, sabotage: `${amount} Produktion zerstört`, unrest: 'Unruhe gestiftet', watch: 'beobachtet',
+  })[mission];
+
   /** Meldungen in Worten. */
   function report(before: GameState, events: GameEvent[]): string[] {
     const name = (id: number) => cityById(id)?.name ?? '';
@@ -605,6 +620,12 @@ export async function startApp(): Promise<void> {
       else if (e.type === 'cityStarved' && mine(e.cityId)) out.push(`${name(e.cityId)} hungert und verliert einen Einwohner`);
       else if (e.type === 'unrest' && mine(e.cityId)) out.push(`Unruhe in ${name(e.cityId)}: ${unrestCause(game, cityById(e.cityId)!)}`);
       else if (e.type === 'calm' && mine(e.cityId)) out.push(`In ${name(e.cityId)} ist wieder Ruhe`);
+      else if (e.type === 'spyArrived' && e.owner === PLAYER) out.push(`Dein Spion ist in ${name(e.cityId)} angekommen`);
+      else if (e.type === 'spyIdle' && e.owner === PLAYER) out.push(`In ${name(e.cityId)} gibt es nichts mehr zu stehlen, dein Spion beobachtet nur noch`);
+      else if (e.type === 'spyDone' && e.owner === PLAYER) out.push(`${name(e.cityId)}: ${spyResult(e.mission, e.amount)}`);
+      else if (e.type === 'spyDone' && e.on === PLAYER) out.push(`Fremde Spione in ${name(e.cityId)}: ${spyResult(e.mission, e.amount)}`);
+      else if (e.type === 'spyFailed' && e.owner === PLAYER) out.push(e.caught ? `Dein Spion in ${name(e.cityId)} ist aufgeflogen` : `${name(e.cityId)}: Dein Spion scheitert und versucht es erneut`);
+      else if (e.type === 'spyFailed' && e.on === PLAYER && e.caught) out.push(`Du enttarnst in ${name(e.cityId)} einen Spion der ${peopleOf(game, e.owner)}`);
       else if (e.type === 'cityFounded' && mine(e.cityId)) out.push(`${name(e.cityId)} gegründet`);
       else if (e.type === 'workDone' && unitById(e.unitId)?.owner === PLAYER && !unitById(e.unitId)!.auto) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
       else if (e.type === 'orderBlocked' && e.owner === PLAYER) out.push(e.reason === 'enemy' ? 'Feind in Sicht, eine Einheit hält an' : 'Der Weg ist versperrt, eine Einheit wartet auf neue Befehle');
@@ -842,6 +863,27 @@ export async function startApp(): Promise<void> {
     });
   }
 
+  const spyActions = {
+    send: (spyId: number, city: number, mission: keyof typeof MISSIONS) => {
+      offeredSpies.add(spyId);
+      void execute({ type: 'sendSpy', spyId, cityId: city, mission });
+    },
+    recall: (spyId: number) => {
+      offeredSpies.add(spyId);
+      void execute({ type: 'recallSpy', spyId });
+    },
+  };
+
+  /** Knopf an einer fremden Stadt: ihr Spion oder der nächste freie. */
+  function spyAction(city: City): HTMLElement[] {
+    const own = spiesOf(game, PLAYER);
+    if (!own.length || spyObstacle(game, PLAYER, city)) return [];
+    const here = own.find((s) => s.city === city.id);
+    const free = here ?? own.find((s) => s.city === null) ?? own.find((s) => s.mission === 'watch');
+    if (!free) return [button('Spion schicken', () => showSpies(game, PLAYER, spyActions), { className: 'wide', sub: 'alle sind im Einsatz' })];
+    return [button(here ? 'Spion' : 'Spion schicken', () => chooseMission(game, free, city, spyActions), { className: 'wide', sub: here ? spyStatus(game, here) : 'Auftrag wählen' })];
+  }
+
   function openRoutes(city: City): void {
     chooseRoute(game, city, {
       open: (to) => void execute({ type: 'openRoute', cityId: city.id, to }),
@@ -900,6 +942,11 @@ export async function startApp(): Promise<void> {
       select({ city: trader }, true);
       openRoutes(trader);
       offeredTrade.add(trader.id);
+    } else if (idleSpy()) {
+      const spy = idleSpy()!;
+      offeredSpies.add(spy.id);
+      refresh();
+      chooseTarget(game, spy, spyActions);
     } else {
       void execute({ type: 'endTurn' });
     }
@@ -940,6 +987,7 @@ export async function startApp(): Promise<void> {
     hints.restart();
     passed.clear();
     offeredTrade.clear();
+    offeredSpies.clear();
     cancelAnimationFrame(cameraFlight);
     camera.zoom = 1;
     persist();
@@ -1004,6 +1052,7 @@ export async function startApp(): Promise<void> {
     if (animating) return;
     $('standing').textContent = `Runde ${game.turn} von ${lastTurn(game)} · ${score(game, PLAYER).total} Punkte · ${WORLDS[game.world].name}, ${LENGTHS[game.length].name.toLowerCase()} · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
     labelToggles();
+    $('spies-open').hidden = !!game.outcome || !spiesOf(game, PLAYER).length;
     $('seed').textContent = String(game.seed);
     dialog('menu').showModal();
   });
@@ -1019,6 +1068,7 @@ export async function startApp(): Promise<void> {
     dialog('help').showModal();
   });
   fromMenu('peoples-open', openPeoples);
+  fromMenu('spies-open', () => showSpies(game, PLAYER, spyActions));
   fromMenu('new-game', () => {
     if (game.outcome || game.turn === 1) chooseNewGame();
     else ask('Neue Partie beginnen?', 'Die laufende Partie geht dabei verloren, wenn du sie nicht vorher sicherst.', 'Neue Partie', chooseNewGame);
@@ -1047,7 +1097,9 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Übersicht: Links oben siehst du jetzt die ganze Welt im Kleinen. Tippe hinein, um dorthin zu springen. Der Knopf daneben blendet sie aus und wieder ein.',
+      'Spione: Mit „Mathematik“ bilden deine Städte Spione aus. In fremden Städten stehlen sie Technologien oder Gold, sabotieren oder stiften Unruhe. Zu Hause schützen sie dein Volk.',
+      'Auch die Computervölker haben jetzt Spione.',
+      ...(Number(getSetting('neues')) >= 10 ? [] : ['Übersicht: Links oben siehst du jetzt die ganze Welt im Kleinen. Tippe hinein, um dorthin zu springen. Der Knopf daneben blendet sie aus und wieder ein.']),
       ...(Number(getSetting('neues')) >= 9 ? [] : ['Zufriedenheit: Je größer eine Stadt, desto mehr braucht sie. Bei 0 wächst sie nicht weiter. Theater, Tempel, Besatzung und Handel helfen, langer Krieg schadet.', 'Tippe in einer Stadt auf „Zufriedenheit“, dann siehst du alle Gründe und was hilft. Städte deiner laufenden Partie, die dafür schon zu groß sind, bekommen einen Ausgleich.']),
       ...(Number(getSetting('neues')) >= 8 ? [] : ['Geleitpflicht: Kampfeinheiten gehen nur noch aufs Meer, wenn am Ufer ein eigenes Schiff neben dem Wasserfeld liegt. Unterwegs können sie auch allein weiterfahren.']),
       ...(Number(getSetting('neues')) >= 7 ? [] : ['Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Lang“. Sie führt über Renaissance und Industriezeitalter bis zur Weltausstellung.', 'Modernisieren: Veraltete Einheiten rüstest du im eigenen Gebiet gegen Gold um. Erfahrung und Beförderungen bleiben.', 'Deine laufende Partie bleibt kurz: 150 Runden, Ziel ist die Große Sternwarte.']),

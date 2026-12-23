@@ -234,7 +234,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   }
   for (const city of state.cities) {
     if (!seen(city.pos)) continue;
-    drawCityLabel(c, city, at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42, colorOf(state, city.owner), city.owner === player && !city.build, city.owner === player && mood(state, city) < 0);
+    drawCityLabel(c, city, at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42, colorOf(state, city.owner), city.owner === player && !city.build, city.owner === player && mood(state, city) < 0, state.spies.some((s) => s.owner === player && s.arrived && s.city === city.id));
   }
   for (const i of scene.targets) drawTarget(c, at(i).x, at(i).y, i === scene.aim);
   for (const h of scene.hits) drawHit(c, h.text, at(h.tile).x, at(h.tile).y, scene.hitProgress, markScale);
@@ -431,7 +431,7 @@ function drawCity(c: Ctx, city: City, x: number, y: number, color: string): void
   c.restore();
 }
 
-function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, named: boolean, color: string, waiting: boolean, restless: boolean): void {
+function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, named: boolean, color: string, waiting: boolean, restless: boolean, spied: boolean): void {
   c.save();
   c.translate(x, y);
   c.scale(scale, scale);
@@ -460,6 +460,23 @@ function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, 
   c.textAlign = 'left';
   c.fillStyle = '#fff';
   c.fillText(name, -w / 2 + popW + 6, 0.8);
+  if (spied) {
+    // Eigener Spion in der Stadt: Auge links neben dem Schild.
+    c.beginPath();
+    c.arc(-w / 2 - 10, -9, 8.5, 0, 2 * Math.PI);
+    c.fillStyle = INK;
+    c.fill();
+    c.strokeStyle = '#fff';
+    c.stroke();
+    c.beginPath();
+    c.ellipse(-w / 2 - 10, -9, 5.5, 3.4, 0, 0, 2 * Math.PI);
+    c.fillStyle = '#fff';
+    c.fill();
+    c.beginPath();
+    c.arc(-w / 2 - 10, -9, 1.9, 0, 2 * Math.PI);
+    c.fillStyle = INK;
+    c.fill();
+  }
   if (restless) {
     // Unruhe: Ausrufezeichen an der Ecke des Schilds.
     c.beginPath();

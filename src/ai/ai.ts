@@ -12,12 +12,13 @@ import { Rng } from '../engine/rng';
 import { canSail, isAfloat, isShip, isWater, needsEscort } from '../engine/sea';
 import { atWar, relation } from '../engine/state';
 import type { City, GameState, PromotionId, Unit } from '../engine/state';
+import { spiesOf } from '../engine/spies';
 import { ROUTE_COST, tradesWith } from '../engine/trade';
 import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
 import { runAuto } from '../engine/worker';
-import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestEscort, suggestRaid, suggestRoute, suggestScouting, suggestSite, troopReach } from './advisor';
+import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestEscort, suggestMission, suggestRaid, suggestRoute, suggestScouting, suggestSite, troopReach } from './advisor';
 
 type Act = (cmd: Exclude<Command, { type: 'endTurn' }>) => boolean;
 
@@ -322,11 +323,24 @@ function manageCities(state: GameState, me: number, act: Act): void {
     if (best) act({ type: 'openRoute', cityId: c.id, to: best.to.id });
   }
   modernize(state, me, act);
+  commandSpies(state, me, act);
   const { gold } = state.players[me]!;
   const urgent = citiesOf(state, me).sort((a, b) => hostilesNear(state, me, b.pos, 4).length - hostilesNear(state, me, a.pos, 4).length);
   for (const c of urgent) {
     const price = buyPrice(state, c);
     if (price !== null && price <= state.players[me]!.gold - 10 && (price >= 30 || gold > 150)) act({ type: 'buy', cityId: c.id });
+  }
+}
+
+/** Spione ohne Auftrag ziehen los. Baut jemand am Sieg, sabotiert ihn der nächste verfügbare Spion. */
+function commandSpies(state: GameState, me: number, act: Act): void {
+  const own = spiesOf(state, me);
+  const saboteur = own.some((s) => s.mission === 'sabotage' && isGoal(state.cities.find((c) => c.id === s.city)?.build ?? null));
+  for (const spy of own) {
+    const plan = suggestMission(state, spy);
+    if (!plan) continue;
+    const urgent = !saboteur && spy === own[0] && plan.mission === 'sabotage' && isGoal(plan.city.build);
+    if (spy.city === null || urgent || (spy.arrived && spy.mission === 'watch')) act({ type: 'sendSpy', spyId: spy.id, cityId: plan.city.id, mission: plan.mission });
   }
 }
 

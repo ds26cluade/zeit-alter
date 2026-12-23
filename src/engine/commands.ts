@@ -3,6 +3,7 @@ import type { BuildId } from '../data/buildings';
 import { playTurn } from '../ai/ai';
 import { CIVS } from '../data/civs';
 import type { WorkId } from '../data/improvements';
+import type { MissionId } from '../data/missions';
 import type { TechId } from '../data/techs';
 import { CITY_SIGHT, buildCost, buildObstacle, buyPrice, foundingObstacle, workableTiles } from './city';
 import { attack, autoFire, cityAttack, openPromotions } from './combat';
@@ -11,6 +12,7 @@ import type { GameEvent } from './events';
 import { withinRange } from './hex';
 import { findPath } from './path';
 import { canResearch } from './research';
+import { callHome, sendSpy } from './spies';
 import { possibleWorks, relation } from './state';
 import type { City, Focus, GameState, PromotionId, Unit } from './state';
 import { openRoute, routeOf } from './trade';
@@ -52,7 +54,12 @@ type DiplomacyCommand =
   /** Bietet Frieden an oder nimmt ein Angebot an. Nicht angenommene Angebote verfallen am Rundenende. */
   | { type: 'makePeace'; with: number };
 
-export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | { type: 'revealMap' } | { type: 'endTurn' };
+type SpyCommand =
+  /** Schickt einen Spion in eine fremde Stadt oder ändert dort seinen Auftrag. */
+  | { type: 'sendSpy'; spyId: number; cityId: number; mission: MissionId }
+  | { type: 'recallSpy'; spyId: number };
+
+export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | SpyCommand | { type: 'revealMap' } | { type: 'endTurn' };
 
 export type CommandResult =
   | { ok: true; state: GameState; events: GameEvent[] }
@@ -122,6 +129,16 @@ function perform(state: GameState, player: number, cmd: Exclude<Command, { type:
     if (!canResearch(state, player, cmd.tech)) return 'Dafür fehlen noch Voraussetzungen.';
     state.players[player]!.research = cmd.tech;
     return null;
+  }
+  if ('spyId' in cmd) {
+    const spy = state.spies.find((s) => s.id === cmd.spyId && s.owner === player);
+    if (!spy) return 'Dieser Spion gehört dir nicht.';
+    if (cmd.type === 'recallSpy') {
+      callHome(spy);
+      return null;
+    }
+    const city = state.cities.find((c) => c.id === cmd.cityId);
+    return city ? sendSpy(state, spy, city, cmd.mission) : 'Diese Stadt gibt es nicht.';
   }
   if ('cityId' in cmd) {
     const city = state.cities.find((c) => c.id === cmd.cityId);

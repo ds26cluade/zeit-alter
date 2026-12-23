@@ -38,6 +38,10 @@ export function visibleTiles(state: GameState, player: number): Set<number> {
     own.add(c.id);
     for (const i of visibleFrom(state.map, c.pos, CITY_SIGHT)) out.add(i);
   }
+  for (const s of state.spies) {
+    const c = s.owner === player && s.arrived ? state.cities.find((x) => x.id === s.city) : undefined;
+    if (c) for (const i of visibleFrom(state.map, c.pos, CITY_SIGHT)) out.add(i);
+  }
   state.map.tiles.forEach((t, i) => {
     if (t.city !== undefined && own.has(t.city)) out.add(i);
   });

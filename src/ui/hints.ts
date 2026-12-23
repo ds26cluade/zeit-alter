@@ -163,6 +163,11 @@ export const HINTS: Hint[] = [
     when: (c) => ready(c.unit) && isShip(c.unit.type) && suggestEscort(c.game, c.unit) !== null,
   },
   {
+    id: 'spion', button: 'Spion einsetzen', learned: ['sendSpy'],
+    text: 'Dein erster Spion ist bereit. Schicke ihn in eine fremde Stadt, oder lass ihn zu Hause, dann schützt er dein Volk vor fremden Spionen.',
+    when: (c) => c.next === 'Spion einsetzen',
+  },
+  {
     id: 'voelker',
     text: 'Du kennst jetzt ein anderes Volk. Sein Gebiet ist im Frieden gesperrt. Krieg und Frieden findest du im Menü unter „Völker“.',
     when: (c) => c.game.relations.some((r) => r.met && (r.a === c.player || r.b === c.player)),

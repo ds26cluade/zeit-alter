@@ -1,10 +1,11 @@
-import { suggestBuild, suggestResearch, suggestEscort, suggestRoute, suggestScouting, suggestSite } from '../src/ai/advisor';
+import { suggestBuild, suggestResearch, suggestEscort, suggestMission, suggestRoute, suggestScouting, suggestSite } from '../src/ai/advisor';
 import { applyCommand } from '../src/engine/commands';
 import type { Command, GameEvent } from '../src/engine/commands';
 import { buyPrice } from '../src/engine/city';
 import { attackOptions, openPromotions } from '../src/engine/combat';
 import { isShip } from '../src/engine/sea';
 import { needsOrders } from '../src/engine/state';
+import { spiesOf } from '../src/engine/spies';
 import { ROUTE_COST } from '../src/engine/trade';
 import { upgradeObstacle, upgradeOption } from '../src/engine/upgrade';
 import type { GameState } from '../src/engine/state';
@@ -75,6 +76,10 @@ export function autoTurn(start: GameState, log?: GameEvent[]): GameState {
   }
   for (const u of s.units.filter((x) => x.owner === 0)) {
     if (!upgradeObstacle(s, u) && upgradeOption(s, u)!.price + 20 <= s.players[0]!.gold) s = must(s, { type: 'upgrade', unitId: u.id }, log);
+  }
+  for (const spy of spiesOf(s, 0)) {
+    const plan = spy.city === null || (spy.arrived && spy.mission === 'watch') ? suggestMission(s, spy) : null;
+    if (plan) s = must(s, { type: 'sendSpy', spyId: spy.id, cityId: plan.city.id, mission: plan.mission }, log);
   }
   const tech = s.players[0]!.research ? null : suggestResearch(s, 0);
   if (tech) s = must(s, { type: 'setResearch', tech }, log);

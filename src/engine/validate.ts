@@ -2,6 +2,7 @@ import { BUILDINGS, PROJECTS } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import { DIFFICULTIES } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
+import { MISSIONS } from '../data/missions';
 import { TECHS } from '../data/techs';
 import { RESOURCES, TERRAIN } from '../data/terrain';
 import { UNITS } from '../data/units';
@@ -59,10 +60,11 @@ const isState = shape({
   cities: list(shape({
     id: num, owner: index, name: text, pos: tile, food: nonNegative, production: nonNegative, border: num, claimed: nonNegative,
     pop: (v) => Number.isInteger(v) && (v as number) >= 1,
-    build: orNull(key({ ...UNITS, ...BUILDINGS, ...PROJECTS })), buildings: unique(key(BUILDINGS)), hp: nonNegative, fired: bool, hit: bool, capitalOf: orNull(index), founder: index, taken: orNull(num), restless: bool, grace: optional(nonNegative),
+    build: orNull(key({ ...UNITS, ...BUILDINGS, ...PROJECTS })), buildings: unique(key(BUILDINGS)), hp: nonNegative, fired: bool, hit: bool, capitalOf: orNull(index), founder: index, taken: orNull(num), restless: bool, grace: optional(nonNegative), agitated: optional(num),
     focus: key({ balanced: 1, growth: 1, production: 1, gold: 1, science: 1 }), locked: list(tile),
   })),
   routes: list(shape({ city: num, to: num, path: list(tile), raided: bool })),
+  spies: list(shape({ id: num, owner: index, city: orNull(num), mission: orNull(key(MISSIONS)), arrived: bool, left: nonNegative })),
   outcome: orNull(shape({ reason: key({ science: 1, time: 1, conquest: 1, eliminated: 1 }), player: index })),
 });
 
@@ -74,7 +76,8 @@ function upgrade(data: unknown): unknown {
   if (data.version === 4) return upgrade({ ...data, version: 5, world: 'continent' });
   if (data.version === 5) return upgrade({ ...data, version: 6, routes: [] });
   if (data.version === 6) return upgrade({ ...data, version: 7, length: 'short' });
-  if (data.version === 7) return addMood(data);
+  if (data.version === 7) return upgrade(addMood(data));
+  if (data.version === 8) return { ...data, version: 9, spies: [] };
   return data;
 }
 
@@ -113,13 +116,14 @@ export function restore(raw: unknown): GameState | null {
     && state.cities.every((c) => (c.capitalOf ?? 0) < n)
     && state.routes.every((r) => ids.has(r.city) && state.cities.some((c) => c.id === r.to && c.pos === r.path.at(-1)))
     && new Set(state.routes.map((r) => r.city)).size === state.routes.length
+    && state.spies.every((s) => s.owner < n && (s.city === null || ids.has(s.city)))
     && state.offers.every((o) => o < n)
     && state.relations.length === (n * (n - 1)) / 2
     && state.relations.every((r) => r.a < r.b && r.b < n)
     && (state.outcome?.player ?? 0) < n;
   if (!consistent) return null;
   // Große Städte aus älteren Partien sollen nicht über Nacht in Unruhe geraten.
-  if (isObj(raw) && raw.version !== SAVE_VERSION) for (const c of state.cities) c.grace = Math.max(0, -mood(state, c));
+  if (isObj(raw) && (raw.version as number) < 8) for (const c of state.cities) c.grace = Math.max(0, -mood(state, c));
   return state;
 }
 

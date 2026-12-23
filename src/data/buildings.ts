@@ -7,7 +7,7 @@ export type BuildingId =
   | 'palace' | 'granary' | 'harbor' | 'barracks' | 'library' | 'walls' | 'market' | 'temple' | 'theater' | 'workshop' | 'university'
   | 'academy' | 'press' | 'bank' | 'factory' | 'hospital' | 'park' | 'station';
 /** Vorhaben ohne bleibendes Gebäude. */
-export type ProjectId = 'trade' | 'observatory' | 'exhibition';
+export type ProjectId = 'trade' | 'spy' | 'observatory' | 'exhibition';
 export type BuildId = UnitTypeId | BuildingId | ProjectId;
 
 export interface BuildingDef {
@@ -50,6 +50,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 export const PROJECTS: Record<ProjectId, { name: string; cost: number; effect: string; tech?: TechId; only?: LengthId }> = {
   observatory: { name: 'Große Sternwarte', cost: 600, effect: 'Gewinnt die Partie durch Wissenschaft', tech: 'astronomie', only: 'short' },
   exhibition: { name: 'Weltausstellung', cost: 1100, effect: 'Gewinnt die Partie durch Wissenschaft', tech: 'elektrizitaet', only: 'long' },
+  spy: { name: 'Spion', cost: 50, effect: 'Stiehlt oder sabotiert in fremden Städten, schützt zu Hause vor fremden Spionen', tech: 'mathematik' },
   trade: { name: 'Waren verkaufen', cost: Infinity, effect: '1 Gold je 2 Produktion, bis zur nächsten Technologie' },
 };
 
@@ -65,7 +66,7 @@ export function buildDef(id: BuildId): { name: string; cost: number; tech?: Tech
 
 /** Alles Baubare in der Reihenfolge, in der es angezeigt wird. */
 export const BUILD_IDS: BuildId[] = [
-  'observatory', 'exhibition',
+  'observatory', 'exhibition', 'spy',
   ...(Object.keys(UNITS) as UnitTypeId[]).filter((u) => UNITS[u].civil),
   ...(Object.keys(BUILDINGS) as BuildingId[]).filter((b) => b !== 'palace'),
   ...(Object.keys(UNITS) as UnitTypeId[]).filter((u) => !UNITS[u].civil),
