@@ -127,6 +127,26 @@ select {
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* Hinweise für Einsteiger, im Hochformat über der Leiste. */
+#hint {
+  position: fixed;
+  left: calc(12px + var(--left));
+  right: calc(12px + var(--right));
+  bottom: calc(var(--panel, 200px) + 10px);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 6px 4px 6px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #ffe9a8;
+  font-size: 15px;
+  line-height: 1.35;
+}
+#hint button { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; border: 0; background: none; }
+#hint svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.hinted { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px #e0a100; }
+
 dialog {
   width: min(400px, calc(100vw - 32px));
   max-height: calc(100% - 32px - var(--top) - var(--bottom));
@@ -138,7 +158,7 @@ dialog {
   background: var(--paper);
   color: var(--ink);
 }
-dialog[open] { display: grid; gap: 12px; }
+dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 dialog::backdrop { background: rgba(34, 51, 59, .55); }
 dialog h2:focus { outline: none; }
 dialog h2 { scroll-margin-top: 20px;  font-size: 21px; line-height: 1.25; }
@@ -168,18 +188,23 @@ dialog.sheet[open] { grid-template-rows: auto; grid-auto-rows: auto; }
 .people { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding-bottom: 12px; border-bottom: 1.5px solid var(--rule); }
 .people > .fine, .people > button { grid-column: 1 / -1; }
 .people .strong { background: var(--ink); color: #fff; }
-.people h3, #setup-civs b { display: flex; align-items: center; gap: 9px; font-size: 17px; }
+.people h3 { display: flex; align-items: center; gap: 9px; font-size: 17px; }
 #peoples-list { display: grid; gap: 12px; }
 .token { flex: none; width: 17px; height: 17px; }
 .token.circle { border-radius: 50%; }
 .token.diamond { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transform: scale(1.2); }
 .token.hexagon { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); transform: scale(1.15); }
-#setup-civs { display: grid; gap: 8px; }
-#setup-rivals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#setup[open] { gap: 9px; }
+#setup .fine { margin-bottom: 4px; }
+#setup-civs { display: grid; grid-template-columns: auto auto; gap: 8px; }
+#setup-civs button { display: flex; align-items: center; gap: 7px; padding: 6px 8px; font-size: 15px; }
+.triple { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.triple button { padding: 6px; }
+/* Der Startknopf bleibt auch auf kleinen Bildschirmen sichtbar. */
+#setup-start { position: sticky; bottom: 0; box-shadow: 0 18px 0 12px var(--paper); }
 [aria-pressed='true'] { background: var(--ink); color: #fff; }
 [aria-pressed='true'] .token { outline: 2px solid #fff; }
 [aria-pressed='true'] .token.circle, [aria-pressed='true'] .token.square { outline-offset: 0; }
-#setup .option[aria-pressed='true'] .detail { color: #dbe3e5; }
 
 dialog .fine { color: var(--muted); font-size: 14px; }
 
@@ -195,6 +220,7 @@ dialog .fine { color: var(--muted); font-size: 14px; }
     overflow-y: auto;
   }
   #toast { left: calc((100vw - 300px) / 2); max-width: calc(100vw - 380px); }
+  #hint { right: auto; bottom: calc(12px + var(--bottom)); width: min(400px, calc(100vw - 348px - var(--left) - var(--right))); }
 }
 @media (orientation: landscape) and (max-height: 560px) {
   #panel { gap: 7px; padding: 9px 12px; }
@@ -202,4 +228,7 @@ dialog .fine { color: var(--muted); font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #toast { transition: none; }
+}
+@media (max-width: 350px) {
+  #setup-civs button { gap: 5px; padding: 6px; font-size: 14px; }
 }

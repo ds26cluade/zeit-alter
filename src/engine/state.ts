@@ -1,5 +1,6 @@
 import type { BuildId, BuildingId } from '../data/buildings';
 import type { CivId } from '../data/civs';
+import type { DifficultyId } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
 import type { ImprovementId, WorkId } from '../data/improvements';
 import type { TechId } from '../data/techs';
@@ -9,7 +10,7 @@ import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
 import type { Grid } from './hex';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const LAST_TURN = 150;
 
 export interface Tile {
@@ -119,6 +120,8 @@ export interface GameState {
   rng: number;
   turn: number;
   map: GameMap;
+  /** Wirkt nur auf die Computervölker. */
+  difficulty: DifficultyId;
   /** Spieler 0 ist der Mensch. */
   players: Player[];
   relations: Relation[];
@@ -162,7 +165,8 @@ export function tileYields(tile: Tile, resource: ResourceId | undefined): Yields
 /** Ertrag eines Feldes für ein Volk: nur bekannte Vorkommen, mit Volksvorteil. */
 export function playerYields(player: Player, tile: Tile): Yields {
   const y = tileYields(tile, knownResource(player, tile));
-  return player.civ === 'egypt' && tile.improvement === 'farm' ? { ...y, gold: y.gold + 1 } : y;
+  const bonus = player.civ === 'egypt' ? tile.improvement === 'farm' : player.civ === 'celts' && tile.forest;
+  return bonus ? { ...y, gold: y.gold + 1 } : y;
 }
 
 export const cityAt = (state: GameState, tile: number): City | undefined => state.cities.find((c) => c.pos === tile);

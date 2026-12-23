@@ -1,5 +1,7 @@
 import { CIVS, CIV_IDS } from '../data/civs';
 import type { CivId } from '../data/civs';
+import { DIFFICULTIES } from '../data/difficulty';
+import type { DifficultyId } from '../data/difficulty';
 import { isAlive, warObstacle } from '../engine/diplomacy';
 import type { GameOptions } from '../engine/newGame';
 import { relation, score } from '../engine/state';
@@ -58,28 +60,37 @@ export function showPeoples(state: GameState, player: number, act: PeopleActions
   $('peoples-note').textContent = !others.length ? 'Diese Partie hat keine Gegner. Für Computervölker beginne im Menü eine neue Karte.'
     : hidden ? `${hidden === 1 ? 'Ein weiteres Volk ist' : `${hidden} weitere Völker sind`} dir noch nicht begegnet.` : '';
   $('peoples-note').hidden = !!others.length && !hidden;
+  $('peoples-level').hidden = !others.length;
+  $('peoples-level').textContent = `Schwierigkeit ${DIFFICULTIES[state.difficulty].name}: ${DIFFICULTIES[state.difficulty].effect}.`;
   dialog('peoples').showModal();
 }
 
 /** Auswahl von Volk und Gegnerzahl vor einer neuen Partie. */
-export function setupNewGame(start: (options: GameOptions) => void): (last: GameOptions) => void {
-  let choice: GameOptions = { civ: 'rome', rivals: 2 };
+export function setupNewGame(start: (options: GameOptions) => void): (last: Required<GameOptions>, first?: boolean) => void {
+  let choice: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy' };
+  let first = false;
   function render(): void {
     $('setup-civs').replaceChildren(...CIV_IDS.map((id) => {
-      const b = el('button', '', 'option');
-      const name = el('b');
-      name.append(token(id), document.createTextNode(CIVS[id].name));
-      b.append(name, el('span', CIVS[id].trait, 'detail'));
+      const b = el('button');
+      b.append(token(id), document.createTextNode(CIVS[id].name));
       b.setAttribute('aria-pressed', String(id === choice.civ));
       b.addEventListener('click', () => choose({ civ: id }));
       return b;
     }));
+    $('setup-trait').textContent = `${CIVS[choice.civ].trait}.`;
     $('setup-rivals').replaceChildren(...[1, 2, 3].map((n) => {
       const b = button(String(n), () => choose({ rivals: n }));
       b.setAttribute('aria-pressed', String(n === choice.rivals));
       b.setAttribute('aria-label', n === 1 ? '1 Gegner' : `${n} Gegner`);
       return b;
     }));
+    $('setup-difficulty').replaceChildren(...(Object.keys(DIFFICULTIES) as DifficultyId[]).map((id) => {
+      const b = button(DIFFICULTIES[id].name, () => choose({ difficulty: id }));
+      b.setAttribute('aria-pressed', String(id === choice.difficulty));
+      return b;
+    }));
+    const { effect } = DIFFICULTIES[choice.difficulty];
+    $('setup-effect').textContent = first && choice.difficulty === 'easy' ? `Für die erste Partie empfohlen. ${effect}.` : `${effect}.`;
   }
   function choose(change: Partial<GameOptions>): void {
     choice = { ...choice, ...change };
@@ -89,8 +100,11 @@ export function setupNewGame(start: (options: GameOptions) => void): (last: Game
     dialog('setup').close();
     start(choice);
   });
-  return (last) => {
-    choose({ civ: last.civ, rivals: Math.max(1, last.rivals) });
+  return (last, isFirst = false) => {
+    first = isFirst;
+    $('setup-intro').hidden = !first;
+    $('setup-cancel').hidden = first;
+    choose({ ...last, rivals: Math.max(1, last.rivals) });
     dialog('setup').showModal();
   };
 }

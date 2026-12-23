@@ -1,3 +1,4 @@
+import { DIFFICULTIES } from '../data/difficulty';
 import { BUILDINGS, BUILD_IDS, buildDef, isBuilding, isUnit } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
 import { UNITS } from '../data/units';
@@ -113,7 +114,12 @@ export function cityYields(state: GameState, city: City): CityYields {
     percent.gold += p?.gold ?? 0;
     percent.science += p?.science ?? 0;
   }
-  const scale = (n: number, p: number) => Math.floor((n * p) / 100);
+  // Der Schwierigkeitsgrad ändert nur die Erträge der Computervölker. Aus einem Ertrag wird dabei nie null.
+  const level = city.owner === 0 ? 100 : DIFFICULTIES[state.difficulty].percent;
+  const scale = (n: number, p: number) => {
+    const base = Math.floor((n * p) / 100);
+    return base && Math.max(1, Math.round((base * level) / 100));
+  };
   const production = scale(sum.production, percent.production);
   const trading = city.build === 'trade';
   return {
@@ -166,7 +172,7 @@ export function buildCost(state: GameState, city: City, id: BuildId): number {
   const { cost } = buildDef(id);
   if (state.players[city.owner]!.civ !== 'rome' || !isBuilding(id)) return cost;
   const capital = state.cities.find((c) => c.owner === city.owner && c.buildings.includes('palace'));
-  return capital && capital.id !== city.id && capital.buildings.includes(id) ? Math.floor(cost * 0.85) : cost;
+  return capital && capital.id !== city.id && capital.buildings.includes(id) ? Math.floor(cost * 0.75) : cost;
 }
 
 /** Runden bis zur Fertigstellung, `null`, wenn es kein Ende gibt. */

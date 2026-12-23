@@ -1,0 +1,172 @@
+import { UNITS } from '../data/units';
+import { buyPrice } from '../engine/city';
+import { openPromotions } from '../engine/combat';
+import type { Command } from '../engine/commands';
+import type { City, GameState, Unit } from '../engine/state';
+import { getSetting, setSetting } from './settings';
+
+/** Was der Spieler gerade vor sich hat. */
+export interface HintContext {
+  game: GameState;
+  player: number;
+  unit: Unit | null;
+  city: City | null;
+  /** Weg vorgemerkt, Ziele in Reichweite, empfohlener Stadtplatz. */
+  pending: boolean;
+  targets: number;
+  site: number | null;
+  next: string;
+}
+
+export interface Hint {
+  id: string;
+  text: string;
+  when: (c: HintContext) => boolean;
+  /** Anfang der Beschriftung des Knopfes, der dazu hervorgehoben wird. */
+  button?: string;
+  /** Wer das einmal getan hat, braucht den Hinweis nicht mehr. */
+  learned?: Command['type'][];
+}
+
+const own = (c: HintContext) => c.game.cities.filter((x) => x.owner === c.player);
+const wars = (c: HintContext) => c.game.relations.some((r) => r.war && (r.a === c.player || r.b === c.player));
+const ready = (u: Unit | null): u is Unit => !!u && u.moves > 0 && u.goto === null && !u.work && !u.auto;
+
+/** Nach Dringlichkeit geordnet: Der erste passende, noch nicht gelernte Hinweis erscheint. */
+export const HINTS: Hint[] = [
+  {
+    id: 'gruenden', button: 'Stadt gründen', learned: ['foundCity'],
+    text: 'Willkommen! Das ist dein Siedler. Gründe mit ihm deine erste Stadt, am besten gleich hier.',
+    when: (c) => c.unit?.type === 'settler' && !own(c).length,
+  },
+  {
+    id: 'ziel', learned: ['moveUnit'],
+    text: 'Die Zahl am Ziel sagt, in wie vielen Runden die Einheit ankommt. Tippe noch einmal darauf, dann zieht sie los.',
+    when: (c) => c.pending,
+  },
+  {
+    id: 'angriff', learned: ['attack'],
+    text: 'Rote Ecken zeigen Gegner in Reichweite. Tippe darauf, um den erwarteten Schaden zu sehen. Erst ein zweiter Tipp greift an.',
+    when: (c) => !!c.unit && c.targets > 0,
+  },
+  {
+    id: 'beschuss', learned: ['cityAttack'],
+    text: 'Deine Stadt kann den markierten Gegner beschießen. Tippe auf ihn. Vergisst du es, schießt sie am Rundenende von selbst.',
+    when: (c) => !!c.city && c.targets > 0,
+  },
+  {
+    id: 'befoerdern', button: '★', learned: ['promote'],
+    text: 'Diese Einheit hat genug Kampferfahrung für eine Beförderung. Wähle einen der Vorteile.',
+    when: (c) => !!c.unit && openPromotions(c.unit) > 0,
+  },
+  {
+    id: 'bauen', button: 'Bauauftrag', learned: ['setBuild'],
+    text: 'Jede Stadt braucht einen Bauauftrag. Der Vorschlag oben in der Liste ist immer eine gute Wahl.',
+    when: (c) => !!c.city && !c.city.build,
+  },
+  {
+    id: 'ziehen', learned: ['moveUnit'],
+    text: 'Diese Einheit kann ziehen. Tippe auf ein Feld innerhalb der roten Linie und dann noch einmal. So deckst du die Karte auf.',
+    when: (c) => ready(c.unit) && !UNITS[c.unit.type].civil && own(c).length > 0,
+  },
+  {
+    id: 'forschen', button: 'Forschung', learned: ['setResearch'],
+    text: 'Forschung schaltet Gebäude, Einheiten und Feldarbeiten frei. Wähle deine erste Technologie.',
+    when: (c) => c.next === 'Forschung wählen',
+  },
+  {
+    id: 'runde', button: 'Runde beenden', learned: ['endTurn'],
+    text: 'Alles ist entschieden. Beende die Runde: Deine Stadt wächst und baut, danach können alle Einheiten wieder ziehen.',
+    when: (c) => c.next === 'Runde beenden',
+  },
+  {
+    id: 'siedeln', button: 'Zum empfohlenen',
+    text: 'Mehr Städte bedeuten mehr von allem. Die grüne Fahne zeigt einen guten Platz für die nächste.',
+    when: (c) => c.unit?.type === 'settler' && own(c).length > 0 && c.site !== null && c.site !== c.unit.pos,
+  },
+  {
+    id: 'angekommen', button: 'Stadt gründen',
+    text: 'Dein Siedler steht an einem guten Platz. Gründe hier die nächste Stadt.',
+    when: (c) => ready(c.unit) && c.unit.type === 'settler' && own(c).length > 0 && c.site === c.unit.pos,
+  },
+  {
+    id: 'arbeiter', button: 'Automatisch', learned: ['automate'],
+    text: 'Arbeiter verbessern die Felder um deine Städte. Mit „Automatisch“ suchen sie sich ihre Arbeit selbst.',
+    when: (c) => ready(c.unit) && c.unit.type === 'worker',
+  },
+  {
+    id: 'verschanzen', button: 'Verschanzen', learned: ['restUnit'],
+    text: '„Verschanzen“ lässt die Einheit stehen. Sie verteidigt sich besser, heilt und fragt nicht mehr nach Befehlen.',
+    when: (c) => ready(c.unit) && c.unit.type !== 'scout' && !UNITS[c.unit.type].civil && c.game.turn >= 4,
+  },
+  {
+    id: 'sternwarte',
+    text: 'Du kannst jetzt die Große Sternwarte bauen. Wer sie zuerst vollendet, gewinnt. Die anderen erfahren davon, also schütze die Stadt gut.',
+    when: (c) => c.game.players[c.player]!.techs.includes('astronomie'),
+  },
+  {
+    id: 'krieg',
+    text: 'Du bist im Krieg. Am sichersten sind Städte mit einer verschanzten Einheit und einer Stadtmauer. Frieden schließt du im Menü unter „Völker“.',
+    when: wars,
+  },
+  {
+    id: 'voelker',
+    text: 'Du kennst jetzt ein anderes Volk. Sein Gebiet ist im Frieden gesperrt. Krieg und Frieden findest du im Menü unter „Völker“.',
+    when: (c) => c.game.relations.some((r) => r.met && (r.a === c.player || r.b === c.player)),
+  },
+  {
+    id: 'kaufen', button: 'Kaufen', learned: ['buy'],
+    text: 'Du hast genug Gold, um diesen Auftrag zu kaufen. Dann ist er schon nächste Runde fertig.',
+    when: (c) => !!c.city && (buyPrice(c.game, c.city) ?? Infinity) <= c.game.players[c.player]!.gold,
+  },
+  {
+    id: 'felder', learned: ['toggleTile'],
+    text: 'Weiße Scheiben zeigen, welche Felder deine Einwohner bearbeiten. Tippe auf ein anderes Feld, um es selbst festzulegen.',
+    when: (c) => !!c.city?.build && c.game.turn >= 5,
+  },
+];
+
+export class Hints {
+  private done = new Set((getSetting('hinweise-gelernt') ?? '').split(',').filter(Boolean));
+  private enabled = getSetting('hinweise') !== 'aus';
+  /** Runde, in der ein Hinweis zuerst erschien. Danach gilt er als gelesen. */
+  private shownIn = new Map<string, number>();
+
+  get on(): boolean {
+    return this.enabled;
+  }
+
+  /** Beim Einschalten beginnt die Einführung von vorn. */
+  toggle(on: boolean): void {
+    this.enabled = on;
+    setSetting('hinweise', on ? 'an' : 'aus');
+    if (!on) return;
+    this.done.clear();
+    this.shownIn.clear();
+    setSetting('hinweise-gelernt', '');
+  }
+
+  pick(c: HintContext): Hint | null {
+    if (!this.enabled || c.game.outcome) return null;
+    for (const [id, turn] of this.shownIn) if (c.game.turn > turn + 1) this.finish(id);
+    const hint = HINTS.find((h) => !this.done.has(h.id) && h.when(c)) ?? null;
+    if (hint && !this.shownIn.has(hint.id)) this.shownIn.set(hint.id, c.game.turn);
+    return hint;
+  }
+
+  finish(id: string): void {
+    this.shownIn.delete(id);
+    if (this.done.has(id)) return;
+    this.done.add(id);
+    setSetting('hinweise-gelernt', [...this.done].join(','));
+  }
+
+  learn(type: Command['type']): void {
+    for (const h of HINTS) if (h.learned?.includes(type)) this.finish(h.id);
+  }
+
+  /** Eine neue Partie zählt ihre Runden wieder von eins. */
+  restart(): void {
+    this.shownIn.clear();
+  }
+}

@@ -5,6 +5,7 @@ import { attackOptions, cityTargets, damageRange, openPromotions } from '../src/
 import { applyCommand } from '../src/engine/commands';
 import type { Command } from '../src/engine/commands';
 import type { GameEvent } from '../src/engine/events';
+import { cityYields } from '../src/engine/city';
 import { distance } from '../src/engine/hex';
 import { newGame } from '../src/engine/newGame';
 import { findPath, reachableTiles } from '../src/engine/path';
@@ -19,7 +20,7 @@ const W = 20;
 function field(war = true): GameState {
   const tiles = Array.from({ length: W * 9 }, () => ({ terrain: 'grass' as const }));
   return {
-    version: SAVE_VERSION, seed: 0, rng: 5, turn: 30, nextId: 1, units: [], cities: [], offers: [], outcome: null,
+    version: SAVE_VERSION, difficulty: 'normal', seed: 0, rng: 5, turn: 30, nextId: 1, units: [], cities: [], offers: [], outcome: null,
     map: { width: W, height: 9, tiles },
     relations: [{ a: 0, b: 1, met: true, war, since: 20, truce: 0 }],
     players: (['rome', 'egypt'] as const).map((civ) => ({ civ, techs: [], research: null, science: 0, gold: 0, founded: 0, explored: tiles.map(() => 1) })),
@@ -253,8 +254,9 @@ test('Volksvorteile', () => {
   const wood = { terrain: 'grass', forest: true } as const;
   expect(moveCost(wood, 'celts')).toBe(1);
   expect(moveCost(wood, 'rome')).toBe(2);
+  expect(playerYields({ ...s.players[0]!, civ: 'celts' }, wood).gold).toBe(playerYields(s.players[0]!, wood).gold + 1);
   const greek = { ...s.players[0]!, civ: 'greece' as const, techs: ['ackerbau' as const] };
-  expect(techCost(greek, 'waehrung')).toBe(techCost(s.players[0]!, 'waehrung') / 2);
+  expect(techCost(greek, 'waehrung')).toBe(Math.round((techCost(s.players[0]!, 'waehrung') * 2) / 3));
   greek.techs.push('eisen' as never);
   expect(techCost(greek, 'waehrung')).toBe(techCost(s.players[0]!, 'waehrung'));
   expect(new Set(Object.values(CIVS).map((c) => c.token)).size).toBe(4);
@@ -276,6 +278,7 @@ test('Spielstände aus Etappe 2 laufen ohne Gegner weiter', () => {
   old.version = 2;
   delete old.relations;
   delete old.offers;
+  delete old.difficulty;
   for (const p of old.players) {
     delete p.civ;
     p.name = 'Rom';
@@ -286,6 +289,35 @@ test('Spielstände aus Etappe 2 laufen ohne Gegner weiter', () => {
   expect(loaded).toMatchObject({ version: SAVE_VERSION, turn: s.turn, relations: [] });
   expect(loaded.cities[0]).toMatchObject({ hp: 200, capitalOf: 0 });
   expect(run(loaded, { type: 'endTurn' }).state.outcome).toBeNull();
+});
+
+test('Spielstände aus Etappe 3 laufen auf Normal weiter', () => {
+  const s = newGame(9, { civ: 'greece', rivals: 2, difficulty: 'normal' });
+  const { difficulty, ...old } = s;
+  expect(difficulty).toBe('normal');
+  expect(parseSave(JSON.stringify({ ...old, version: 3 }))).toEqual(s);
+});
+
+test('der Schwierigkeitsgrad ändert nur die Erträge der Computervölker', () => {
+  const yields = (['easy', 'normal', 'hard'] as const).map((difficulty) => {
+    const s = field(false);
+    s.difficulty = difficulty;
+    city(s, 0, at(4, 4));
+    city(s, 1, at(4, 15));
+    for (const c of s.cities) c.pop = 10;
+    return s.cities.map((c) => cityYields(s, c));
+  });
+  const [easy, normal, hard] = yields.map((y) => y[1]!);
+  expect(new Set(yields.map((y) => JSON.stringify(y[0]))).size).toBe(1);
+  expect(easy!.science).toBe(Math.round(normal!.science * 0.8));
+  expect(hard!.science).toBe(Math.round(normal!.science * 1.15));
+  expect(easy!.surplus).toBe(normal!.surplus);
+});
+
+test('auch auf Leicht produziert jede Computerstadt etwas', () => {
+  const s = field(false);
+  s.difficulty = 'easy';
+  expect(cityYields(s, city(s, 1, at(4, 15))).production).toBeGreaterThan(0);
 });
 
 test('beschädigte Spielstände werden abgelehnt', () => {

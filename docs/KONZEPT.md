@@ -31,7 +31,7 @@ Spionage, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krie
 ### 3.1 Ablauf einer Runde
 
 1. Du bewegst Einheiten, wählst Bauaufträge und Forschung, in beliebiger Reihenfolge.
-2. „Runde beenden“ ist erst aktiv, wenn nichts mehr offen ist. Vorher springt derselbe Knopf
+2. „Runde beenden“ erscheint, wenn du alles Offene gesehen hast. Vorher springt derselbe Knopf
    zur nächsten offenen Entscheidung.
 3. Die Computervölker ziehen.
 4. Erträge werden verrechnet: Wachstum, Produktion, Gold, Forschung, Heilung.
@@ -168,15 +168,15 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | | Bildung | Philosophie, Währung | 780 | Universität |
 | | Astronomie | Bildung, Ingenieurwesen | 1400 | Projekt „Große Sternwarte“ |
 
-In 60 simulierten Partien mit vier Computervölkern endete das Spiel zwischen Runde 117 und 148, fast immer durch
-die Große Sternwarte. Ägypten gewann 19, Rom und Griechenland je 17, die Kelten 7 Partien. Die Kelten führen mehr
-Kriege und fallen dadurch zurück, das ist ein Punkt für Etappe 4.
+In 72 simulierten Partien mit vier gleich starken Computervölkern gewann Griechenland 30 %, Ägypten und die Kelten
+je 25 % und Rom 19 %. Die Partien endeten im Schnitt in Runde 137: 63 durch die Große Sternwarte, 8 nach Punkten,
+eine durch Auslöschung.
 
 ### 3.8 Sieg
 
 - **Eroberung:** Du hältst die ursprünglichen Hauptstädte aller Gegner.
   Umgekehrt ist die Partie verloren, sobald dir keine Stadt und kein Siedler bleibt.
-- **Wissenschaft:** Du vollendest die Große Sternwarte (400 Produktion). Alle Gegner werden beim
+- **Wissenschaft:** Du vollendest die Große Sternwarte (600 Produktion). Alle Gegner werden beim
   Baubeginn gewarnt und können die Stadt angreifen.
 - **Punkte:** Nach Runde 150 gewinnt, wer aus Einwohnern, Städten, Technologien und Gebieten
   die meisten Punkte hat.
@@ -185,10 +185,10 @@ Kriege und fallen dadurch zurück, das ist ein Punkt für Etappe 4.
 
 | Volk | Vorteil |
 |---|---|
-| Rom | Gebäude kosten 15 % weniger, wenn sie in der Hauptstadt schon stehen |
+| Rom | Gebäude kosten 25 % weniger, wenn sie in der Hauptstadt schon stehen |
 | Ägypten | Bauernhöfe geben zusätzlich +1 Gold |
-| Griechenland | erste Technologie jedes neuen Zeitalters kostet die Hälfte |
-| Kelten | keine erhöhten Bewegungskosten im Wald |
+| Griechenland | erste Technologie jedes neuen Zeitalters kostet ein Drittel weniger |
+| Kelten | keine erhöhten Bewegungskosten im Wald, Waldfelder geben zusätzlich +1 Gold |
 
 **Krieg und Frieden:** Völker lernen sich kennen, sobald sie einander sehen, und leben dann zunächst in Frieden.
 Im Frieden ist fremdes Gebiet gesperrt. Ein Krieg dauert mindestens sechs Runden, danach schützt ein Vertrag
@@ -202,7 +202,9 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 - Der Computer spielt nach denselben Regeln und sieht nur, was er aufgedeckt hat. Einzige Ausnahme: Vor einer
   Kriegserklärung oder einem Frieden kennt er die ungefähre Stärke der Heere.
 - Baut ein Volk die Große Sternwarte, erklären ihm die anderen bei ausreichender Stärke den Krieg.
-- **Schwierigkeit:** Leicht (−20 % Erträge), Normal (gleiche Bedingungen), Schwer (+25 % Erträge).
+- **Schwierigkeit:** Leicht (−20 %), Normal (gleiche Bedingungen), Schwer (+15 %). Das betrifft Produktion, Gold und
+  Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
+  Gegner in der Simulation auf Leicht 11 von 12, auf Normal 4 von 12 und auf Schwer 1 von 12 Partien.
   Der Bonus wird im Spiel offen angezeigt.
 
 ## 4. Bedienung auf dem iPhone
@@ -231,7 +233,12 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 - Bedienflächen sind mindestens 44 × 44 Punkt groß, Aussparung und Home-Balken bleiben frei.
 - Hochformat ist die Hauptansicht, Querformat funktioniert ebenfalls.
 - Völker unterscheiden sich durch Farbe **und** Symbol, damit Farbsehschwäche kein Hindernis ist.
-- Die ersten Runden erklären sich durch kurze Hinweise, die sich abschalten lassen.
+- Die ersten Runden erklären sich durch kurze Hinweise, die sich abschalten lassen. Sie erscheinen erst, wenn sie
+  gebraucht werden, heben den passenden Knopf hervor und verschwinden, sobald man sie befolgt hat.
+- Der rote Knopf legt jede Einheit pro Runde nur einmal vor, danach geht es weiter bis zum Rundenende.
+
+**Töne:** kurze, im Gerät erzeugte Klänge für Schritte, Kämpfe und wichtige Ereignisse. Es klingt immer nur das
+wichtigste Ereignis. Sie lassen sich im Menü abschalten.
 
 **Grafik:** eigene, flache Zeichnungen im Stil einer Landkarte, direkt im Code erzeugt.
 Name, Grafiken und Texte von Civilization werden nicht verwendet; Spielideen wie Städte, Runden und
@@ -284,8 +291,7 @@ wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 bis 3 sind programmiert. Die Schwierigkeitsgrade aus Abschnitt 3.10 folgen in Etappe 4,
-bis dahin spielen alle unter gleichen Bedingungen.
+**Stand:** Etappe 1 bis 4 sind programmiert.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 

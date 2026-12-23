@@ -1,5 +1,6 @@
 import { suggestSite } from '../ai/advisor';
 import { buildDef } from '../data/buildings';
+import { DIFFICULTIES } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
 import { TECHS } from '../data/techs';
 import { FOREST, RESOURCES, TERRAIN } from '../data/terrain';
@@ -29,19 +30,23 @@ import { chooseBuild, chooseResearch, unlocks } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed } from './format';
 import { attachGestures } from './gestures';
+import { Hints } from './hints';
 import { peopleOf, relationText, setupNewGame, showPeoples } from './peoples';
 import { applyEvent, stageOf, worthShowing } from './playback';
 import { draw, tileAt } from './renderer';
 import type { Scene } from './renderer';
 import { setupSaves } from './saveDialog';
+import { getSetting, setSetting } from './settings';
+import { play as playSound, setSound, setupSound, soundFor, soundOn } from './sound';
 
 const PLAYER = 0;
 const STEP_MS = 170;
 /** Fremde Schritte laufen schneller, damit die Züge der Gegner nicht aufhalten. */
 const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
-const DEFAULTS: GameOptions = { civ: 'rome', rivals: 2 };
-const HELP_KEY = 'zeitalter.hilfe-3';
+const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy' };
+/** Zuletzt gelesene Neuigkeiten. */
+const NEWS = '4';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -80,10 +85,14 @@ export async function startApp(): Promise<void> {
   let cameraFlight = 0;
   let warnedAboutSaving = false;
   let scene: Scene;
+  const hints = new Hints();
+  let hintId: string | null = null;
 
   const unitById = (id: number | null): Unit | null => game.units.find((u) => u.id === id) ?? null;
   const cityById = (id: number | null): City | null => game.cities.find((c) => c.id === id) ?? null;
-  const waitingUnits = (): Unit[] => game.units.filter((u) => u.owner === PLAYER && needsOrders(u));
+  /** Einheiten, die man in dieser Runde mit dem roten Knopf übergangen hat. Jede wird nur einmal vorgelegt. */
+  const passed = new Set<number>();
+  const waitingUnits = (): Unit[] => game.units.filter((u) => u.owner === PLAYER && needsOrders(u) && !passed.has(u.id));
   const promotable = (): Unit[] => game.units.filter((u) => u.owner === PLAYER && openPromotions(u) > 0);
   const idleCities = (): City[] => game.cities.filter((c) => c.owner === PLAYER && !c.build);
   const needsResearch = (): boolean => {
@@ -151,11 +160,13 @@ export async function startApp(): Promise<void> {
   function updateInsets(): void {
     const panel = $('panel').getBoundingClientRect();
     const beside = panel.width < camera.width * 0.8;
+    document.documentElement.style.setProperty('--panel', `${window.innerHeight - panel.top}px`);
+    const hint = beside ? 0 : $('hint').getBoundingClientRect().height;
     camera.insets = {
       top: $('top').getBoundingClientRect().height,
       left: 0,
       right: beside ? camera.width - panel.left : 0,
-      bottom: beside ? 0 : camera.height - panel.top,
+      bottom: beside ? 0 : camera.height - panel.top + hint,
     };
   }
 
@@ -409,9 +420,22 @@ export async function startApp(): Promise<void> {
     }
     $('actions').replaceChildren(...actions);
     $('next').textContent = nextLabel();
+    showHint();
 
     updateInsets();
     redraw();
+  }
+
+  function showHint(): void {
+    const hint = animating ? null : hints.pick({
+      game, player: PLAYER, unit: unitById(unitId), city: cityById(cityId), pending: !!pending, targets: scene.targets.size, site: scene.site, next: nextLabel(),
+    });
+    hintId = hint?.id ?? null;
+    $('hint').hidden = !hint;
+    if (hint) $('hint-text').textContent = hint.text;
+    for (const b of document.querySelectorAll<HTMLElement>('#actions button, #next')) {
+      b.classList.toggle('hinted', !!hint?.button && b.textContent!.startsWith(hint.button));
+    }
   }
 
   let toastTimer = 0;
@@ -427,7 +451,10 @@ export async function startApp(): Promise<void> {
 
   async function execute(cmd: Command): Promise<void> {
     if (animating) return;
-    if (cmd.type === 'endTurn') undoState = null;
+    if (cmd.type === 'endTurn') {
+      undoState = null;
+      passed.clear();
+    }
     const before = game;
     const result = applyCommand(game, PLAYER, cmd);
     if (!result.ok) {
@@ -435,6 +462,7 @@ export async function startApp(): Promise<void> {
       return;
     }
     game = result.state;
+    hints.learn(cmd.type);
     pending = null;
     aim = null;
     mover = null;
@@ -445,6 +473,9 @@ export async function startApp(): Promise<void> {
     const harmless = cmd.type === 'moveUnit' && events.every((e) => e.type === 'arrived' || (e.type === 'step' && !e.revealed.length));
     undoState = harmless ? before : null;
     await play(before, events);
+    const sound = cmd.type === 'promote' ? 'promote'
+      : soundFor(events, PLAYER, (id) => cityById(id)?.owner === PLAYER, game.outcome?.player === PLAYER);
+    if (sound) playSound(sound);
 
     const news = report(before, events);
     if (news.length) toast(...(news.length > 5 ? [...news.slice(0, 4), `und ${news.length - 4} weitere Meldungen`] : news));
@@ -488,7 +519,12 @@ export async function startApp(): Promise<void> {
       return item;
     });
     if (!lines.length && !offers.length) return;
-    $('news-list').replaceChildren(...lines.map((l) => el('li', l)), ...offers);
+    openNews('Nachrichten', ...lines.map((l) => el('li', l)), ...offers);
+  }
+
+  function openNews(title: string, ...items: HTMLElement[]): void {
+    $('news-title').textContent = title;
+    $('news-list').replaceChildren(...items);
     dialog('news').showModal();
   }
 
@@ -560,6 +596,7 @@ export async function startApp(): Promise<void> {
     skipping = false;
     stage = show;
     $('panel').inert = true;
+    $('hint').hidden = true;
     for (const e of events) {
       if (e.type === 'warDeclared') show.relations = game.relations;
       const watch = !skipping && worthShowing(show, PLAYER, e, visible);
@@ -597,6 +634,7 @@ export async function startApp(): Promise<void> {
     const a = at(e.from);
     const b = at(e.to);
     if (own && !camera.comfortable(b)) flyTo(e.to);
+    if (own) playSound('step');
     // Fremde Einheiten, die ins Blickfeld treten, stehen dafür schon auf dem Zielfeld.
     const u = stage!.units.find((x) => x.id === e.unitId);
     if (u && !own && !scene.visible.has(u.pos)) u.pos = e.to;
@@ -614,6 +652,7 @@ export async function startApp(): Promise<void> {
     const b = at(e.to);
     const id = e.attacker.unit;
     hits = [{ tile: e.to, text: `−${e.dealt}` }, ...(e.taken ? [{ tile: e.from, text: `−${e.taken}` }] : [])];
+    const ranged = id === undefined || UNITS[show.units.find((x) => x.id === id)!.type].ranged !== undefined;
     let struck = false;
     await tween(involved ? COMBAT_MS : COMBAT_MS / 2, (f) => {
       // Kurzer Vorstoß, dann die Schadenszahlen.
@@ -621,6 +660,7 @@ export async function startApp(): Promise<void> {
       moving = id !== undefined && lunge ? { unitId: id, x: a.x + (b.x - a.x) * lunge, y: a.y + (b.y - a.y) * lunge } : null;
       if (f >= 0.2 && !struck) {
         struck = true;
+        if (!skipping) playSound(ranged ? 'shot' : 'strike');
         applyEvent(show, PLAYER, e);
       }
       hitProgress = f;
@@ -735,10 +775,17 @@ export async function startApp(): Promise<void> {
       return;
     }
     const units = waitingUnits();
-    if (units.length) {
-      const k = units.findIndex((u) => u.id === unitId);
-      if (k === 0 && units.length === 1) void execute({ type: 'skipUnit', unitId: units[0]!.id });
-      else select({ unit: units[(k + 1) % units.length]! }, true);
+    const current = units.find((u) => u.id === unitId);
+    if (current) {
+      if (units.length === 1) {
+        void execute({ type: 'skipUnit', unitId: current.id });
+        return;
+      }
+      passed.add(current.id);
+    }
+    const waiting = units.find((u) => u !== current);
+    if (waiting) {
+      select({ unit: waiting }, true);
       return;
     }
     const promoted = promotable()[0];
@@ -789,6 +836,8 @@ export async function startApp(): Promise<void> {
   function begin(state: GameState): void {
     game = state;
     undoState = null;
+    hints.restart();
+    passed.clear();
     cancelAnimationFrame(cameraFlight);
     camera.zoom = 1;
     persist();
@@ -811,15 +860,35 @@ export async function startApp(): Promise<void> {
   });
   const openSaves = setupSaves(() => game, begin, toast);
   const openSetup = setupNewGame((options) => begin(newGame(randomSeed(), options)));
-  const chooseNewGame = () => openSetup({ civ: game.players[PLAYER]!.civ, rivals: game.players.length > 1 ? game.players.length - 1 : DEFAULTS.rivals });
+  const chooseNewGame = () => openSetup({
+    civ: game.players[PLAYER]!.civ, rivals: game.players.length > 1 ? game.players.length - 1 : DEFAULTS.rivals, difficulty: game.difficulty,
+  });
 
+  const labelToggles = () => {
+    $('sound-toggle').textContent = soundOn() ? 'Töne: an' : 'Töne: aus';
+    $('hints-toggle').textContent = hints.on ? 'Hinweise: an' : 'Hinweise: aus';
+  };
+  click('sound-toggle', () => {
+    setSound(!soundOn());
+    labelToggles();
+  });
+  click('hints-toggle', () => {
+    hints.toggle(!hints.on);
+    labelToggles();
+    refresh();
+  });
+  click('hint-close', () => {
+    if (hintId) hints.finish(hintId);
+    refresh();
+  });
   click('next', onNext);
   click('research-open', () => {
     if (!animating && !game.outcome) openResearch();
   });
   click('menu-open', () => {
     if (animating) return;
-    $('standing').textContent = `Runde ${game.turn} von ${LAST_TURN} · ${score(game, PLAYER).total} Punkte · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet`;
+    $('standing').textContent = `Runde ${game.turn} von ${LAST_TURN} · ${score(game, PLAYER).total} Punkte · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
+    labelToggles();
     $('seed').textContent = String(game.seed);
     dialog('menu').showModal();
   });
@@ -845,8 +914,9 @@ export async function startApp(): Promise<void> {
   });
 
   // `standalone` gibt es nur in Safari auf iOS: false heißt, die Seite läuft noch im Browser.
-  $('install').hidden = (navigator as { standalone?: boolean }).standalone !== false;
+for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (navigator as { standalone?: boolean }).standalone !== false;
 
+  setupSound();
   updateScene();
   window.addEventListener('resize', resize);
   resize();
@@ -855,23 +925,21 @@ export async function startApp(): Promise<void> {
   // Bittet den Browser, Spielstände nicht bei Speichermangel zu löschen.
   void navigator.storage?.persist?.().catch(() => false);
 
-  // Wer noch keine Partie hat, wählt zuerst Volk und Gegner.
-  const welcome = () => {
-    if (!saved) chooseNewGame();
-  };
-  let informed = false;
-  try {
-    informed = localStorage.getItem(HELP_KEY) !== null;
-    localStorage.setItem(HELP_KEY, '1');
-  } catch {
-    // Ohne Speicher erscheint die Hilfe bei jedem Start.
+  // Wer noch keine Partie hat, wählt zuerst Volk und Gegner. Alles Weitere erklären die Hinweise.
+  if (!saved) openSetup(DEFAULTS, true);
+  else if (getSetting('neues') !== NEWS) {
+    // Wer schon mitten im Spiel ist, braucht die Einführung nicht von selbst.
+    hints.toggle(false);
+    refresh();
+    openNews('Neu in dieser Fassung', ...[
+      'Drei Schwierigkeitsgrade für neue Partien. Deine laufende Partie bleibt auf Normal.',
+      'Töne für Züge, Kämpfe und Ereignisse. Im Menü lassen sie sich abschalten.',
+      'Hinweise für den Einstieg. Du schaltest sie im Menü ein.',
+      'Die Völker sind ausgeglichener, und die Große Sternwarte kostet jetzt 600 Produktion.',
+      ...(game.players.length > 1 ? [] : ['Deine Partie hat keine Gegner. Computervölker gibt es, sobald du eine neue beginnst.']),
+    ].map((t) => el('li', t)));
   }
-  $('solo').hidden = game.players.length > 1;
-  if (informed) welcome();
-  else {
-    dialog('help').addEventListener('close', welcome, { once: true });
-    dialog('help').showModal();
-  }
+  setSetting('neues', NEWS);
 }
 
 function randomSeed(): number {

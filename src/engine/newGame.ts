@@ -1,5 +1,6 @@
 import { CIV_IDS } from '../data/civs';
 import type { CivId } from '../data/civs';
+import type { DifficultyId } from '../data/difficulty';
 import { neighbors } from './hex';
 import { generateMap, pickStarts } from './mapgen';
 import { Rng } from './rng';
@@ -11,9 +12,10 @@ export interface GameOptions {
   civ: CivId;
   /** Anzahl der Computervölker, 0 bis 3. */
   rivals: number;
+  difficulty?: DifficultyId;
 }
 
-export function newGame(seed: number, { civ, rivals }: GameOptions = { civ: 'rome', rivals: 0 }): GameState {
+export function newGame(seed: number, { civ, rivals, difficulty = 'normal' }: GameOptions = { civ: 'rome', rivals: 0 }): GameState {
   const rng = new Rng(seed);
   const map = generateMap(rng);
   const starts = pickStarts(map, rng, rivals + 1);
@@ -23,6 +25,7 @@ export function newGame(seed: number, { civ, rivals }: GameOptions = { civ: 'rom
     seed,
     rng: 0,
     turn: 1,
+    difficulty,
     map,
     players: civs.map((c) => ({
       civ: c, techs: ['ackerbau'], research: null, science: 0, gold: 20, founded: 0, explored: map.tiles.map(() => 0),

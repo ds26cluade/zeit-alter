@@ -6,11 +6,11 @@ export function canResearch(player: Player, tech: TechId): boolean {
   return !player.techs.includes(tech) && TECHS[tech].needs.every((t) => player.techs.includes(t));
 }
 
-/** Kosten für dieses Volk. Griechenland zahlt für die erste Technologie eines neuen Zeitalters die Hälfte. */
+/** Kosten für dieses Volk. Griechenland zahlt für die erste Technologie eines neuen Zeitalters ein Drittel weniger. */
 export function techCost(player: Player, tech: TechId): number {
   const { era, cost } = TECHS[tech];
   const first = era > 0 && !player.techs.some((t) => TECHS[t].era === era);
-  return player.civ === 'greece' && first ? cost / 2 : cost;
+  return player.civ === 'greece' && first ? Math.round((cost * 2) / 3) : cost;
 }
 
 export const researchOptions = (player: Player): TechId[] => TECH_IDS.filter((t) => canResearch(player, t));

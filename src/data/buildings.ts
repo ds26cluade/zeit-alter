@@ -33,7 +33,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 };
 
 export const PROJECTS: Record<ProjectId, { name: string; cost: number; effect: string; tech?: TechId }> = {
-  observatory: { name: 'Große Sternwarte', cost: 400, effect: 'Gewinnt die Partie durch Wissenschaft', tech: 'astronomie' },
+  observatory: { name: 'Große Sternwarte', cost: 600, effect: 'Gewinnt die Partie durch Wissenschaft', tech: 'astronomie' },
   trade: { name: 'Handel treiben', cost: Infinity, effect: '1 Gold je 2 Produktion, bis zur nächsten Technologie' },
 };
 

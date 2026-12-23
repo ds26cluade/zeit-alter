@@ -1,5 +1,6 @@
 import { BUILDINGS, PROJECTS } from '../data/buildings';
 import { CIVS } from '../data/civs';
+import { DIFFICULTIES } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
 import { TECHS } from '../data/techs';
 import { RESOURCES, TERRAIN } from '../data/terrain';
@@ -29,6 +30,7 @@ const unique = (check: (v: unknown) => boolean) => (v: unknown) => list(check)(v
 const isState = shape({
   version: (v) => v === SAVE_VERSION,
   seed: num, rng: num, nextId: nonNegative,
+  difficulty: key(DIFFICULTIES),
   turn: (v) => Number.isInteger(v) && (v as number) >= 1,
   map: (v) => shape({
     width: (w) => w === MAP_WIDTH,
@@ -58,9 +60,16 @@ const isState = shape({
   outcome: orNull(shape({ reason: key({ science: 1, time: 1, conquest: 1, eliminated: 1 }), player: index })),
 });
 
-/** Hebt Spielstände aus Etappe 2 auf den heutigen Stand. Sie laufen als Partie ohne Gegner weiter. */
+/** Hebt ältere Spielstände Schritt für Schritt auf den heutigen Stand. */
 function upgrade(data: unknown): unknown {
-  if (!isObj(data) || data.version !== 2) return data;
+  if (!isObj(data)) return data;
+  if (data.version === 2) return upgrade(addRivals(data));
+  if (data.version === 3) return { ...data, version: 4, difficulty: 'normal' };
+  return data;
+}
+
+/** Partien aus Etappe 2 laufen ohne Gegner weiter. */
+function addRivals(data: Obj): Obj {
   const each = (v: unknown, fn: (o: Obj) => Obj) => (Array.isArray(v) ? v.map((o) => (isObj(o) ? { ...o, ...fn(o) } : o)) : v);
   return {
     ...data,

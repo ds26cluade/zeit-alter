@@ -29,6 +29,13 @@
 
     <div id="toast" role="status"></div>
 
+    <aside id="hint" aria-live="polite" hidden>
+      <p id="hint-text"></p>
+      <button id="hint-close" aria-label="Hinweis schließen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </aside>
+
     <section id="panel" aria-label="Auswahl">
       <div id="info" aria-live="polite">
         <h1 id="info-title"></h1>
@@ -46,8 +53,12 @@
       <button id="show-all">Ganze Karte zeigen</button>
       <button id="saves-open">Spielstände</button>
       <button id="help-open">So wird gespielt</button>
+      <div class="pair">
+        <button id="sound-toggle"></button>
+        <button id="hints-toggle"></button>
+      </div>
       <button id="new-game">Neue Partie</button>
-      <p class="fine">Karte Nr. <span id="seed"></span> · Etappe 3</p>
+      <p class="fine">Karte Nr. <span id="seed"></span> · Etappe 4</p>
       <button data-close class="primary">Weiterspielen</button>
     </dialog>
 
@@ -80,7 +91,7 @@
     </dialog>
 
     <dialog id="news" aria-labelledby="news-title">
-      <h2 tabindex="-1" autofocus id="news-title">Nachrichten</h2>
+      <h2 tabindex="-1" autofocus id="news-title"></h2>
       <ul id="news-list"></ul>
       <button data-close class="primary">Weiter</button>
     </dialog>
@@ -89,17 +100,26 @@
       <h2 tabindex="-1" autofocus id="peoples-title">Völker</h2>
       <div id="peoples-list"></div>
       <p id="peoples-note"></p>
+      <p id="peoples-level" class="fine"></p>
       <button data-close class="primary">Schließen</button>
     </dialog>
 
     <dialog id="setup" aria-labelledby="setup-title">
       <h2 tabindex="-1" autofocus id="setup-title">Neue Partie</h2>
-      <p id="setup-text">Welches Volk führst du?</p>
+      <p id="setup-intro">Es gewinnt, wer zuerst die Große Sternwarte baut, alle Hauptstädte erobert oder nach Runde 150 die meisten Punkte hat.</p>
+      <p>Welches Volk führst du?</p>
       <div id="setup-civs"></div>
+      <p id="setup-trait" class="fine"></p>
       <p>Wie viele Computervölker?</p>
-      <div id="setup-rivals"></div>
+      <div id="setup-rivals" class="triple"></div>
+      <p>Wie stark sind sie?</p>
+      <div id="setup-difficulty" class="triple"></div>
+      <p id="setup-effect" class="fine"></p>
+      <p class="install" hidden>
+        <b>Als App speichern:</b> In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen. Danach läuft das Spiel im Vollbild und ohne Internet.
+      </p>
       <button id="setup-start" class="primary">Partie beginnen</button>
-      <button data-close>Abbrechen</button>
+      <button id="setup-cancel" data-close>Abbrechen</button>
     </dialog>
 
     <dialog id="result" aria-labelledby="result-title">
@@ -111,7 +131,7 @@
     </dialog>
 
     <dialog id="help" aria-labelledby="help-title">
-      <h2 tabindex="-1" autofocus id="help-title">Baue dein Reich auf</h2>
+      <h2 tabindex="-1" autofocus id="help-title">So wird gespielt</h2>
       <ul>
         <li><b>Ziel:</b> Vollende als Erster die Große Sternwarte, erobere alle gegnerischen Hauptstädte oder habe nach Runde 150 die meisten Punkte.</li>
         <li><b>Der rote Knopf</b> führt dich immer zur nächsten offenen Entscheidung und beendet dann die Runde.</li>
@@ -126,10 +146,10 @@
       <p id="solo" hidden>
         <b>Deine laufende Partie</b> stammt aus der vorigen Fassung und geht ohne Gegner weiter. Computervölker gibt es, sobald du im Menü eine neue Partie beginnst.
       </p>
-      <p id="install" hidden>
+      <p class="install" hidden>
         <b>Als App speichern:</b> In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen. Danach läuft das Spiel im Vollbild und ohne Internet.
       </p>
-      <button data-close class="primary">Los geht’s</button>
+      <button data-close class="primary">Schließen</button>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

@@ -16,7 +16,7 @@ export interface CivDef {
 export const CIVS: Record<CivId, CivDef> = {
   rome: {
     name: 'Rom', people: 'Römer', color: '#1f4e79', token: 'circle', aggression: 0.55,
-    trait: 'Gebäude kosten 15 % weniger, wenn sie in der Hauptstadt schon stehen',
+    trait: 'Gebäude kosten 25 % weniger, wenn sie in der Hauptstadt schon stehen',
     cities: ['Rom', 'Ostia', 'Capua', 'Ravenna', 'Neapolis', 'Tarent', 'Brundisium', 'Ancona', 'Pisae', 'Verona', 'Mediolanum', 'Aquileia', 'Syrakus', 'Cumae', 'Arretium', 'Florentia'],
   },
   egypt: {
@@ -26,12 +26,12 @@ export const CIVS: Record<CivId, CivDef> = {
   },
   greece: {
     name: 'Griechenland', people: 'Griechen', color: '#00695c', token: 'square', aggression: 0.4,
-    trait: 'Die erste Technologie jedes neuen Zeitalters kostet die Hälfte',
+    trait: 'Die erste Technologie jedes neuen Zeitalters kostet ein Drittel weniger',
     cities: ['Athen', 'Sparta', 'Korinth', 'Theben am Ismenos', 'Argos', 'Delphi', 'Milet', 'Ephesos', 'Rhodos', 'Knossos', 'Megara', 'Olympia', 'Pella', 'Chalkis', 'Eretria', 'Naxos'],
   },
   celts: {
-    name: 'Kelten', people: 'Kelten', color: '#6d2a7e', token: 'hexagon', aggression: 0.75,
-    trait: 'Wald bremst ihre Einheiten nicht',
+    name: 'Kelten', people: 'Kelten', color: '#6d2a7e', token: 'hexagon', aggression: 0.6,
+    trait: 'Wald bremst ihre Einheiten nicht und gibt zusätzlich 1 Gold',
     cities: ['Bibracte', 'Gergovia', 'Alesia', 'Manching', 'Lutetia', 'Avaricum', 'Cenabum', 'Vesontio', 'Durocortorum', 'Condate', 'Burdigala', 'Tolosa', 'Heuneburg', 'Hochdorf', 'Entremont', 'Camulodunum'],
   },
 };
