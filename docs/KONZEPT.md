@@ -162,9 +162,14 @@ Verschanzen gibt +3 pro Runde, höchstens +6.
 **Vor jedem Angriff siehst du die Schadensspanne für beide Seiten.** Das Ergebnis steht mit dem
 Spielstand fest: Neu laden ändert den Zufall nicht.
 
-**Auf dem Meer:** Transportschiffe gibt es nicht, das spart auf dem iPhone viele Tipper.
+**Auf dem Meer:** Einheiten werden nicht auf Schiffe verladen, das spart auf dem iPhone viele Tipper.
+Für ein Heer braucht man trotzdem eine Flotte.
 
-- Mit der Seefahrt fahren alle Landeinheiten selbst übers Wasser, 3 Felder je Runde, mit Navigation 4.
+- Mit der Seefahrt fahren Landeinheiten selbst übers Wasser, 3 Felder je Runde, mit Navigation 4.
+- **Geleitpflicht:** Kampfeinheiten gehen vom Land nur auf Wasserfelder, neben denen ein eigenes Schiff liegt, auch eines
+  in einer Hafenstadt. Das gilt für jede Fahrt neu, also auch für die Rückkehr. Auf dem Wasser fahren sie danach auch
+  allein weiter und dürfen überall landen. Siedler, Arbeiter und Kundschafter brauchen kein Geleit.
+- Computervölker sammeln ihre Truppen am Ufer, holen ein Schiff dorthin und bauen eines, wenn sie keines haben.
 - Beim Ein- und Aussteigen endet die Bewegung der Runde.
 - Auf dem Wasser und beim Angriff vom Wasser aus haben Landeinheiten 10 Stärke weniger. Sie können dort weder schießen
   noch sich verschanzen.
@@ -195,7 +200,7 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | | Bergbau | Ackerbau | 25 | Mine, Wald roden |
 | | Schrift | Töpferei | 40 | Bibliothek |
 | | Bronze | Bergbau | 40 | Speerkämpfer, Kaserne |
-| | Seefahrt | Töpferei | 45 | Fahrt übers Meer, Galeere, Hafen |
+| | Seefahrt | Töpferei | 45 | Fahrt übers Meer (Kampfeinheiten mit Geleit), Galeere, Hafen |
 | Klassik | Mauerwerk | Bergbau | 110 | Stadtmauer |
 | | Reiten | Tierzucht | 130 | Reiter, Straße |
 | | Eisen | Bronze | 150 | Schwertkämpfer, Eisen sichtbar |
@@ -230,7 +235,8 @@ In simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte 
 | Kurz | 224 | 27 % | 27 % | 23 % | 24 % | Runde 136 |
 | Lang | 128 | 30 % | 28 % | 23 % | 19 % | Runde 192 |
 
-Fast alle endeten durch das wissenschaftliche Ziel.
+Fast alle endeten durch das wissenschaftliche Ziel. Die Tabelle stammt aus der Zeit vor der Geleitpflicht. Danach waren es
+in 80 kurzen Partien 33 % für Ägypten, 26 % für Griechenland, 21 % für die Kelten und 20 % für Rom.
 
 ### 3.8 Sieg
 
@@ -264,8 +270,9 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 - Baut ein Volk die Große Sternwarte oder die Weltausstellung, erklären ihm die anderen bei ausreichender Stärke den Krieg.
 - **Schwierigkeit:** Leicht (−20 %), Normal (gleiche Bedingungen), Schwer (+15 %). Das betrifft Produktion, Gold und
   Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
-  Gegner in der Simulation auf Leicht 24 von 32, auf Normal 12 von 32 und auf Schwer 3 von 32 kurzen Partien, je zur
-  Hälfte auf Festland und Inseln. Bei langen Partien waren es 22, 5 und 0 von 24.
+  Gegner in der Simulation auf Leicht 24 von 32, auf Normal 12 von 32 und auf Schwer 2 von 32 kurzen Partien, je zur
+  Hälfte auf Festland und Inseln. Bei langen Partien waren es 22, 5 und 0 von 24
+  (vor der Geleitpflicht gemessen).
   Der Bonus wird im Spiel offen angezeigt.
 
 ### 3.11 Handel

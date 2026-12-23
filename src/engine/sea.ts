@@ -12,6 +12,19 @@ export const isWater = (t: Tile): boolean => t.terrain === 'coast';
 export const isShip = (type: UnitTypeId): boolean => !!UNITS[type].ship;
 export const canSail = (state: GameState, player: number): boolean => state.players[player]!.techs.includes('seefahrt');
 
+/** Kampfeinheiten zu Land schiffen sich nur neben einem eigenen Schiff ein. Alle anderen fahren allein. */
+export const needsEscort = (type: UnitTypeId): boolean => !UNITS[type].civil && !isShip(type) && type !== 'scout';
+
+/** Wasserfelder auf und neben eigenen Schiffen. Nur dort können Kampfeinheiten an Bord gehen. */
+export function boardingTiles(state: GameState, player: number): Set<number> {
+  const out = new Set<number>();
+  for (const u of state.units) {
+    if (u.owner !== player || !isShip(u.type)) continue;
+    for (const i of [u.pos, ...neighbors(state.map, u.pos)]) if (isWater(state.map.tiles[i]!)) out.add(i);
+  }
+  return out;
+}
+
 /** Landeinheit, die gerade auf dem Wasser ist. */
 export const isAfloat = (map: GameMap, u: Unit): boolean => isWater(map.tiles[u.pos]!) && !isShip(u.type);
 

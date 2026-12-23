@@ -1,8 +1,9 @@
 import { suggestEscort, suggestRoute } from '../ai/advisor';
+import { neighbors } from '../engine/hex';
 import { UNITS } from '../data/units';
 import { buyPrice } from '../engine/city';
 import { openPromotions } from '../engine/combat';
-import { canSail, isShip, isWater } from '../engine/sea';
+import { canSail, isShip, isWater, needsEscort } from '../engine/sea';
 import type { Command } from '../engine/commands';
 import { ROUTE_COST } from '../engine/trade';
 import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
@@ -37,6 +38,8 @@ const wars = (c: HintContext) => c.game.relations.some((r) => r.war && (r.a === 
 const ready = (u: Unit | null): u is Unit => !!u && u.moves > 0 && u.goto === null && !u.work && !u.auto;
 
 /** Nach Dringlichkeit geordnet: Der erste passende, noch nicht gelernte Hinweis erscheint. */
+const nearWater = (game: GameState, tile: number): boolean => neighbors(game.map, tile).some((i) => isWater(game.map.tiles[i]!));
+
 export const HINTS: Hint[] = [
   {
     id: 'gruenden', button: 'Stadt gründen', learned: ['foundCity'],
@@ -85,8 +88,13 @@ export const HINTS: Hint[] = [
   },
   {
     id: 'seefahrt',
-    text: 'Deine Einheiten können jetzt übers Meer. Tippe einfach auf ein Wasserfeld. Beim Ein- und Aussteigen endet ihre Bewegung, auf dem Wasser sind sie schwächer.',
-    when: (c) => ready(c.unit) && !isShip(c.unit.type) && canSail(c.game, c.player),
+    text: 'Diese Einheit kann jetzt übers Meer. Tippe einfach auf ein Wasserfeld. Beim Ein- und Aussteigen endet ihre Bewegung.',
+    when: (c) => ready(c.unit) && !isShip(c.unit.type) && !needsEscort(c.unit.type) && canSail(c.game, c.player),
+  },
+  {
+    id: 'geleitpflicht',
+    text: 'Kampfeinheiten gehen nur neben einem eigenen Schiff aufs Meer. Baue in einer Küstenstadt eine Galeere und lege sie ans Ufer.',
+    when: (c) => ready(c.unit) && needsEscort(c.unit.type) && canSail(c.game, c.player) && nearWater(c.game, c.unit.pos),
   },
   {
     id: 'schiff',

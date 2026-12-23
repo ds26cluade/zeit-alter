@@ -127,7 +127,7 @@ export function chooseRoute(state: GameState, city: City, act: { open: (to: numb
 /** Was eine Technologie bringt. */
 export function unlocks(tech: TechId, length: LengthId): string {
   const names = [
-    ...(tech === 'seefahrt' ? ['Einheiten fahren übers Meer'] : tech === 'navigation' ? ['schnellere Fahrt übers Meer'] : []),
+    ...(tech === 'seefahrt' ? ['Fahrt übers Meer, für Kampfeinheiten mit Geleitschiff'] : tech === 'navigation' ? ['schnellere Fahrt übers Meer'] : []),
     ...BUILD_IDS.filter((id) => buildDef(id).tech === tech && (buildDef(id).only ?? length) === length).map((id) => buildDef(id).name),
     ...Object.values(WORKS).filter((w) => w.tech === tech).map((w) => w.name),
     ...Object.values(RESOURCES).filter((r) => r.revealedBy === tech).map((r) => `${r.name} sichtbar`),

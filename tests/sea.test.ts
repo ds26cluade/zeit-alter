@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { suggestBuild } from '../src/ai/advisor';
 import type { BuildId } from '../src/data/buildings';
 import type { UnitTypeId } from '../src/data/units';
 import { buildObstacle, cityYields, yieldsAt } from '../src/engine/city';
@@ -50,17 +51,18 @@ describe('Übers Meer', () => {
 
   test('Ein- und Aussteigen beendet die Bewegung, unterwegs sind es drei Felder je Runde', () => {
     let s = islands();
+    put(s, 'galley', 0, at(2, 6));
     const u = put(s, 'horseman', 0, at(3, 4));
     expect(reachableTiles(s, u).has(at(3, 5))).toBe(true);
     expect(reachableTiles(s, u).has(at(3, 6))).toBe(false);
     expect(findPath(s, u, at(3, 9))!.map((p) => [p.tile, p.turn])).toEqual([[at(3, 5), 0], [at(3, 6), 1], [at(3, 7), 1], [at(3, 8), 1], [at(3, 9), 2]]);
     s = run(s, { type: 'moveUnit', unitId: u.id, target: at(3, 9) });
-    expect(s.units[0]).toMatchObject({ pos: at(3, 5), moves: 0 });
+    expect(s.units[1]).toMatchObject({ pos: at(3, 5), moves: 0 });
     s = run(s, { type: 'endTurn' });
-    expect(s.units[0]).toMatchObject({ pos: at(3, 8), moves: 0 });
+    expect(s.units[1]).toMatchObject({ pos: at(3, 8), moves: 0 });
     s = run(s, { type: 'endTurn' });
-    expect(s.units[0]).toMatchObject({ pos: at(3, 9), moves: 0, goto: null });
-    expect(run(s, { type: 'endTurn' }).units[0]!.moves).toBe(4);
+    expect(s.units[1]).toMatchObject({ pos: at(3, 9), moves: 0, goto: null });
+    expect(run(s, { type: 'endTurn' }).units[1]!.moves).toBe(4);
   });
 
   test('Navigation bringt einen Bewegungspunkt mehr', () => {
@@ -76,6 +78,73 @@ describe('Übers Meer', () => {
     const dry = structuredClone(s);
     dry.map.tiles[at(3, 5)] = { terrain: 'grass' };
     expect(findPath(s, u, at(3, 6))).toEqual(findPath(dry, dry.units[0]!, at(3, 6)));
+  });
+
+  test('Kampfeinheiten schiffen sich nur neben einem eigenen Schiff ein', () => {
+    const s = islands();
+    const u = put(s, 'warrior', 0, at(3, 4));
+    const embarks = () => reachableTiles(s, u).has(at(3, 5));
+    expect(embarks()).toBe(false);
+    expect(findPath(s, u, at(3, 9))).toBeNull();
+    expect(findPath(s, u, at(3, 9), false)).not.toBeNull();
+    expect(applyCommand(s, 0, { type: 'moveUnit', unitId: u.id, target: at(3, 5) }).ok).toBe(false);
+    const foreign = put(s, 'galley', 1, at(2, 6));
+    expect(embarks()).toBe(false);
+    s.units = s.units.filter((x) => x !== foreign);
+    const ship = put(s, 'galley', 0, at(3, 7));
+    expect(embarks()).toBe(false);
+    ship.pos = at(3, 6);
+    expect(embarks()).toBe(true);
+  });
+
+  test('ein Schiff in der Hafenstadt genügt als Geleit', () => {
+    const s = islands();
+    const port = found(s, 0, at(3, 4));
+    put(s, 'galley', 0, port.pos);
+    const u = put(s, 'warrior', 0, at(2, 4));
+    expect(reachableTiles(s, u).has(at(3, 5)) || reachableTiles(s, u).has(at(2, 5))).toBe(true);
+  });
+
+  test('Siedler, Arbeiter und Kundschafter fahren allein', () => {
+    const s = islands();
+    for (const type of ['settler', 'worker', 'scout'] as const) {
+      const u = put(s, type, 0, at(3, 4));
+      expect(reachableTiles(s, u).has(at(3, 5)), type).toBe(true);
+      s.units = [];
+    }
+  });
+
+  test('wer schon auf dem Wasser ist, fährt ohne Schiff weiter und landet, kommt aber nicht ohne zurück', () => {
+    let s = islands();
+    const u = put(s, 'swordsman', 0, at(3, 7));
+    s = run(s, { type: 'moveUnit', unitId: u.id, target: at(3, 9) });
+    s = run(s, { type: 'endTurn' });
+    expect(s.units[0]!.pos).toBe(at(3, 9));
+    expect(findPath(s, s.units[0]!, at(3, 4))).toBeNull();
+  });
+
+  test('fährt das Schiff fort, hält ein geplanter Marsch am Ufer an', () => {
+    let s = islands();
+    const ship = put(s, 'galley', 0, at(3, 6));
+    const u = put(s, 'warrior', 0, at(3, 1));
+    s = run(s, { type: 'moveUnit', unitId: u.id, target: at(3, 8) });
+    expect(s.units.find((x) => x.id === u.id)!.goto).toBe(at(3, 8));
+    s.units.find((x) => x.id === ship.id)!.pos = at(0, 13);
+    const r = applyCommand(s, 0, { type: 'endTurn' });
+    expect(r.ok && r.events).toContainEqual({ type: 'orderBlocked', unitId: u.id, owner: 0, reason: 'terrain' });
+    expect(r.ok && r.state.map.tiles[r.state.units.find((x) => x.id === u.id)!.pos]!.terrain).toBe('grass');
+  });
+
+  test('Computervölker bauen ein Schiff, wenn ihr Heer sonst nicht übers Meer kommt', () => {
+    const s = islands();
+    const home = found(s, 0, at(3, 4));
+    // Für Siedler zu klein, Arbeiter und Besatzung sind da.
+    for (const i of [at(3, 4), at(2, 3), at(4, 3), at(3, 2), at(2, 2)]) put(s, 'warrior', 0, i);
+    put(s, 'worker', 0, at(3, 4));
+    found(s, 1, at(3, 10));
+    expect(suggestBuild(s, home)).toBe('galley');
+    put(s, 'galley', 0, at(3, 5));
+    expect(suggestBuild(s, home)).not.toBe('galley');
   });
 
   test('auf dem Wasser lässt sich keine Stadt gründen', () => {

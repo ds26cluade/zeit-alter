@@ -7,9 +7,9 @@ import type { Command } from '../engine/commands';
 import { power, wantsPeace, warObstacle } from '../engine/diplomacy';
 import type { GameEvent } from '../engine/events';
 import { distance, neighbors, withinRange } from '../engine/hex';
-import { reachEver } from '../engine/path';
+import { findPath, reachEver } from '../engine/path';
 import { Rng } from '../engine/rng';
-import { canSail, isAfloat, isShip, isWater } from '../engine/sea';
+import { canSail, isAfloat, isShip, isWater, needsEscort } from '../engine/sea';
 import { atWar, relation } from '../engine/state';
 import type { City, GameState, PromotionId, Unit } from '../engine/state';
 import { ROUTE_COST, tradesWith } from '../engine/trade';
@@ -133,6 +133,8 @@ function command(state: GameState, me: number, act: Act): void {
   }
   if (state.outcome) return;
 
+  // Wasserfelder, an denen Truppen auf ein Schiff warten.
+  const waiting: number[] = [];
   // Jede Stadt bekommt eine Besatzung, bedrohte zuerst.
   const free = new Set(mine().filter((u) => u.moves > 0).map((u) => u.id));
   const visible = visibleTiles(state, me);
@@ -150,7 +152,7 @@ function command(state: GameState, me: number, act: Act): void {
         .sort((a, b) => distance(state.map, a.pos, c.pos) - distance(state.map, b.pos, c.pos))[0];
       if (!helper) break;
       free.delete(helper.id);
-      approach(state, helper, c.pos, act);
+      approach(state, helper, c.pos, act, waiting);
     }
   }
 
@@ -167,12 +169,17 @@ function command(state: GameState, me: number, act: Act): void {
   const advance = target !== null && gathered >= needed;
 
   const exploring = state.turn < (state.world === 'islands' ? 120 : 90);
-  for (const u of mine().filter((x) => free.has(x.id))) {
+  // Schiffe ziehen zuletzt, dann steht fest, wo Truppen auf sie warten.
+  const rest = mine().filter((u) => free.has(u.id)).sort((p, q) => Number(isShip(p.type)) - Number(isShip(q.type)));
+  for (const u of rest) {
+    if (isShip(u.type) && waiting.length && ferry(state, u, waiting, act)) continue;
     if (isShip(u.type) && u.hp >= 45) {
       // Erst plündern, dann den Feldzug begleiten, im Frieden erkunden und Handelswege sichern.
       const raid = suggestRaid(state, u);
       if (raid === null && target) {
-        if (distance(state.map, u.pos, target.pos) > 1) approach(state, u, target.pos, act);
+        // Bis das Heer aufbricht, warten Schiffe am Sammelpunkt, denn ohne sie kommt es nicht übers Meer.
+        const post = advance || !base ? target : base;
+        if (distance(state.map, u.pos, post.pos) > 1) approach(state, u, post.pos, act, waiting);
         else hold(u, act);
         continue;
       }
@@ -184,24 +191,25 @@ function command(state: GameState, me: number, act: Act): void {
     } else if (isShip(u.type)) {
       // Angeschlagene Schiffe kehren heim.
       const goal = nearest(state, citiesOf(state, me), u.pos);
-      if (goal && distance(state.map, u.pos, goal.pos) > 1) approach(state, u, goal.pos, act);
+      if (goal && distance(state.map, u.pos, goal.pos) > 1) approach(state, u, goal.pos, act, waiting);
       else hold(u, act);
     } else if (u.hp < 45) {
+      // Verwundete erholen sich an Ort und Stelle, wenn für den Heimweg erst ein Schiff kommen müsste.
       const home = nearest(state, citiesOf(state, me), u.pos);
-      if (home && distance(state.map, home.pos, u.pos) > 1) approach(state, u, home.pos, act);
+      if (home && distance(state.map, home.pos, u.pos) > 1) approach(state, u, home.pos, act, null);
       else hold(u, act);
     } else if (target && advance) {
-      approach(state, u, target.pos, act);
+      approach(state, u, target.pos, act, waiting);
     } else if (base) {
-      if (distance(state.map, u.pos, base.pos) > 2) approach(state, u, base.pos, act);
+      if (distance(state.map, u.pos, base.pos) > 2) approach(state, u, base.pos, act, waiting);
       else hold(u, act);
     } else if (isAfloat(state.map, u)) {
       // Ohne Auftrag bleibt niemand auf dem Wasser.
       const home = nearest(state, citiesOf(state, me), u.pos);
-      if (home) approach(state, u, home.pos, act);
+      if (home) approach(state, u, home.pos, act, waiting);
     } else if (state.turn < 30 && !citiesOf(state, me).some((c) => distance(state.map, c.pos, u.pos) <= 1)) {
       const home = nearest(state, citiesOf(state, me), u.pos);
-      if (home) approach(state, u, home.pos, act);
+      if (home) approach(state, u, home.pos, act, waiting);
     } else {
       hold(u, act);
     }
@@ -215,8 +223,33 @@ function hold(u: Unit, act: Act): void {
 const nearest = (state: GameState, cities: City[], tile: number): City | null =>
   [...cities].sort((a, b) => distance(state.map, a.pos, tile) - distance(state.map, b.pos, tile))[0] ?? null;
 
+/** Holt Truppen am nächstgelegenen Ufer ab. Das Schiff bleibt neben dem Wasserfeld, damit sie an Bord gehen können. */
+function ferry(state: GameState, ship: Unit, waiting: number[], act: Act): boolean {
+  const served = waiting.findIndex((w) => distance(state.map, w, ship.pos) <= 1);
+  const reach = served < 0 ? reachEver(state, ship, true) : null;
+  const cost = (i: number) => reach?.get(i) ?? Infinity;
+  const berths = waiting.flatMap((w) => neighbors(state.map, w).map((i) => ({ i, w }))).sort((a, b) => cost(a.i) - cost(b.i));
+  const berth = berths[0];
+  if (served < 0 && (!berth || cost(berth.i) === Infinity || !act({ type: 'moveUnit', unitId: ship.id, target: berth.i }))) return false;
+  if (served >= 0) hold(ship, act);
+  // Diese Truppen sind versorgt, weitere Schiffe kümmern sich um andere.
+  const done = served >= 0 ? waiting[served]! : berth!.w;
+  for (let k = waiting.length - 1; k >= 0; k--) if (distance(state.map, waiting[k]!, done) <= 2) waiting.splice(k, 1);
+  return true;
+}
+
+/** Zieht ans Ufer, wo der Weg übers Meer beginnt, und meldet das Wasserfeld als Wartepunkt. */
+function gather(state: GameState, u: Unit, tile: number, act: Act, waiting: number[]): boolean {
+  const path = findPath(state, u, tile, false);
+  const wet = (i: number) => isWater(state.map.tiles[i]!);
+  const k = path?.findIndex((p, n) => wet(p.tile) && !wet(path[n - 1]?.tile ?? u.pos)) ?? -1;
+  if (k < 0) return false;
+  waiting.push(path![k]!.tile);
+  return k > 0 && act({ type: 'moveUnit', unitId: u.id, target: path![k - 1]!.tile });
+}
+
 /** Zieht zum Ziel oder auf das nächste freie Feld daneben. Landeinheiten bevorzugen festen Boden. */
-function approach(state: GameState, u: Unit, tile: number, act: Act): void {
+function approach(state: GameState, u: Unit, tile: number, act: Act, waiting: number[] | null): void {
   const wet = (i: number) => !isShip(u.type) && isWater(state.map.tiles[i]!);
   const rank = (i: number) => distance(state.map, i, tile) + (wet(i) ? (UNITS[u.type].ranged ? 2.5 : 0.5) : 0);
   const spots = [tile, ...neighbors(state.map, tile), ...withinRange(state.map, tile, 2)].sort((a, b) => rank(a) - rank(b));
@@ -225,6 +258,11 @@ function approach(state: GameState, u: Unit, tile: number, act: Act): void {
   for (const s of new Set(spots)) {
     if (s === u.pos || rank(s) >= here) continue;
     if (reach.has(s) && act({ type: 'moveUnit', unitId: u.id, target: s })) return;
+  }
+  if (waiting && here === Infinity && needsEscort(u.type) && canSail(state, u.owner)) {
+    const free = reachEver(state, u, false, false);
+    const goal = spots.find((s) => free.has(s));
+    if (goal !== undefined && gather(state, u, goal, act, waiting)) return;
   }
   hold(u, act);
 }

@@ -19,7 +19,7 @@ import { toPixel } from '../engine/hex';
 import { newGame } from '../engine/newGame';
 import type { GameOptions } from '../engine/newGame';
 import { findPath, reachableTiles, roundsUntil } from '../engine/path';
-import { SEA_PENALTY, canSail, crossesShore, fullMoves, isAfloat, isShip, isWater } from '../engine/sea';
+import { SEA_PENALTY, canSail, crossesShore, fullMoves, isAfloat, isShip, isWater, needsEscort } from '../engine/sea';
 import type { PathStep } from '../engine/path';
 import { researchOptions, turnsToResearch } from '../engine/research';
 import {
@@ -51,7 +51,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '7';
+const NEWS = '8';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -781,6 +781,8 @@ export async function startApp(): Promise<void> {
         toast('Aufs Wasser geht es erst mit der Technologie „Seefahrt“.');
       } else if (unit && isShip(unit.type) && game.players[PLAYER]!.explored[tile] && !isWater(game.map.tiles[tile]!)) {
         toast('Schiffe fahren nur auf Wasser und in eigene Städte.');
+      } else if (unit && needsEscort(unit.type) && canSail(game, PLAYER) && findPath(game, unit, tile, false)) {
+        toast('Übers Meer geht es für Kampfeinheiten nur mit Geleit: Am Ufer muss ein eigenes Schiff neben dem Wasserfeld liegen.');
       } else if (enemy && !UNITS[unit.type].civil) toast('Dieses Ziel ist noch zu weit weg. Zieh zuerst näher heran.');
     }
   }
@@ -994,11 +996,11 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Lang“. Sie führt über Renaissance und Industriezeitalter bis zur Weltausstellung.',
-      'Modernisieren: Veraltete Einheiten rüstest du im eigenen Gebiet gegen Gold um. Erfahrung und Beförderungen bleiben.',
-      'Deine laufende Partie bleibt kurz: 150 Runden, Ziel ist die Große Sternwarte.',
+      'Geleitpflicht: Kampfeinheiten gehen nur noch aufs Meer, wenn am Ufer ein eigenes Schiff neben dem Wasserfeld liegt. Unterwegs können sie auch allein weiterfahren.',
+      'Siedler, Arbeiter und Kundschafter fahren weiterhin allein. Auch die Computervölker brauchen jetzt Schiffe für ihre Heere.',
+      ...(Number(getSetting('neues')) >= 7 ? [] : ['Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Lang“. Sie führt über Renaissance und Industriezeitalter bis zur Weltausstellung.', 'Modernisieren: Veraltete Einheiten rüstest du im eigenen Gebiet gegen Gold um. Erfahrung und Beförderungen bleiben.', 'Deine laufende Partie bleibt kurz: 150 Runden, Ziel ist die Große Sternwarte.']),
       ...(Number(getSetting('neues')) >= 6 ? [] : ['Handelswege: Städte mit Markt oder Hafen handeln für jede Runde Gold mit einer Partnerstadt.']),
-      ...(Number(getSetting('neues')) >= 5 ? [] : ['Seefahrt: Alle Einheiten können übers Meer. Bei einer neuen Partie wählst du Festland oder Inseln.']),
+      ...(Number(getSetting('neues')) >= 5 ? [] : ['Seefahrt: Deine Einheiten können übers Meer. Bei einer neuen Partie wählst du Festland oder Inseln.']),
       ...(game.players.length > 1 ? [] : ['Deine Partie hat keine Gegner. Computervölker gibt es, sobald du eine neue beginnst.']),
     ].map((t) => el('li', t)));
   }

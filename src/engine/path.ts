@@ -1,15 +1,16 @@
 import { UNITS } from '../data/units';
 import { neighbors } from './hex';
-import { crossesShore, fullMoves } from './sea';
+import { boardingTiles, crossesShore, fullMoves, isWater, needsEscort } from './sea';
 import { atWar, sharesSlot, stepCost, tileOwner } from './state';
 import type { GameState, Unit } from './state';
 import { visibleTiles } from './visibility';
 
 /**
  * Bewegungskosten aus Sicht des Spielers. Unbekannte Felder gelten als eben,
- * damit die Wegsuche nichts über verdecktes Gelände verrät.
+ * damit die Wegsuche nichts über verdecktes Gelände verrät. Mit `escorted = false` bleibt die
+ * Geleitpflicht außer Acht, um Wege zu planen, für die erst noch ein Schiff kommen muss.
  */
-function knownCosts(state: GameState, unit: Unit, onlyKnown = false): (from: number, to: number) => number | null {
+function knownCosts(state: GameState, unit: Unit, onlyKnown = false, escorted = true): (from: number, to: number) => number | null {
   const { explored } = state.players[unit.owner]!;
   const visible = visibleTiles(state, unit.owner);
   const blocked = new Set<number>();
@@ -25,9 +26,12 @@ function knownCosts(state: GameState, unit: Unit, onlyKnown = false): (from: num
     blocked.add(c.pos);
     if (c.owner !== here && !atWar(state, unit.owner, c.owner)) closed.add(c.id);
   }
+  const boarding = escorted && needsEscort(unit.type) ? boardingTiles(state, unit.owner) : null;
+  const { tiles } = state.map;
   return (from, to) => {
     if (!explored[to]) return onlyKnown ? null : 1;
     if (blocked.has(to)) return null;
+    if (boarding && isWater(tiles[to]!) && !boarding.has(to) && !(explored[from] && isWater(tiles[from]!))) return null;
     const { city } = state.map.tiles[to]!;
     return city !== undefined && closed.has(city) ? null : stepCost(state, unit, from, to);
   };
@@ -92,9 +96,9 @@ export function roundsUntil(unit: Unit, step: PathStep): number {
 }
 
 /** Bester bekannter Weg ohne das Startfeld oder `null`, wenn es keinen gibt. */
-export function findPath(state: GameState, unit: Unit, target: number): PathStep[] | null {
+export function findPath(state: GameState, unit: Unit, target: number, escorted = true): PathStep[] | null {
   if (target === unit.pos) return null;
-  const cost = knownCosts(state, unit);
+  const cost = knownCosts(state, unit, false, escorted);
   const { prev } = search(state, unit, target, Infinity, cost);
   if (!((prev[target] ?? -1) >= 0)) return null;
   const tiles: number[] = [];
@@ -124,8 +128,8 @@ export function reachableTiles(state: GameState, unit: Unit): Set<number> {
 }
 
 /** Alles, was die Einheit irgendwann erreicht, mit den Wegkosten in halben Punkten. Wahlweise nur über bekanntes Gelände. */
-export function reachEver(state: GameState, unit: Unit, onlyKnown: boolean): Map<number, number> {
-  return reached(search(state, unit, -1, Infinity, knownCosts(state, unit, onlyKnown)).dist);
+export function reachEver(state: GameState, unit: Unit, onlyKnown: boolean, escorted = true): Map<number, number> {
+  return reached(search(state, unit, -1, Infinity, knownCosts(state, unit, onlyKnown, escorted)).dist);
 }
 
 /** Erreichbare Felder samt dort übriger Bewegungspunkte, einschließlich des eigenen Feldes. */

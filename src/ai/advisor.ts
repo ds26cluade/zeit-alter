@@ -7,7 +7,7 @@ import type { UnitTypeId } from '../data/units';
 import { buildOptions, cityUpkeep, cityYields, foundingObstacle, playerIncome } from '../engine/city';
 import { distance, neighbors, withinRange } from '../engine/hex';
 import { reachEver } from '../engine/path';
-import { canSail, isShip, isWater } from '../engine/sea';
+import { canSail, isShip, isWater, needsEscort } from '../engine/sea';
 import { researchOptions } from '../engine/research';
 import { LENGTHS } from '../data/lengths';
 import { atWar, knownResource, lastTurn, moveCost, playerYields, possibleWorks } from '../engine/state';
@@ -37,9 +37,8 @@ const SHIPS: UnitTypeId[] = ['ironclad', 'frigate', 'cog', 'galley'];
 /** Gebäude nach der Grundversorgung in der Reihenfolge ihres Nutzens. */
 const LATER: BuildId[] = ['temple', 'university', 'academy', 'press', 'workshop', 'factory', 'station', 'bank', 'hospital'];
 
-const isLandFighter = (type: UnitTypeId): boolean => !UNITS[type].civil && !UNITS[type].ship && type !== 'scout';
 /** Kampfeinheiten für das Land, ohne Kundschafter und Schiffe. */
-export const isFighter = (u: Unit): boolean => isLandFighter(u.type);
+export const isFighter = (u: Unit): boolean => needsEscort(u.type);
 
 /** Gedachte Einheit für die Frage, was von einem Feld aus erreichbar wäre. */
 const probe = (type: UnitTypeId, owner: number, pos: number): Unit => ({
@@ -47,9 +46,18 @@ const probe = (type: UnitTypeId, owner: number, pos: number): Unit => ({
   xp: 0, promotions: [], dug: 0, acted: false,
 });
 
-/** Felder, die Truppen eines Volkes von hier aus erreichen. Ohne Seefahrt zählt nur, was sicher zusammenhängt. */
+/** Felder, die Truppen eines Volkes von hier aus erreichen, sobald ein Schiff sie begleitet. Ohne Seefahrt zählt nur, was sicher zusammenhängt. */
 export const troopReach = (state: GameState, player: number, from: number): Map<number, number> =>
-  reachEver(state, probe('warrior', player, from), !canSail(state, player));
+  reachEver(state, probe('warrior', player, from), !canSail(state, player), false);
+
+/** Gibt es ohne Schiff Städte, die eigene Truppen zum Schutz oder Angriff nicht erreichen? */
+function needsShip(state: GameState, owner: number, cities: City[]): boolean {
+  if (!canSail(state, owner)) return false;
+  const reach = reachEver(state, probe('warrior', owner, cities[0]!.pos), true);
+  if (cities.some((c) => c.id !== cities[0]!.id && !neighbors(state.map, c.pos).some((i) => reach.has(i)))) return true;
+  const hostile = state.cities.filter((c) => atWar(state, owner, c.owner) && state.players[owner]!.explored[c.pos]);
+  return hostile.length > 0 && !hostile.some((c) => withinRange(state.map, c.pos, 2).some((i) => reach.has(i)));
+}
 
 const wars = (state: GameState, player: number): number => state.relations.filter((r) => r.war && (r.a === player || r.b === player)).length;
 
@@ -109,7 +117,7 @@ function wantedFighters(state: GameState, player: number, cities: City[], ambiti
 }
 
 function bestFighter(state: GameState, city: City, options: BuildId[]): UnitTypeId | null {
-  const fighters = options.filter((id): id is UnitTypeId => id in UNITS && isLandFighter(id as UnitTypeId));
+  const fighters = options.filter((id): id is UnitTypeId => id in UNITS && needsEscort(id as UnitTypeId));
   const own = state.units.filter((u) => u.owner === city.owner && isFighter(u));
   const shooters = own.filter((u) => UNITS[u.type].ranged).length;
   // Etwa jede dritte Einheit schießt, sie erleidet beim Angriff keinen Schaden.
@@ -145,7 +153,7 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
     if (output(city) >= 0.8 * Math.max(...cities.map(output))) return goal;
   }
 
-  const fighters = units.filter(isFighter).length + planned((id) => id in UNITS && isLandFighter(id as UnitTypeId));
+  const fighters = units.filter(isFighter).length + planned((id) => id in UNITS && needsEscort(id as UnitTypeId));
   const wanted = wantedFighters(state, owner, cities, ambition);
   if (fighter && fighters < Math.min(wanted, cities.length)) return fighter;
 
@@ -168,8 +176,10 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
   const ship = SHIPS.find(can);
   // Ein Geleitschiff bringt auch im Frieden Gold.
   const lanes = state.routes.filter((r) => cities.some((c) => c.id === r.city) && isSeaRoute(state, r.path)).length;
+  const fleet = units.filter((u) => isShip(u.type)).length + planned((id) => isUnit(id) && isShip(id));
+  // Ohne Schiff kommt kein Heer übers Meer.
+  if (ship && state.players.length > 1 && !fleet && needsShip(state, owner, cities)) return ship;
   if (ship && state.players.length > 1 && (lanes || state.world === 'islands')) {
-    const fleet = units.filter((u) => isShip(u.type)).length + planned((id) => isUnit(id) && isShip(id));
     const wantedShips = state.world !== 'islands' ? 0 : wars(state, owner) ? 1 + cities.length / 3 : ambition * (cities.length / 3);
     if (fleet < Math.max(wantedShips, lanes / 2) && city.buildings.length > 1) return ship;
   }
