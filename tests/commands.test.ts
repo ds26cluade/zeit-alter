@@ -150,3 +150,12 @@ test('Spielstand übersteht das Speichern als JSON', () => {
   const s = run(newGame(9), { type: 'endTurn' }).state;
   expect(JSON.parse(JSON.stringify(s))).toEqual(s);
 });
+
+test('revealMap deckt die Karte nur für den eigenen Spieler auf', () => {
+  const s = newGame(5, { civ: 'rome', rivals: 1 });
+  const r = applyCommand(s, 0, { type: 'revealMap' });
+  if (!r.ok) throw new Error(r.reason);
+  expect(r.state.players[0]!.explored.every((x) => x === 1)).toBe(true);
+  expect(r.state.players[1]!.explored).toEqual(s.players[1]!.explored);
+  expect(exploredShare(s, 0)).toBeLessThan(1);
+});

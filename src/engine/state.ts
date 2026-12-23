@@ -15,7 +15,7 @@ import type { WorldId } from '../data/worlds';
 import type { Grid } from './hex';
 import { canSail, isShip, isWater } from './sea';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export interface Tile {
   terrain: TerrainId;
@@ -86,6 +86,14 @@ export interface City {
   hit: boolean;
   /** Volk, dessen ursprüngliche Hauptstadt das ist. */
   capitalOf: number | null;
+  /** Volk, das die Stadt gegründet hat. Es wird bei einer Rückkehr nicht als Eroberer empfangen. */
+  founder: number;
+  /** Runde der letzten Eroberung durch ein fremdes Volk. */
+  taken: number | null;
+  /** Unruhe zu Beginn der Runde, damit nur ihr Beginn und ihr Ende gemeldet werden. */
+  restless: boolean;
+  /** Ausgleich für Städte aus Partien, die vor der Zufriedenheit begonnen haben. */
+  grace?: number;
 }
 
 export interface Player {

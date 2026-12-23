@@ -16,6 +16,7 @@ import { applyCommand } from '../engine/commands';
 import type { Command, GameEvent } from '../engine/commands';
 import { isAlive } from '../engine/diplomacy';
 import { toPixel } from '../engine/hex';
+import { mood } from '../engine/mood';
 import { newGame } from '../engine/newGame';
 import type { GameOptions } from '../engine/newGame';
 import { findPath, reachableTiles, roundsUntil } from '../engine/path';
@@ -31,7 +32,7 @@ import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { visibleTiles } from '../engine/visibility';
 import { loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
-import { chooseBuild, chooseResearch, chooseRoute, unlocks } from './choosers';
+import { chooseBuild, chooseResearch, chooseRoute, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed } from './format';
 import { attachGestures } from './gestures';
@@ -51,7 +52,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '8';
+const NEWS = '9';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -266,7 +267,7 @@ export async function startApp(): Promise<void> {
   function describeCity(city: City): { title: string; text: string } {
     const grow = turnsToGrow(game, city);
     const { surplus } = cityYields(game, city);
-    const growth = grow !== null ? `wächst in ${rounds(grow)}` : surplus < 0 ? 'hungert' : 'wächst nicht';
+    const growth = grow !== null ? `wächst in ${rounds(grow)}` : surplus < 0 ? 'hungert' : mood(game, city) < 0 ? 'Unruhe, wächst nicht' : 'wächst nicht';
     const border = Math.ceil((borderCost(city.claimed) - city.border) / (city.buildings.includes('temple') ? 2 : 1));
     const damaged = city.hp < maxCityHp(city) ? ` · Leben ${city.hp} von ${maxCityHp(city)}` : '';
     return { title: `${city.name}, ${people(city.pop)}`, text: damaged ? growth + damaged : nextClaim(game, city) === null ? growth : `${growth} · Gebiet in ${Math.max(1, border)}` };
@@ -362,6 +363,8 @@ export async function startApp(): Promise<void> {
         sub: `${price} Gold`, disabled: price > game.players[PLAYER]!.gold,
       }));
     }
+    const value = mood(game, city);
+    out.push(button(`Zufriedenheit ${moodValue(value)}`, () => openMood(city), { sub: moodText(value, city.pop) }));
     const route = routeOf(game, city);
     const partner = route && cityById(route.to);
     if (route && partner) {
@@ -373,9 +376,11 @@ export async function startApp(): Promise<void> {
     }
     const focus = el('select');
     focus.setAttribute('aria-label', 'Schwerpunkt der Stadt');
-    for (const [id, name] of Object.entries(FOCUS_NAMES)) focus.append(new Option(`Schwerpunkt: ${name}`, id, false, id === city.focus));
+    for (const [id, name] of Object.entries(FOCUS_NAMES)) focus.append(new Option(name, id, false, id === city.focus));
     focus.addEventListener('change', () => void execute({ type: 'setFocus', cityId: city.id, focus: focus.value as Focus }));
-    out.push(focus);
+    const picker = el('div', '', 'picker');
+    picker.append(focus, el('small', 'Schwerpunkt'));
+    out.push(picker);
     return out;
   }
 
@@ -577,6 +582,8 @@ export async function startApp(): Promise<void> {
       if (e.type === 'built' && mine(e.cityId)) out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig`);
       else if (e.type === 'techDone' && e.player === PLAYER) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech, game.length) ? `: ${unlocks(e.tech, game.length)}` : ''}`);
       else if (e.type === 'cityStarved' && mine(e.cityId)) out.push(`${name(e.cityId)} hungert und verliert einen Einwohner`);
+      else if (e.type === 'unrest' && mine(e.cityId)) out.push(`Unruhe in ${name(e.cityId)}: ${unrestCause(game, cityById(e.cityId)!)}`);
+      else if (e.type === 'calm' && mine(e.cityId)) out.push(`In ${name(e.cityId)} ist wieder Ruhe`);
       else if (e.type === 'cityFounded' && mine(e.cityId)) out.push(`${name(e.cityId)} gegründet`);
       else if (e.type === 'workDone' && unitById(e.unitId)?.owner === PLAYER && !unitById(e.unitId)!.auto) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
       else if (e.type === 'orderBlocked' && e.owner === PLAYER) out.push(e.reason === 'enemy' ? 'Feind in Sicht, eine Einheit hält an' : 'Der Weg ist versperrt, eine Einheit wartet auf neue Befehle');
@@ -804,6 +811,14 @@ export async function startApp(): Promise<void> {
     chooseBuild(game, city, (item) => void execute({ type: 'setBuild', cityId: city.id, item }));
   }
 
+  function openMood(city: City): void {
+    showMood(game, city, {
+      build: (item) => void execute({ type: 'setBuild', cityId: city.id, item }),
+      trade: () => openRoutes(city),
+      peoples: openPeoples,
+    });
+  }
+
   function openRoutes(city: City): void {
     chooseRoute(game, city, {
       open: (to) => void execute({ type: 'openRoute', cityId: city.id, to }),
@@ -949,6 +964,14 @@ export async function startApp(): Promise<void> {
   click('research-open', () => {
     if (!animating && !game.outcome) openResearch();
   });
+  let taps: number[] = [];
+  document.querySelector('#top .round')!.addEventListener('click', () => {
+    const now = performance.now();
+    taps = [...taps.filter((t) => now - t < 3000), now];
+    if (taps.length < 7) return;
+    taps = [];
+    void execute({ type: 'revealMap' });
+  });
   click('menu-open', () => {
     if (animating) return;
     $('standing').textContent = `Runde ${game.turn} von ${lastTurn(game)} · ${score(game, PLAYER).total} Punkte · ${WORLDS[game.world].name}, ${LENGTHS[game.length].name.toLowerCase()} · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
@@ -996,8 +1019,9 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Geleitpflicht: Kampfeinheiten gehen nur noch aufs Meer, wenn am Ufer ein eigenes Schiff neben dem Wasserfeld liegt. Unterwegs können sie auch allein weiterfahren.',
-      'Siedler, Arbeiter und Kundschafter fahren weiterhin allein. Auch die Computervölker brauchen jetzt Schiffe für ihre Heere.',
+      'Zufriedenheit: Je größer eine Stadt, desto mehr braucht sie. Bei 0 wächst sie nicht weiter. Theater, Tempel, Besatzung und Handel helfen, langer Krieg schadet.',
+      'Tippe in einer Stadt auf „Zufriedenheit“, dann siehst du alle Gründe und was hilft. Städte deiner laufenden Partie, die dafür schon zu groß sind, bekommen einen Ausgleich.',
+      ...(Number(getSetting('neues')) >= 8 ? [] : ['Geleitpflicht: Kampfeinheiten gehen nur noch aufs Meer, wenn am Ufer ein eigenes Schiff neben dem Wasserfeld liegt. Unterwegs können sie auch allein weiterfahren.']),
       ...(Number(getSetting('neues')) >= 7 ? [] : ['Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Lang“. Sie führt über Renaissance und Industriezeitalter bis zur Weltausstellung.', 'Modernisieren: Veraltete Einheiten rüstest du im eigenen Gebiet gegen Gold um. Erfahrung und Beförderungen bleiben.', 'Deine laufende Partie bleibt kurz: 150 Runden, Ziel ist die Große Sternwarte.']),
       ...(Number(getSetting('neues')) >= 6 ? [] : ['Handelswege: Städte mit Markt oder Hafen handeln für jede Runde Gold mit einer Partnerstadt.']),
       ...(Number(getSetting('neues')) >= 5 ? [] : ['Seefahrt: Deine Einheiten können übers Meer. Bei einer neuen Partie wählst du Festland oder Inseln.']),

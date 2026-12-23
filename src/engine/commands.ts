@@ -52,7 +52,7 @@ type DiplomacyCommand =
   /** Bietet Frieden an oder nimmt ein Angebot an. Nicht angenommene Angebote verfallen am Rundenende. */
   | { type: 'makePeace'; with: number };
 
-export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | { type: 'endTurn' };
+export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | { type: 'revealMap' } | { type: 'endTurn' };
 
 export type CommandResult =
   | { ok: true; state: GameState; events: GameEvent[] }
@@ -98,6 +98,10 @@ function endTurn(state: GameState, player: number, events: GameEvent[]): null {
 
 /** Führt den Befehl unmittelbar am Spielstand aus oder liefert den Grund der Ablehnung, ohne etwas zu ändern. */
 function perform(state: GameState, player: number, cmd: Exclude<Command, { type: 'endTurn' }>, events: GameEvent[]): string | null {
+  if (cmd.type === 'revealMap') {
+    state.players[player]!.explored.fill(1);
+    return null;
+  }
   if (cmd.type === 'declareWar') {
     const obstacle = warObstacle(state, player, cmd.on);
     if (!obstacle) declareWar(state, player, cmd.on, events);
@@ -193,6 +197,7 @@ function foundCity(state: GameState, unit: Unit, events: GameEvent[]): string | 
     name: names[n % names.length]! + (round ? ` ${round + 1}` : ''),
     build: null, buildings: state.cities.some((c) => c.owner === unit.owner) ? [] : ['palace'],
     focus: 'balanced', locked: [], border: 0, claimed: 0, hp: 200, fired: false, hit: false, capitalOf: n === 0 ? unit.owner : null,
+    founder: unit.owner, taken: null, restless: false,
   };
   state.cities.push(city);
   const center = state.map.tiles[unit.pos]!;

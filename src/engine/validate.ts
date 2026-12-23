@@ -8,6 +8,7 @@ import { UNITS } from '../data/units';
 import { LENGTHS } from '../data/lengths';
 import { WORLDS } from '../data/worlds';
 import { MAP_HEIGHT, MAP_WIDTH } from './mapgen';
+import { mood } from './mood';
 import { SAVE_VERSION } from './state';
 import type { GameState } from './state';
 
@@ -58,7 +59,7 @@ const isState = shape({
   cities: list(shape({
     id: num, owner: index, name: text, pos: tile, food: nonNegative, production: nonNegative, border: num, claimed: nonNegative,
     pop: (v) => Number.isInteger(v) && (v as number) >= 1,
-    build: orNull(key({ ...UNITS, ...BUILDINGS, ...PROJECTS })), buildings: unique(key(BUILDINGS)), hp: nonNegative, fired: bool, hit: bool, capitalOf: orNull(index),
+    build: orNull(key({ ...UNITS, ...BUILDINGS, ...PROJECTS })), buildings: unique(key(BUILDINGS)), hp: nonNegative, fired: bool, hit: bool, capitalOf: orNull(index), founder: index, taken: orNull(num), restless: bool, grace: optional(nonNegative),
     focus: key({ balanced: 1, growth: 1, production: 1, gold: 1, science: 1 }), locked: list(tile),
   })),
   routes: list(shape({ city: num, to: num, path: list(tile), raided: bool })),
@@ -72,13 +73,20 @@ function upgrade(data: unknown): unknown {
   if (data.version === 3) return upgrade({ ...data, version: 4, difficulty: 'normal' });
   if (data.version === 4) return upgrade({ ...data, version: 5, world: 'continent' });
   if (data.version === 5) return upgrade({ ...data, version: 6, routes: [] });
-  if (data.version === 6) return { ...data, version: 7, length: 'short' };
+  if (data.version === 6) return upgrade({ ...data, version: 7, length: 'short' });
+  if (data.version === 7) return addMood(data);
   return data;
 }
 
+const each = (v: unknown, fn: (o: Obj) => Obj) => (Array.isArray(v) ? v.map((o) => (isObj(o) ? { ...o, ...fn(o) } : o)) : v);
+
+/** Wer eine Stadt früher erobert hat, gilt als Gründer, außer bei Hauptstädten. */
+const addMood = (data: Obj): Obj => ({
+  ...data, version: 8, cities: each(data.cities, (c) => ({ founder: c.capitalOf ?? c.owner, taken: null, restless: false })),
+});
+
 /** Partien aus Etappe 2 laufen ohne Gegner weiter. */
 function addRivals(data: Obj): Obj {
-  const each = (v: unknown, fn: (o: Obj) => Obj) => (Array.isArray(v) ? v.map((o) => (isObj(o) ? { ...o, ...fn(o) } : o)) : v);
   return {
     ...data,
     version: 3,
@@ -109,7 +117,10 @@ export function restore(raw: unknown): GameState | null {
     && state.relations.length === (n * (n - 1)) / 2
     && state.relations.every((r) => r.a < r.b && r.b < n)
     && (state.outcome?.player ?? 0) < n;
-  return consistent ? state : null;
+  if (!consistent) return null;
+  // Große Städte aus älteren Partien sollen nicht über Nacht in Unruhe geraten.
+  if (isObj(raw) && raw.version !== SAVE_VERSION) for (const c of state.cities) c.grace = Math.max(0, -mood(state, c));
+  return state;
 }
 
 export function parseSave(json: string): GameState | null {

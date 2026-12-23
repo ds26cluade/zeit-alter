@@ -8,6 +8,7 @@ import type { PathStep } from '../engine/path';
 import { hash2 } from '../engine/rng';
 import { yieldsAt } from '../engine/city';
 import { maxCityHp, openPromotions } from '../engine/combat';
+import { mood } from '../engine/mood';
 import { atWar, cityAt, knownResource } from '../engine/state';
 import { isShip, isWater } from '../engine/sea';
 import type { City, GameState, Tile, Unit } from '../engine/state';
@@ -233,7 +234,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   }
   for (const city of state.cities) {
     if (!seen(city.pos)) continue;
-    drawCityLabel(c, city, at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42, colorOf(state, city.owner), city.owner === player && !city.build);
+    drawCityLabel(c, city, at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42, colorOf(state, city.owner), city.owner === player && !city.build, city.owner === player && mood(state, city) < 0);
   }
   for (const i of scene.targets) drawTarget(c, at(i).x, at(i).y, i === scene.aim);
   for (const h of scene.hits) drawHit(c, h.text, at(h.tile).x, at(h.tile).y, scene.hitProgress, markScale);
@@ -430,7 +431,7 @@ function drawCity(c: Ctx, city: City, x: number, y: number, color: string): void
   c.restore();
 }
 
-function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, named: boolean, color: string, waiting: boolean): void {
+function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, named: boolean, color: string, waiting: boolean, restless: boolean): void {
   c.save();
   c.translate(x, y);
   c.scale(scale, scale);
@@ -459,6 +460,18 @@ function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, 
   c.textAlign = 'left';
   c.fillStyle = '#fff';
   c.fillText(name, -w / 2 + popW + 6, 0.8);
+  if (restless) {
+    // Unruhe: Ausrufezeichen an der Ecke des Schilds.
+    c.beginPath();
+    c.arc(w / 2 + 2, -9, 8, 0, 2 * Math.PI);
+    c.fillStyle = '#ffd54a';
+    c.fill();
+    c.strokeStyle = INK;
+    c.stroke();
+    c.textAlign = 'center';
+    c.fillStyle = INK;
+    c.fillText('!', w / 2 + 2, -8.4);
+  }
   drawHealth(c, city.hp / maxCityHp(city), 12, Math.max(40, w - 8));
   c.restore();
 }

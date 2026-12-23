@@ -1,5 +1,5 @@
 import { isGoal, isUnit } from '../data/buildings';
-import type { BuildId } from '../data/buildings';
+import type { BuildId, BuildingId } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import type { TechId } from '../data/techs';
 import { UNITS } from '../data/units';
@@ -7,6 +7,7 @@ import type { UnitTypeId } from '../data/units';
 import { buildOptions, cityUpkeep, cityYields, foundingObstacle, playerIncome } from '../engine/city';
 import { distance, neighbors, withinRange } from '../engine/hex';
 import { reachEver } from '../engine/path';
+import { mood } from '../engine/mood';
 import { canSail, isShip, isWater, needsEscort } from '../engine/sea';
 import { researchOptions } from '../engine/research';
 import { LENGTHS } from '../data/lengths';
@@ -35,7 +36,9 @@ const MARTIAL_ISLAND: TechId[] = ['bronze', 'seefahrt', 'bogenschiessen', 'eisen
 /** Schiffe, das stärkste zuerst. */
 const SHIPS: UnitTypeId[] = ['ironclad', 'frigate', 'cog', 'galley'];
 /** Gebäude nach der Grundversorgung in der Reihenfolge ihres Nutzens. */
-const LATER: BuildId[] = ['temple', 'university', 'academy', 'press', 'workshop', 'factory', 'station', 'bank', 'hospital'];
+const LATER: BuildId[] = ['temple', 'university', 'academy', 'press', 'workshop', 'theater', 'factory', 'station', 'park', 'bank', 'hospital'];
+/** Gebäude für die Zufriedenheit, das günstigste zuerst. */
+export const COMFORT: BuildingId[] = ['temple', 'theater', 'park'];
 
 /** Kampfeinheiten für das Land, ohne Kundschafter und Schiffe. */
 export const isFighter = (u: Unit): boolean => needsEscort(u.type);
@@ -168,6 +171,10 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
   const jobs = state.map.tiles.filter((t, i) => cities.some((c) => c.id === t.city)
     && possibleWorks(state, owner, i).some((w) => w !== 'road' && w !== 'clear')).length;
   if (workers < cities.length * 0.7 && jobs > 2 * workers) return 'worker';
+
+  // Kurz bevor eine größere Stadt an ihre Grenze stößt, sorgt sie für ihre Einwohner.
+  const comfort = city.pop >= 5 && mood(state, city) <= 1 ? COMFORT.find(can) : undefined;
+  if (comfort) return comfort;
 
   // Truppen über die Grundsicherung hinaus wechseln sich mit Gebäuden ab.
   if (fighter && fighters < wanted && (wars(state, owner) || city.buildings.length % 2 === 1)) return fighter;

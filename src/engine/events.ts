@@ -13,6 +13,8 @@ export type GameEvent =
   | { type: 'cityFounded'; cityId: number }
   | { type: 'cityGrew'; cityId: number }
   | { type: 'cityStarved'; cityId: number }
+  | { type: 'unrest'; cityId: number }
+  | { type: 'calm'; cityId: number }
   | { type: 'built'; cityId: number; item: BuildId }
   | { type: 'techDone'; player: number; tech: TechId }
   | { type: 'workDone'; unitId: number; kind: WorkId; tile: number }

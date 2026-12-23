@@ -2,6 +2,7 @@ import { suggestEscort, suggestRoute } from '../ai/advisor';
 import { neighbors } from '../engine/hex';
 import { UNITS } from '../data/units';
 import { buyPrice } from '../engine/city';
+import { mood } from '../engine/mood';
 import { openPromotions } from '../engine/combat';
 import { canSail, isShip, isWater, needsEscort } from '../engine/sea';
 import type { Command } from '../engine/commands';
@@ -37,9 +38,9 @@ const own = (c: HintContext) => c.game.cities.filter((x) => x.owner === c.player
 const wars = (c: HintContext) => c.game.relations.some((r) => r.war && (r.a === c.player || r.b === c.player));
 const ready = (u: Unit | null): u is Unit => !!u && u.moves > 0 && u.goto === null && !u.work && !u.auto;
 
-/** Nach Dringlichkeit geordnet: Der erste passende, noch nicht gelernte Hinweis erscheint. */
 const nearWater = (game: GameState, tile: number): boolean => neighbors(game.map, tile).some((i) => isWater(game.map.tiles[i]!));
 
+/** Nach Dringlichkeit geordnet: Der erste passende, noch nicht gelernte Hinweis erscheint. */
 export const HINTS: Hint[] = [
   {
     id: 'gruenden', button: 'Stadt gründen', learned: ['foundCity'],
@@ -145,6 +146,11 @@ export const HINTS: Hint[] = [
     id: 'krieg',
     text: 'Du bist im Krieg. Am sichersten sind Städte mit einer verschanzten Einheit und einer Stadtmauer. Frieden schließt du im Menü unter „Völker“.',
     when: wars,
+  },
+  {
+    id: 'zufriedenheit', button: 'Zufriedenheit',
+    text: 'Diese Stadt wächst nicht mehr, weil ihre Einwohner unzufrieden sind. Tippe auf „Zufriedenheit“, um zu sehen, was hilft.',
+    when: (c) => !!c.city && c.city.pop > 1 && mood(c.game, c.city) <= 0,
   },
   {
     id: 'handel', button: 'Handelsweg', learned: ['openRoute'],

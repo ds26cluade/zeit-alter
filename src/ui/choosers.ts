@@ -1,4 +1,4 @@
-import { suggestBuild, suggestResearch, suggestRoute } from '../ai/advisor';
+import { COMFORT, suggestBuild, suggestResearch, suggestRoute } from '../ai/advisor';
 import { BUILDINGS, BUILD_IDS, PROJECTS, buildDef, isBuilding, isUnit } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
 import { CIVS } from '../data/civs';
@@ -10,13 +10,15 @@ import type { TechId } from '../data/techs';
 import { RESOURCES } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
+import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
+import type { MoodReason } from '../engine/mood';
 import { canResearch, techCost, turnsToResearch } from '../engine/research';
 import type { City, GameState } from '../engine/state';
-import { ESCORT_GOLD, ROUTE_COST, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
+import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
 import { successors } from '../engine/upgrade';
 import type { RouteOption } from '../engine/trade';
 import { $, dialog, el } from './dom';
-import { rounds } from './format';
+import { rounds, signed } from './format';
 
 interface Option {
   name: string;
@@ -41,10 +43,13 @@ function optionButton(o: Option): HTMLButtonElement {
   return b;
 }
 
-function show(title: string, note: string, groups: { heading?: string; options: Option[] }[]): void {
+function show(title: string, note: string, groups: { heading?: string; options: Option[] }[], facts: [string, string][] = []): void {
   $('chooser-title').textContent = title;
   $('chooser-note').textContent = note;
+  const list = el('dl', '', 'facts');
+  for (const [label, value] of facts) list.append(el('dt', label), el('dd', value));
   $('chooser-list').replaceChildren(
+    ...(facts.length ? [list] : []),
     ...groups.filter((g) => g.options.length).flatMap((g) => [
       ...(g.heading ? [el('h3', g.heading)] : []),
       ...g.options.map(optionButton),
@@ -122,6 +127,58 @@ export function chooseRoute(state: GameState, city: City, act: { open: (to: numb
     };
   };
   show(`Handelsweg für ${city.name}`, `Kostet einmalig ${ROUTE_COST} von ${gold} Gold und bringt danach jede Runde Gold.`, [{ options: options.slice(0, 8).map(option) }]);
+}
+
+const MOOD_REASONS: Record<MoodReason, string> = {
+  base: 'Grundwert', palace: 'Palast', buildings: 'Gebäude', garrison: 'Besatzung', trade: 'Handelsweg', grace: 'Gewöhnung aus früheren Runden',
+  people: 'Einwohner', war: 'Langer Krieg', conquest: 'Frisch erobert',
+};
+
+/** Hauptgrund für Unruhe, als Satz für Meldungen. */
+export function unrestCause(state: GameState, city: City): string {
+  const parts = new Map(moodParts(state, city));
+  if (parts.has('conquest')) return 'Die Einwohner nehmen die Eroberung übel, das legt sich mit der Zeit';
+  if (parts.has('war')) return 'Die Einwohner sind den Krieg leid';
+  return parts.has('garrison') ? 'Die Stadt ist zu groß für ihre Versorgung' : 'Die Besatzung fehlt';
+}
+
+export const moodValue = (value: number): string => (value === 0 ? '0' : signed(value));
+
+/** Kurzfassung für die Leiste der Stadt. */
+export function moodText(value: number, pop: number): string {
+  if (value < 0) return `Unruhe, ${signed(UNREST_PERCENT)} %`;
+  if (value === 0) return 'Stadt wächst nicht';
+  return value >= FEAST_MOOD && pop >= FEAST_POP ? `Fest, ${signed(FEAST_PERCENT)} %` : 'Stadt darf wachsen';
+}
+
+/** Gründe für die Zufriedenheit und alles, was sie jetzt heben würde. */
+export function showMood(state: GameState, city: City, act: { build: (id: BuildId) => void; trade: () => void; peoples: () => void }): void {
+  const value = mood(state, city);
+  const parts = moodParts(state, city);
+  const has = (reason: MoodReason) => parts.some(([r]) => r === reason);
+  const helps: Option[] = COMFORT.filter((id) => !city.buildings.includes(id)).flatMap((id) => {
+    const { name, tech } = BUILDINGS[id];
+    // Gebäude späterer Zeitalter gibt es in kurzen Partien nicht.
+    if (tech && TECHS[tech].era >= LENGTHS[state.length].eras) return [];
+    const missing = buildObstacle(state, city, id) !== null;
+    return [{
+      name, right: signed(BUILDINGS[id].mood!), current: city.build === id, disabled: missing,
+      detail: missing ? `braucht die Technologie „${TECHS[tech!].name}“` : city.build === id ? `im Bau, noch ${rounds(turnsToBuild(state, city, id)!)}` : `bauen, dauert ${rounds(turnsToBuild(state, city, id)!)}`,
+      pick: () => act.build(id),
+    }];
+  });
+  if (!hasGarrison(state, city)) helps.push({ name: 'Besatzung', right: '+1', detail: 'Stelle eine Kampfeinheit in die Stadt', disabled: true, pick: () => undefined });
+  if (!has('trade')) {
+    const ready = canTrade(city) && routeOptions(state, city).length > 0;
+    helps.push({
+      name: 'Handelsweg', right: '+1', disabled: !ready, pick: act.trade,
+      detail: ready ? `eröffnen, kostet ${ROUTE_COST} Gold` : routeOf(state, city) ? 'wird gerade geplündert' : canTrade(city) ? 'zurzeit kein Partner erreichbar' : 'braucht Markt oder Hafen, oder eine Stadt handelt hierher',
+    });
+  }
+  if (has('war')) helps.push({ name: 'Frieden schließen', right: signed(-parts.find(([r]) => r === 'war')![1]), detail: 'Völker ansehen', pick: act.peoples });
+  show(`Zufriedenheit in ${city.name}: ${moodValue(value)}`, value < 0 ? `Es herrscht Unruhe: Die Stadt wächst nicht und bringt ${-UNREST_PERCENT} % weniger.`
+    : value === 0 ? 'Die Stadt wächst erst weiter, wenn die Zufriedenheit steigt.'
+    : `Die Stadt kann wachsen. Ab ${signed(FEAST_MOOD)} und ${FEAST_POP} Einwohnern bringt sie ${FEAST_PERCENT} % mehr.`, [{ heading: 'Was hilft', options: helps }], parts.map(([r, n]) => [MOOD_REASONS[r], signed(n)]));
 }
 
 /** Was eine Technologie bringt. */

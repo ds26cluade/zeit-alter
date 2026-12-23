@@ -4,8 +4,8 @@ import { UNITS } from './units';
 import type { UnitTypeId } from './units';
 
 export type BuildingId =
-  | 'palace' | 'granary' | 'harbor' | 'barracks' | 'library' | 'walls' | 'market' | 'temple' | 'workshop' | 'university'
-  | 'academy' | 'press' | 'bank' | 'factory' | 'hospital' | 'station';
+  | 'palace' | 'granary' | 'harbor' | 'barracks' | 'library' | 'walls' | 'market' | 'temple' | 'theater' | 'workshop' | 'university'
+  | 'academy' | 'press' | 'bank' | 'factory' | 'hospital' | 'park' | 'station';
 /** Vorhaben ohne bleibendes Gebäude. */
 export type ProjectId = 'trade' | 'observatory' | 'exhibition';
 export type BuildId = UnitTypeId | BuildingId | ProjectId;
@@ -18,6 +18,8 @@ export interface BuildingDef {
   /** Zuschläge der Stadt, `percent` wirkt nach allen festen Zuschlägen. */
   flat?: { food?: number; production?: number; gold?: number; science?: number };
   percent?: { production?: number; gold?: number; science?: number };
+  /** Zuschlag auf die Zufriedenheit der Stadt. */
+  mood?: number;
   /** Wirkt erst, sobald es Kämpfe gibt. */
   military?: true;
   /** Gibt es nur in Partien dieser Länge. */
@@ -32,7 +34,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   library: { name: 'Bibliothek', cost: 45, effect: '+1 Forschung je 2 Einwohner', tech: 'schrift' },
   walls: { name: 'Stadtmauer', cost: 45, effect: '+100 Lebenspunkte, +8 Stadtstärke', tech: 'mauerwerk', military: true },
   market: { name: 'Markt', cost: 60, effect: '+3 Gold, dann +25 %, ein Handelsweg', tech: 'waehrung', flat: { gold: 3 }, percent: { gold: 25 } },
-  temple: { name: 'Tempel', cost: 60, effect: '+2 Forschung, Grenze wächst doppelt so schnell', tech: 'philosophie', flat: { science: 2 } },
+  temple: { name: 'Tempel', cost: 60, effect: '+2 Zufriedenheit, +2 Forschung, Grenze wächst doppelt so schnell', tech: 'philosophie', flat: { science: 2 }, mood: 2 },
+  theater: { name: 'Theater', cost: 75, effect: '+3 Zufriedenheit', tech: 'mauerwerk', mood: 3 },
   workshop: { name: 'Werkstatt', cost: 90, effect: '+2 Produktion, dann +15 %', tech: 'ingenieurwesen', flat: { production: 2 }, percent: { production: 15 } },
   university: { name: 'Universität', cost: 110, effect: '+50 % Forschung', tech: 'bildung', percent: { science: 50 } },
   academy: { name: 'Akademie', cost: 130, effect: '+2 Forschung, dann +25 %', tech: 'astronomie', flat: { science: 2 }, percent: { science: 25 }, only: 'long' },
@@ -40,6 +43,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   bank: { name: 'Bank', cost: 140, effect: '+3 Gold, dann +25 %', tech: 'bankwesen', flat: { gold: 3 }, percent: { gold: 25 } },
   factory: { name: 'Fabrik', cost: 200, effect: '+4 Produktion, dann +25 %', tech: 'dampfkraft', flat: { production: 4 }, percent: { production: 25 } },
   hospital: { name: 'Krankenhaus', cost: 160, effect: '+4 Nahrung', tech: 'medizin', flat: { food: 4 } },
+  park: { name: 'Stadtpark', cost: 160, effect: '+4 Zufriedenheit', tech: 'medizin', mood: 4 },
   station: { name: 'Bahnhof', cost: 180, effect: '+3 Produktion, +3 Gold, dann +15 %', tech: 'eisenbahn', flat: { production: 3, gold: 3 }, percent: { production: 15, gold: 15 } },
 };
 

@@ -21,10 +21,9 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 ## 2. Umfang der ersten Version
 
 **Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3 oder 5 Zeitalter,
-31 Technologien, 20 Einheiten, 16 Gebäude, 3 Siegwege, automatisches Speichern.
+31 Technologien, 20 Einheiten, 18 Gebäude, 3 Siegwege, automatisches Speichern.
 
-**Bewusst noch nicht enthalten:** Religion, Zufriedenheit,
-Spionage, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
+**Bewusst noch nicht enthalten:** Religion, Spionage, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
 
 ## 3. Spielregeln
 
@@ -97,7 +96,8 @@ Die allererste Partie spielt auf dem Festland.
 | Bibliothek | 45 | +1 Forschung je 2 Einwohner | Schrift |
 | Stadtmauer | 45 | +100 Lebenspunkte, +8 Stadtstärke | Mauerwerk |
 | Markt | 60 | +3 Gold, +25 % Gold, ein Handelsweg | Währung |
-| Tempel | 60 | +2 Forschung, Stadtgrenze wächst doppelt so schnell | Philosophie |
+| Tempel | 60 | +2 Zufriedenheit, +2 Forschung, Stadtgrenze wächst doppelt so schnell | Philosophie |
+| Theater | 75 | +3 Zufriedenheit | Mauerwerk |
 | Werkstatt | 90 | +2 Produktion, +15 % Produktion | Ingenieurwesen |
 | Universität | 110 | +50 % Forschung | Bildung |
 | Akademie | 130 | +2 Forschung, +25 % Forschung; nur in langen Partien | Astronomie |
@@ -105,6 +105,7 @@ Die allererste Partie spielt auf dem Festland.
 | Bank | 140 | +3 Gold, +25 % Gold | Bankwesen |
 | Fabrik | 200 | +4 Produktion, +25 % Produktion | Dampfkraft |
 | Krankenhaus | 160 | +4 Nahrung | Medizin |
+| Stadtpark | 160 | +4 Zufriedenheit | Medizin |
 | Bahnhof | 180 | +3 Produktion, +3 Gold, +15 % auf beides | Eisenbahn |
 
 ### 3.4 Einheiten
@@ -201,7 +202,7 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | | Schrift | Töpferei | 40 | Bibliothek |
 | | Bronze | Bergbau | 40 | Speerkämpfer, Kaserne |
 | | Seefahrt | Töpferei | 45 | Fahrt übers Meer (Kampfeinheiten mit Geleit), Galeere, Hafen |
-| Klassik | Mauerwerk | Bergbau | 110 | Stadtmauer |
+| Klassik | Mauerwerk | Bergbau | 110 | Stadtmauer, Theater |
 | | Reiten | Tierzucht | 130 | Reiter, Straße |
 | | Eisen | Bronze | 150 | Schwertkämpfer, Eisen sichtbar |
 | | Währung | Schrift | 140 | Markt |
@@ -219,7 +220,7 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | | Metallguss | Schießpulver | 1700 | Dragoner, Kanone |
 | | Hochseefahrt | Navigation, Astronomie | 1500 | Fregatte |
 | Industriezeitalter | Dampfkraft | Metallguss, Buchdruck | 2400 | Fabrik |
-| | Medizin | Buchdruck, Astronomie | 2400 | Krankenhaus |
+| | Medizin | Buchdruck, Astronomie | 2400 | Krankenhaus, Stadtpark |
 | | Eisenbahn | Dampfkraft, Bankwesen | 2600 | Bahnhof |
 | | Waffentechnik | Dampfkraft | 2400 | Schütze |
 | | Stahl | Waffentechnik | 2600 | Artillerie, Panzerschiff |
@@ -235,8 +236,9 @@ In simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte 
 | Kurz | 224 | 27 % | 27 % | 23 % | 24 % | Runde 136 |
 | Lang | 128 | 30 % | 28 % | 23 % | 19 % | Runde 192 |
 
-Fast alle endeten durch das wissenschaftliche Ziel. Die Tabelle stammt aus der Zeit vor der Geleitpflicht. Danach waren es
-in 80 kurzen Partien 33 % für Ägypten, 26 % für Griechenland, 21 % für die Kelten und 20 % für Rom.
+Fast alle endeten durch das wissenschaftliche Ziel. Die Tabelle stammt aus der Zeit vor Geleitpflicht und Zufriedenheit.
+Mit beiden waren es in 160 kurzen Partien 33 % für Ägypten, 28 % für Griechenland, 21 % für die Kelten und 19 % für Rom,
+mit dem Ende im Schnitt in Runde 134.
 
 ### 3.8 Sieg
 
@@ -270,9 +272,9 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 - Baut ein Volk die Große Sternwarte oder die Weltausstellung, erklären ihm die anderen bei ausreichender Stärke den Krieg.
 - **Schwierigkeit:** Leicht (−20 %), Normal (gleiche Bedingungen), Schwer (+15 %). Das betrifft Produktion, Gold und
   Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
-  Gegner in der Simulation auf Leicht 24 von 32, auf Normal 12 von 32 und auf Schwer 2 von 32 kurzen Partien, je zur
+  Gegner in der Simulation auf Leicht 24 von 32, auf Normal 14 von 32 und auf Schwer 3 von 32 kurzen Partien, je zur
   Hälfte auf Festland und Inseln. Bei langen Partien waren es 22, 5 und 0 von 24
-  (vor der Geleitpflicht gemessen).
+  (vor Geleitpflicht und Zufriedenheit gemessen).
   Der Bonus wird im Spiel offen angezeigt.
 
 ### 3.11 Handel
@@ -290,6 +292,30 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 - **Vorschläge:** Der rote Knopf schlägt nur Wege vor, die sich in höchstens zehn Runden bezahlt machen.
 - **Computervölker** handeln nach denselben Regeln, sichern Seewege, plündern im Krieg und greifen Handelspartner
   seltener an.
+
+### 3.12 Zufriedenheit
+
+Jede Stadt hat eine Zufriedenheit. Sie ergibt sich jede Runde neu aus der Lage, ein Vorrat wird nicht angespart.
+
+| Hebt | | Senkt | |
+|---|---|---|---|
+| Grundwert | +5 | je Einwohner | −1 |
+| Palast | +3 | Krieg seit 15 Runden, seit 30 Runden | −1, −2 |
+| Tempel, Theater, Stadtpark | +2, +3, +4 | frisch erobert, alle 5 Runden 1 weniger | −3 |
+| Kampfeinheit in der Stadt | +1 | | |
+| Handelsweg, eigener oder fremder, nicht geplündert | +1 | | |
+
+- **Über 0** wächst die Stadt. **Ab +3** und 5 Einwohnern feiert sie und bringt 10 % mehr Produktion, Gold und Forschung.
+- **Bei 0** wächst sie nicht weiter, hat aber keinen Nachteil. Ihre Einwohner arbeiten dann eher für Produktion und Gold.
+  Der Nahrungsspeicher bleibt voll, bis es weitergeht.
+- **Unter 0** herrscht Unruhe: kein Wachstum und 25 % weniger Erträge. Allein durch Wachstum kommt es dazu nie, nur durch
+  Krieg, Eroberung, den Verlust eines Handelswegs oder wenn die Besatzung abzieht. Städte fallen nicht ab.
+- **Eigene Städte zurückerobern** löst keinen Unmut aus.
+- **Ohne Routineklicks:** Es gibt keine Regler. Ein Knopf in der Stadt zeigt alle Gründe und was hilft, Gebäude lassen sich
+  dort gleich in Auftrag geben. Der Bauvorschlag sorgt vor, bevor eine größere Stadt an ihre Grenze stößt. Beginn und Ende
+  einer Unruhe werden gemeldet, auf der Karte trägt die Stadt so lange ein Ausrufezeichen.
+- **Ältere Partien:** Städte, die beim Umstieg schon zu groß sind, erhalten einen bleibenden Ausgleich.
+- Für Computervölker gelten dieselben Regeln.
 
 ## 4. Bedienung auf dem iPhone
 
@@ -375,7 +401,7 @@ wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln sowie der Handel und zwei weitere Zeitalter.
+**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln, der Handel, zwei weitere Zeitalter und die Zufriedenheit.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 

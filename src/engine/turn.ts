@@ -5,6 +5,7 @@ import { recover } from './combat';
 import { isAlive } from './diplomacy';
 import type { GameEvent } from './events';
 import { neighbors } from './hex';
+import { canGrow, mood } from './mood';
 import { techCost } from './research';
 import { fullMoves } from './sea';
 import { lastTurn, score } from './state';
@@ -21,8 +22,9 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
   // Erst alle Einkünfte bestimmen, damit die Reihenfolge der Städte keine Rolle spielt.
   const incomes = state.players.map((_, p) => playerIncome(state, p));
   const yields = state.cities.map((c) => cityYields(state, c));
+  const growing = state.cities.map((c) => canGrow(state, c));
   state.cities.forEach((city, k) => {
-    feed(city, yields[k]!.surplus, events);
+    feed(city, yields[k]!.surplus, growing[k]!, events);
     city.production += yields[k]!.production;
     finishBuild(state, city, events);
     growBorder(state, city);
@@ -56,6 +58,11 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
     // Automatische Arbeiter der Computervölker ziehen hier genauso wie die des Menschen.
     runAuto(state, u, events);
   }
+  for (const c of state.cities) {
+    const restless = mood(state, c) < 0;
+    if (restless !== c.restless) events.push({ type: restless ? 'unrest' : 'calm', cityId: c.id });
+    c.restless = restless;
+  }
 }
 
 /** Volk mit den meisten Punkten, bei Gleichstand der Mensch. */
@@ -66,7 +73,7 @@ function leader(state: GameState): number {
   return ranked[0]!.p;
 }
 
-function feed(city: City, surplus: number, events: GameEvent[]): void {
+function feed(city: City, surplus: number, growing: boolean, events: GameEvent[]): void {
   city.food += surplus;
   if (city.food < 0) {
     city.food = 0;
@@ -75,6 +82,11 @@ function feed(city: City, surplus: number, events: GameEvent[]): void {
       events.push({ type: 'cityStarved', cityId: city.id });
     }
   } else if (city.food >= growthCost(city.pop)) {
+    if (!growing) {
+      // Der volle Speicher wartet, bis die Stadt wieder zufrieden ist.
+      city.food = growthCost(city.pop);
+      return;
+    }
     city.food -= growthCost(city.pop);
     city.pop++;
     events.push({ type: 'cityGrew', cityId: city.id });

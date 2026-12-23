@@ -5,6 +5,7 @@ import type { Yields } from '../data/terrain';
 import type { ResourceId } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { distance, neighbors, withinRange } from './hex';
+import { canGrow, mood, moodPercent } from './mood';
 import { isHarborSite, isShip, isWater } from './sea';
 import { tradeGold } from './trade';
 import { cityById, playerYields, tileOwner } from './state';
@@ -47,7 +48,8 @@ export function workableTiles(state: GameState, city: City): number[] {
  * Ertrag, zuletzt wird gegen Nahrung getauscht, bis die Stadt nicht mehr hungert.
  */
 export function assignCitizens(state: GameState, city: City): { tiles: number[]; scholars: number } {
-  const w = WEIGHTS[city.focus];
+  // Wächst die Stadt ohnehin nicht, muss sie nur satt werden. Der Rest arbeitet.
+  const w = canGrow(state, city) ? WEIGHTS[city.focus] : { ...WEIGHTS[city.focus], food: 0.3, surplus: 0 };
   const available = workableTiles(state, city).map((i) => ({ i, y: yieldsAt(state, city, i) }));
   const value = (y: { food: number; production: number; gold: number }) => y.food * w.food + y.production * w.production + y.gold * w.gold;
   available.sort((a, b) => value(b.y) - value(a.y) || a.i - b.i);
@@ -111,7 +113,8 @@ export function cityYields(state: GameState, city: City): CityYields {
   }
   if (city.buildings.includes('library')) sum.science += Math.floor(city.pop / 2);
   sum.gold += tradeGold(state, city);
-  const percent = { production: 100, gold: 100, science: 100 };
+  const spirit = 100 + moodPercent(mood(state, city), city.pop);
+  const percent = { production: spirit, gold: spirit, science: spirit };
   for (const b of city.buildings) {
     const { flat, percent: p } = BUILDINGS[b];
     sum.food += flat?.food ?? 0;
@@ -205,6 +208,7 @@ export function buyPrice(state: GameState, city: City): number | null {
 
 /** Runden bis zum nächsten Einwohner, `null` bei Stillstand oder Hunger. */
 export function turnsToGrow(state: GameState, city: City): number | null {
+  if (!canGrow(state, city)) return null;
   const { surplus } = cityYields(state, city);
   return surplus > 0 ? Math.max(1, Math.ceil((growthCost(city.pop) - city.food) / surplus)) : null;
 }
