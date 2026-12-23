@@ -3,14 +3,15 @@ import { suggestBuild } from '../src/ai/advisor';
 import { cityYields } from '../src/engine/city';
 import { applyCommand } from '../src/engine/commands';
 import { newGame } from '../src/engine/newGame';
-import { LAST_TURN, moveCost, sharesSlot } from '../src/engine/state';
+import { LAST_TURN, sharesSlot } from '../src/engine/state';
 import type { GameState } from '../src/engine/state';
 import { parseSave } from '../src/engine/validate';
 import { autoTurn, must } from './autoplay';
+import { checkPlaces } from './match';
 
 function check(s: GameState): void {
+  checkPlaces(s);
   s.units.forEach((u, k) => {
-    expect(moveCost(s.map.tiles[u.pos]!)).not.toBeNull();
     for (const o of s.units.slice(k + 1)) expect(o.pos === u.pos && sharesSlot(o.type, u.type)).toBe(false);
   });
   expect(Number.isInteger(s.players[0]!.gold) && s.players[0]!.gold >= 0).toBe(true);

@@ -107,6 +107,26 @@ const GLYPHS: Record<UnitTypeId, (c: Ctx) => void> = {
     poly(c, [-7, 11, 8, 11, 7, 1, 3, -8, -1, -11, -2, -8, -9, -1, -7, 2, -1, 0, -5, 5], true);
     c.fill();
   },
+  galley: (c) => {
+    // Flacher Rumpf mit Rammsporn, Segel und Riemen
+    poly(c, [-10, 2, 12, 2, 8, 7, -7, 7], true);
+    c.fill();
+    c.fillRect(-5, -9, 10, 8);
+    lines(c, 1.8, [0, -11, 0, 2], [-5, 8, -7, 12], [0, 8, -2, 12], [5, 8, 3, 12]);
+  },
+  cog: (c) => {
+    // Hoher Rumpf mit Aufbauten und bauchigem Segel
+    poly(c, [-11, 0, -6, 0, -5, 4, 5, 4, 6, 0, 11, 0, 7, 11, -7, 11], true);
+    c.fill();
+    c.beginPath();
+    c.moveTo(-7, -10);
+    c.lineTo(7, -10);
+    c.quadraticCurveTo(11, -5, 7, 0);
+    c.lineTo(-7, 0);
+    c.quadraticCurveTo(-3, -5, -7, -10);
+    c.fill();
+    lines(c, 1.8, [0, -13, 0, 4]);
+  },
 };
 
 export function unitGlyph(c: Ctx, type: UnitTypeId): void {

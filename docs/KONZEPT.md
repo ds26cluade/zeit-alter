@@ -20,10 +20,10 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 
 ## 2. Umfang der ersten Version
 
-**Enthalten:** 1 Mensch gegen 1–3 Computervölker, eine zufällig erzeugte Landmasse, 3 Zeitalter,
-18 Technologien, 11 Einheiten, 9 Gebäude, 3 Siegwege, automatisches Speichern.
+**Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3 Zeitalter,
+20 Technologien, 13 Einheiten, 10 Gebäude, 3 Siegwege, automatisches Speichern.
 
-**Bewusst noch nicht enthalten:** Schiffe und Inselkarten, Religion, Handelsrouten, Zufriedenheit,
+**Bewusst noch nicht enthalten:** Religion, Handelsrouten, Zufriedenheit,
 Spionage, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
 
 ## 3. Spielregeln
@@ -47,7 +47,7 @@ Sechseckfelder. Unbekanntes ist verdeckt, bereits Gesehenes ohne Sichtkontakt is
 | Tundra | 1 | 0 | 0 | 1 | |
 | Wüste | 0 | 0 | 0 | 1 | |
 | Hügel | 0 | 2 | 0 | 2 | +3 Kampfstärke für Verteidiger |
-| Küste | 1 | 0 | 1 | – | nicht betretbar, von Städten nutzbar |
+| Meer | 1 | 0 | 1 | 1 | erst mit Seefahrt befahrbar, von Städten nutzbar |
 | Gebirge | 0 | 0 | 0 | – | nicht betretbar, Sichthindernis |
 
 **Bewegung:** Eine Einheit darf jedes begehbare Feld betreten, solange sie noch Bewegungspunkte hat,
@@ -58,6 +58,10 @@ Alle Einheiten sehen 2 Felder weit.
 
 **Vorkommen:** Weizen (+1 Nahrung), Fisch (+1 Nahrung), Gold (+2 Gold), Pferde und Eisen
 (je +1 Produktion, Voraussetzung für bestimmte Einheiten).
+
+**Welt:** Vor jeder Partie wählst du die Karte. Auf dem **Festland** beginnen alle Völker auf derselben Landmasse, oft
+mit kleinen Nebeninseln. In der Welt **Inseln** beginnt jedes Volk auf einer eigenen, und mehrere Inseln sind noch frei.
+Die allererste Partie spielt auf dem Festland.
 
 ### 3.3 Städte
 
@@ -88,7 +92,8 @@ Alle Einheiten sehen 2 Felder weit.
 |---|---|---|---|
 | Palast | – | +3 Produktion, +3 Gold, +2 Forschung; nur Hauptstadt | Start |
 | Kornspeicher | 35 | +2 Nahrung | Töpferei |
-| Kaserne | 40 | neue Landeinheiten starten mit einer Beförderung | Bronze |
+| Hafen | 50 | +1 Nahrung auf jedem Meeresfeld der Stadt; nur am offenen Meer | Seefahrt |
+| Kaserne | 40 | neue Kampfeinheiten starten mit einer Beförderung | Bronze |
 | Bibliothek | 45 | +1 Forschung je 2 Einwohner | Schrift |
 | Stadtmauer | 45 | +100 Lebenspunkte, +8 Stadtstärke | Mauerwerk |
 | Markt | 60 | +3 Gold, +25 % Gold | Währung |
@@ -113,6 +118,8 @@ Pro Feld stehen höchstens eine Kampf- und eine zivile Einheit.
 | Katapult | 50 | 20 | 32, +10 gegen Städte | 2 | Mathematik |
 | Armbrustschütze | 60 | 30 | 42 | 2 | Mechanik |
 | Ritter | 75 | 48 | – | 4 | Rittertum, Pferde |
+| Galeere | 36 | 28 | – | 4 | Seefahrt, Stadt am Meer |
+| Kogge | 65 | 34 | 40 | 5 | Navigation, Stadt am Meer |
 
 Fernkampf hat Reichweite 2. Nach 15 und weiteren 30 Erfahrungspunkten gibt es eine Beförderung
 (Angriff, Verteidigung oder Heilung).
@@ -131,6 +138,15 @@ Verschanzen gibt +3 pro Runde, höchstens +6.
 
 **Vor jedem Angriff siehst du die Schadensspanne für beide Seiten.** Das Ergebnis steht mit dem
 Spielstand fest: Neu laden ändert den Zufall nicht.
+
+**Auf dem Meer:** Transportschiffe gibt es nicht, das spart auf dem iPhone viele Tipper.
+
+- Mit der Seefahrt fahren alle Landeinheiten selbst übers Wasser, 3 Felder je Runde, mit Navigation 4.
+- Beim Ein- und Aussteigen endet die Bewegung der Runde.
+- Auf dem Wasser und beim Angriff vom Wasser aus haben Landeinheiten 10 Stärke weniger. Sie können dort weder schießen
+  noch sich verschanzen.
+- Galeeren greifen nur Ziele auf dem Wasser an. Koggen beschießen mit Reichweite 2 auch Küsten und Städte.
+- Städte einnehmen können nur Nahkämpfer zu Land, notfalls direkt vom Wasser aus.
 
 ### 3.6 Arbeiter
 
@@ -156,6 +172,7 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | | Bergbau | Ackerbau | 25 | Mine, Wald roden |
 | | Schrift | Töpferei | 40 | Bibliothek |
 | | Bronze | Bergbau | 40 | Speerkämpfer, Kaserne |
+| | Seefahrt | Töpferei | 45 | Fahrt übers Meer, Galeere, Hafen |
 | Klassik | Mauerwerk | Bergbau | 110 | Stadtmauer |
 | | Reiten | Tierzucht | 130 | Reiter, Straße |
 | | Eisen | Bronze | 150 | Schwertkämpfer, Eisen sichtbar |
@@ -165,12 +182,13 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | Mittelalter | Ingenieurwesen | Mathematik | 650 | Werkstatt |
 | | Rittertum | Reiten, Eisen | 560 | Ritter |
 | | Mechanik | Mathematik, Eisen | 560 | Armbrustschütze |
+| | Navigation | Mathematik, Seefahrt | 560 | Kogge, schnellere Fahrt übers Meer |
 | | Bildung | Philosophie, Währung | 780 | Universität |
 | | Astronomie | Bildung, Ingenieurwesen | 1400 | Projekt „Große Sternwarte“ |
 
-In 72 simulierten Partien mit vier gleich starken Computervölkern gewann Griechenland 30 %, Ägypten und die Kelten
-je 25 % und Rom 19 %. Die Partien endeten im Schnitt in Runde 137: 63 durch die Große Sternwarte, 8 nach Punkten,
-eine durch Auslöschung.
+In 112 simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte auf Festland und Inseln, gewann
+Ägypten 32 %, Rom 28 %, Griechenland 21 % und die Kelten 20 %. Fast alle endeten durch die Große Sternwarte, im Schnitt
+um Runde 136.
 
 ### 3.8 Sieg
 
@@ -185,8 +203,8 @@ eine durch Auslöschung.
 
 | Volk | Vorteil |
 |---|---|
-| Rom | Gebäude kosten 25 % weniger, wenn sie in der Hauptstadt schon stehen |
-| Ägypten | Bauernhöfe geben zusätzlich +1 Gold |
+| Rom | Gebäude kosten ein Drittel weniger, wenn sie in der Hauptstadt schon stehen |
+| Ägypten | Bauernhöfe auf Grasland geben zusätzlich +1 Gold |
 | Griechenland | erste Technologie jedes neuen Zeitalters kostet ein Drittel weniger |
 | Kelten | keine erhöhten Bewegungskosten im Wald, Waldfelder geben zusätzlich +1 Gold |
 
@@ -204,7 +222,8 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 - Baut ein Volk die Große Sternwarte, erklären ihm die anderen bei ausreichender Stärke den Krieg.
 - **Schwierigkeit:** Leicht (−20 %), Normal (gleiche Bedingungen), Schwer (+15 %). Das betrifft Produktion, Gold und
   Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
-  Gegner in der Simulation auf Leicht 11 von 12, auf Normal 4 von 12 und auf Schwer 1 von 12 Partien.
+  Gegner in der Simulation auf Leicht 27 von 32, auf Normal 14 von 32 und auf Schwer 1 von 32 Partien, je zur Hälfte
+  auf Festland und Inseln.
   Der Bonus wird im Spiel offen angezeigt.
 
 ## 4. Bedienung auf dem iPhone
@@ -291,7 +310,7 @@ wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 bis 4 sind programmiert.
+**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 

@@ -91,6 +91,7 @@ export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) =>
 /** Was eine Technologie bringt. */
 export function unlocks(tech: TechId): string {
   const names = [
+    ...(tech === 'seefahrt' ? ['Einheiten fahren übers Meer'] : tech === 'navigation' ? ['schnellere Fahrt übers Meer'] : []),
     ...BUILD_IDS.filter((id) => buildDef(id).tech === tech).map((id) => buildDef(id).name),
     ...Object.values(WORKS).filter((w) => w.tech === tech).map((w) => w.name),
     ...Object.values(RESOURCES).filter((r) => r.revealedBy === tech).map((r) => `${r.name} sichtbar`),

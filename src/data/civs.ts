@@ -16,12 +16,12 @@ export interface CivDef {
 export const CIVS: Record<CivId, CivDef> = {
   rome: {
     name: 'Rom', people: 'Römer', color: '#1f4e79', token: 'circle', aggression: 0.55,
-    trait: 'Gebäude kosten 25 % weniger, wenn sie in der Hauptstadt schon stehen',
+    trait: 'Gebäude kosten ein Drittel weniger, wenn sie in der Hauptstadt schon stehen',
     cities: ['Rom', 'Ostia', 'Capua', 'Ravenna', 'Neapolis', 'Tarent', 'Brundisium', 'Ancona', 'Pisae', 'Verona', 'Mediolanum', 'Aquileia', 'Syrakus', 'Cumae', 'Arretium', 'Florentia'],
   },
   egypt: {
     name: 'Ägypten', people: 'Ägypter', color: '#8a5a00', token: 'diamond', aggression: 0.3,
-    trait: 'Bauernhöfe geben zusätzlich 1 Gold',
+    trait: 'Bauernhöfe auf Grasland geben zusätzlich 1 Gold',
     cities: ['Memphis', 'Theben', 'Heliopolis', 'Gizeh', 'Abydos', 'Assuan', 'Edfu', 'Luxor', 'Sais', 'Tanis', 'Bubastis', 'Esna', 'Dendera', 'Amarna', 'Faiyum', 'Buto'],
   },
   greece: {

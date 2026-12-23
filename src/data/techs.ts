@@ -1,7 +1,7 @@
 export type TechId =
-  | 'ackerbau' | 'toepferei' | 'tierzucht' | 'bogenschiessen' | 'bergbau' | 'schrift' | 'bronze'
+  | 'ackerbau' | 'toepferei' | 'tierzucht' | 'bogenschiessen' | 'bergbau' | 'schrift' | 'bronze' | 'seefahrt'
   | 'mauerwerk' | 'reiten' | 'eisen' | 'waehrung' | 'philosophie' | 'mathematik'
-  | 'ingenieurwesen' | 'rittertum' | 'mechanik' | 'bildung' | 'astronomie';
+  | 'ingenieurwesen' | 'rittertum' | 'mechanik' | 'navigation' | 'bildung' | 'astronomie';
 
 export const ERAS = ['Antike', 'Klassik', 'Mittelalter'] as const;
 
@@ -20,6 +20,7 @@ export const TECHS: Record<TechId, TechDef> = {
   bergbau: { name: 'Bergbau', era: 0, cost: 25, needs: ['ackerbau'] },
   schrift: { name: 'Schrift', era: 0, cost: 40, needs: ['toepferei'] },
   bronze: { name: 'Bronze', era: 0, cost: 40, needs: ['bergbau'] },
+  seefahrt: { name: 'Seefahrt', era: 0, cost: 45, needs: ['toepferei'] },
   mauerwerk: { name: 'Mauerwerk', era: 1, cost: 110, needs: ['bergbau'] },
   reiten: { name: 'Reiten', era: 1, cost: 130, needs: ['tierzucht'] },
   eisen: { name: 'Eisen', era: 1, cost: 150, needs: ['bronze'] },
@@ -29,6 +30,7 @@ export const TECHS: Record<TechId, TechDef> = {
   ingenieurwesen: { name: 'Ingenieurwesen', era: 2, cost: 650, needs: ['mathematik'] },
   rittertum: { name: 'Rittertum', era: 2, cost: 560, needs: ['reiten', 'eisen'] },
   mechanik: { name: 'Mechanik', era: 2, cost: 560, needs: ['mathematik', 'eisen'] },
+  navigation: { name: 'Navigation', era: 2, cost: 560, needs: ['mathematik', 'seefahrt'] },
   bildung: { name: 'Bildung', era: 2, cost: 780, needs: ['philosophie', 'waehrung'] },
   astronomie: { name: 'Astronomie', era: 2, cost: 1400, needs: ['bildung', 'ingenieurwesen'] },
 };

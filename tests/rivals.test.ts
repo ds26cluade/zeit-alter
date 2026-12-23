@@ -4,7 +4,7 @@ import { applyCommand } from '../src/engine/commands';
 import { newGame } from '../src/engine/newGame';
 import { playMatch } from './match';
 
-test.each([1, 2, 3])('Partie %i zwischen Computervölkern bleibt regelgerecht und endet', playMatch, 60_000);
+test.each([1, 2, 3])('Partie %i zwischen Computervölkern bleibt regelgerecht und endet', (n) => playMatch(n), 60_000);
 
 test('wer gar nichts tut, verliert gegen die Computervölker', () => {
   let s = newGame(42, { civ: 'rome', rivals: 2 });

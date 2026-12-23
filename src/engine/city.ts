@@ -1,8 +1,10 @@
 import { DIFFICULTIES } from '../data/difficulty';
 import { BUILDINGS, BUILD_IDS, buildDef, isBuilding, isUnit } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
+import type { Yields } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { distance, neighbors, withinRange } from './hex';
+import { isHarborSite, isShip, isWater } from './sea';
 import { cityById, playerYields, tileOwner } from './state';
 import type { City, Focus, GameState } from './state';
 
@@ -24,8 +26,11 @@ const WEIGHTS: Record<Focus, { food: number; production: number; gold: number; s
   science: { food: 1.2, production: 1, gold: 0.7, surplus: 1 },
 };
 
-function yieldsAt(state: GameState, city: City, tile: number) {
-  return playerYields(state.players[city.owner]!, state.map.tiles[tile]!);
+/** Ertrag eines Feldes, wenn diese Stadt es bearbeitet. */
+export function yieldsAt(state: GameState, city: City, tile: number): Yields {
+  const t = state.map.tiles[tile]!;
+  const y = playerYields(state.players[city.owner]!, t);
+  return isWater(t) && city.buildings.includes('harbor') ? { ...y, food: y.food + 1 } : y;
 }
 
 /** Felder, die die Stadt bearbeiten darf. */
@@ -153,6 +158,7 @@ export function buildObstacle(state: GameState, city: City, id: BuildId): string
   const player = state.players[city.owner]!;
   const { tech } = buildDef(id);
   if (tech && !player.techs.includes(tech)) return 'Technologie fehlt';
+  if ((id === 'harbor' || (isUnit(id) && isShip(id))) && !isHarborSite(state.map, city.pos)) return 'braucht eine Stadt am Meer';
   if (isBuilding(id)) return id === 'palace' || city.buildings.includes(id) ? 'schon vorhanden' : null;
   if (isUnit(id)) {
     if (id === 'settler' && city.pop < 2) return 'braucht 2 Einwohner';
@@ -172,7 +178,7 @@ export function buildCost(state: GameState, city: City, id: BuildId): number {
   const { cost } = buildDef(id);
   if (state.players[city.owner]!.civ !== 'rome' || !isBuilding(id)) return cost;
   const capital = state.cities.find((c) => c.owner === city.owner && c.buildings.includes('palace'));
-  return capital && capital.id !== city.id && capital.buildings.includes(id) ? Math.floor(cost * 0.75) : cost;
+  return capital && capital.id !== city.id && capital.buildings.includes(id) ? Math.floor((cost * 2) / 3) : cost;
 }
 
 /** Runden bis zur Fertigstellung, `null`, wenn es kein Ende gibt. */
@@ -216,6 +222,7 @@ export function nextClaim(state: GameState, city: City): number | null {
 
 /** Grund, warum hier keine Stadt entstehen kann, oder `null`. */
 export function foundingObstacle(state: GameState, player: number, tile: number): string | null {
+  if (isWater(state.map.tiles[tile]!)) return 'Städte brauchen festen Boden.';
   if (state.cities.some((c) => distance(state.map, c.pos, tile) < MIN_CITY_DISTANCE)) return 'Zu nah an einer anderen Stadt.';
   const owner = tileOwner(state, tile);
   return owner !== null && owner !== player ? 'Das Gebiet gehört einem anderen Volk.' : null;

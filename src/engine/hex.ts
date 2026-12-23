@@ -26,14 +26,15 @@ export function neighbor(g: Grid, i: number, dir: number): number {
   return indexAt(g, colOf(g, i) + d[0], row + d[1]);
 }
 
-export function neighbors(g: Grid, i: number): number[] {
-  const out: number[] = [];
-  for (let d = 0; d < 6; d++) {
-    const n = neighbor(g, i, d);
-    if (n >= 0) out.push(n);
-  }
-  return out;
+export function neighbors(g: Grid, i: number): readonly number[] {
+  const key = g.width * 1000 + g.height;
+  let known = neighborCache.get(key);
+  if (!known) neighborCache.set(key, (known = []));
+  return (known[i] ??= [0, 1, 2, 3, 4, 5].map((d) => neighbor(g, i, d)).filter((n) => n >= 0));
 }
+
+/** Je Kartengröße einmal berechnet, die Wegsuche fragt sehr oft danach. */
+const neighborCache = new Map<number, number[][]>();
 
 function axial(g: Grid, i: number): [number, number] {
   const row = rowOf(g, i);

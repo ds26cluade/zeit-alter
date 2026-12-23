@@ -4,6 +4,7 @@ import type { GameEvent } from './events';
 import { distance } from './hex';
 import { movesLeftAt } from './path';
 import { Rng } from './rng';
+import { SEA_PENALTY, isAfloat, isShip, isWater } from './sea';
 import { atWar, cityAt } from './state';
 import type { City, GameState, PromotionId, Unit } from './state';
 import { march } from './units';
@@ -40,10 +41,11 @@ export function cityStrength(state: GameState, city: City): number {
 
 const cityFire = (state: GameState, city: City): number => 10 + state.players[city.owner]!.techs.length;
 
-function attackStrength(u: Unit, against: Unit | City): number {
+function attackStrength(state: GameState, u: Unit, against: Unit | City, from: number): number {
   const def = UNITS[u.type];
   let s = def.ranged ?? def.strength;
   if (u.promotions.includes('attack')) s += PROMOTION_BONUS;
+  if (!isShip(u.type) && isWater(state.map.tiles[from]!)) s -= SEA_PENALTY;
   if (u.type === 'catapult' && 'pop' in against) s += 10;
   if (u.type === 'spearman' && 'type' in against && MOUNTED.has(against.type)) s += 10;
   return s;
@@ -51,7 +53,7 @@ function attackStrength(u: Unit, against: Unit | City): number {
 
 function defenseStrength(state: GameState, u: Unit, against: Unit | City): number {
   const t = state.map.tiles[u.pos]!;
-  let s = UNITS[u.type].strength + 3 * u.dug;
+  let s = UNITS[u.type].strength + 3 * u.dug - (isAfloat(state.map, u) ? SEA_PENALTY : 0);
   if (t.forest || t.terrain === 'hill') s += 3;
   if (u.promotions.includes('defense')) s += PROMOTION_BONUS;
   if (u.type === 'spearman' && 'type' in against && MOUNTED.has(against.type)) s += 10;
@@ -89,15 +91,20 @@ export function attackOptions(state: GameState, unit: Unit, visible = visibleTil
     [...state.units, ...state.cities].filter((x) => x.owner !== unit.owner && atWar(state, unit.owner, x.owner) && visible.has(x.pos)).map((x) => x.pos),
   );
   if (!targets.size) return out;
-  const reach = [...movesLeftAt(state, unit)].filter(([, left]) => left > 0).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  // Landeinheiten greifen lieber vom Land aus an. Schießen können sie auf dem Wasser gar nicht.
+  const wet = (i: number) => !isShip(unit.type) && isWater(state.map.tiles[i]!);
+  const reach = [...movesLeftAt(state, unit)].filter(([i, left]) => left > 0 && !(def.ranged && wet(i)))
+    .sort((a, b) => Number(wet(a[0])) - Number(wet(b[0])) || b[1] - a[1] || a[0] - b[0]);
   for (const tile of targets) {
     const target = targetAt(state, unit.owner, tile)!;
     const capture = 'type' in target && !!UNITS[target.type].civil;
     // Fernkämpfer erbeuten nichts, dafür treffen sie über zwei Felder.
     if (capture && def.ranged) continue;
+    // Nahkämpfer bleiben in ihrem Element: Schiffe auf dem Wasser, alle anderen an Land.
+    if (!def.ranged && isShip(unit.type) !== isWater(state.map.tiles[tile]!)) continue;
     const spot = reach.find(([i]) => distance(state.map, i, tile) <= (def.ranged ? RANGE : 1));
     if (!spot) continue;
-    const attack = attackStrength(unit, target);
+    const attack = attackStrength(state, unit, target, spot[0]);
     const defense = 'pop' in target ? cityStrength(state, target) : defenseStrength(state, target, unit);
     out.set(tile, {
       from: spot[0], target, capture,
@@ -298,7 +305,7 @@ export function recover(state: GameState): void {
       const home = state.cities.some((c) => c.id === state.map.tiles[u.pos]!.city && c.owner === u.owner);
       u.hp = Math.min(100, u.hp + (city ? 20 : home ? 15 : 10) + (medic ? 10 : 0));
     }
-    u.dug = u.resting && !u.acted && !UNITS[u.type].civil ? Math.min(2, u.dug + 1) : 0;
+    u.dug = u.resting && !u.acted && !UNITS[u.type].civil && !isWater(state.map.tiles[u.pos]!) ? Math.min(2, u.dug + 1) : 0;
     u.acted = false;
   }
   for (const c of state.cities) {

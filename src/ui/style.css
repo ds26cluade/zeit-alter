@@ -195,6 +195,7 @@ dialog.sheet[open] { grid-template-rows: auto; grid-auto-rows: auto; }
 .token.diamond { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transform: scale(1.2); }
 .token.hexagon { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); transform: scale(1.15); }
 #setup[open] { gap: 9px; }
+#setup-where:not([hidden]) { display: grid; gap: 9px; }
 #setup .fine { margin-bottom: 4px; }
 #setup-civs { display: grid; grid-template-columns: auto auto; gap: 8px; }
 #setup-civs button { display: flex; align-items: center; gap: 7px; padding: 6px 8px; font-size: 15px; }

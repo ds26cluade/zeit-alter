@@ -6,14 +6,15 @@ import type { Command } from '../engine/commands';
 import { power, wantsPeace, warObstacle } from '../engine/diplomacy';
 import type { GameEvent } from '../engine/events';
 import { distance, neighbors, withinRange } from '../engine/hex';
-import { findPath } from '../engine/path';
+import { reachEver } from '../engine/path';
 import { Rng } from '../engine/rng';
+import { canSail, isAfloat, isShip, isWater } from '../engine/sea';
 import { atWar, relation } from '../engine/state';
 import type { City, GameState, PromotionId, Unit } from '../engine/state';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
 import { runAuto } from '../engine/worker';
-import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestScouting, suggestSite } from './advisor';
+import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestScouting, suggestSite, troopReach } from './advisor';
 
 type Act = (cmd: Exclude<Command, { type: 'endTurn' }>) => boolean;
 
@@ -49,6 +50,18 @@ function gap(state: GameState, me: number, targets: City[]): number {
   return Math.min(Infinity, ...targets.flatMap((t) => own.map((c) => distance(state.map, c.pos, t.pos))));
 }
 
+/** Städte, in deren Nähe die eigenen Truppen über bekanntes Gelände gelangen. */
+function withinReach(state: GameState, me: number, targets: City[]): City[] {
+  const home = citiesOf(state, me)[0];
+  if (!home || !targets.length) return [];
+  // Fremdes Gebiet ist vor dem Krieg gesperrt, deshalb genügt ein Feld in der Umgebung.
+  const reach = troopReach(state, me, home.pos);
+  return targets.filter((c) => withinRange(state.map, c.pos, 4).some((i) => reach.has(i)));
+}
+
+/** Entfernung, über die ein Volk einen Krieg beginnt. Übers Meer geht es schneller voran. */
+const strikeRange = (state: GameState, me: number): number => (state.world === 'islands' && canSail(state, me) ? 17 : 13);
+
 function diplomacy(state: GameState, me: number, act: Act): void {
   const rng = new Rng(state.rng);
   const others = state.players.map((_, p) => p).filter((p) => p !== me && relation(state, me, p)?.met);
@@ -62,8 +75,9 @@ function diplomacy(state: GameState, me: number, act: Act): void {
       if (wantsPeace(state, me, p) && act({ type: 'makePeace', with: p })) fighting--;
       continue;
     }
-    const targets = knownCities(state, me, p);
-    if (state.turn < FIRST_WAR_TURN || !targets.length || warObstacle(state, me, p)) continue;
+    if (state.turn < FIRST_WAR_TURN || warObstacle(state, me, p)) continue;
+    const targets = withinReach(state, me, knownCities(state, me, p));
+    if (!targets.length) continue;
     const ratio = mine / Math.max(1, power(state, p));
     const observatory = targets.some((c) => c.build === 'observatory');
     // Wer die Sternwarte baut, gewinnt bald. Dagegen zieht man auch mit schwächerem Heer.
@@ -71,7 +85,7 @@ function diplomacy(state: GameState, me: number, act: Act): void {
       if (act({ type: 'declareWar', on: p })) fighting++;
       continue;
     }
-    const near = gap(state, me, targets) <= 13;
+    const near = gap(state, me, targets) <= strikeRange(state, me);
     const eager = ambitionOf(state, me);
     if (fighting || !near || ratio < 2 - 0.9 * eager || citiesOf(state, me).length < 2) continue;
     if (rng.next() < 0.16 * eager && act({ type: 'declareWar', on: p })) fighting++;
@@ -148,10 +162,16 @@ function command(state: GameState, me: number, act: Act): void {
     || (base && distance(state.map, u.pos, base.pos) <= 3)).length : 0;
   const advance = target !== null && gathered >= needed;
 
+  const exploring = state.turn < (state.world === 'islands' ? 120 : 90);
   for (const u of mine().filter((x) => free.has(x.id))) {
-    if (u.type === 'scout') {
-      const unknown = state.turn < 90 ? suggestScouting(state, u) : null;
+    if (u.type === 'scout' || (isShip(u.type) && !target && u.hp >= 45)) {
+      const unknown = exploring ? suggestScouting(state, u) : null;
       if (unknown === null || !act({ type: 'moveUnit', unitId: u.id, target: unknown })) hold(u, act);
+    } else if (isShip(u.type)) {
+      // Schiffe begleiten den Feldzug, angeschlagene kehren heim.
+      const goal = u.hp >= 45 && target ? target : nearest(state, citiesOf(state, me), u.pos);
+      if (goal && distance(state.map, u.pos, goal.pos) > 1) approach(state, u, goal.pos, act);
+      else hold(u, act);
     } else if (u.hp < 45) {
       const home = nearest(state, citiesOf(state, me), u.pos);
       if (home && distance(state.map, home.pos, u.pos) > 1) approach(state, u, home.pos, act);
@@ -161,6 +181,10 @@ function command(state: GameState, me: number, act: Act): void {
     } else if (base) {
       if (distance(state.map, u.pos, base.pos) > 2) approach(state, u, base.pos, act);
       else hold(u, act);
+    } else if (isAfloat(state.map, u)) {
+      // Ohne Auftrag bleibt niemand auf dem Wasser.
+      const home = nearest(state, citiesOf(state, me), u.pos);
+      if (home) approach(state, u, home.pos, act);
     } else if (state.turn < 30 && !citiesOf(state, me).some((c) => distance(state.map, c.pos, u.pos) <= 1)) {
       const home = nearest(state, citiesOf(state, me), u.pos);
       if (home) approach(state, u, home.pos, act);
@@ -177,13 +201,16 @@ function hold(u: Unit, act: Act): void {
 const nearest = (state: GameState, cities: City[], tile: number): City | null =>
   [...cities].sort((a, b) => distance(state.map, a.pos, tile) - distance(state.map, b.pos, tile))[0] ?? null;
 
-/** Zieht zum Ziel oder auf das nächste freie Feld daneben. */
+/** Zieht zum Ziel oder auf das nächste freie Feld daneben. Landeinheiten bevorzugen festen Boden. */
 function approach(state: GameState, u: Unit, tile: number, act: Act): void {
-  const spots = [tile, ...neighbors(state.map, tile), ...withinRange(state.map, tile, 2)];
-  const here = distance(state.map, u.pos, tile);
+  const wet = (i: number) => !isShip(u.type) && isWater(state.map.tiles[i]!);
+  const rank = (i: number) => distance(state.map, i, tile) + (wet(i) ? (UNITS[u.type].ranged ? 2.5 : 0.5) : 0);
+  const spots = [tile, ...neighbors(state.map, tile), ...withinRange(state.map, tile, 2)].sort((a, b) => rank(a) - rank(b));
+  const here = distance(state.map, u.pos, tile) <= 2 ? rank(u.pos) : Infinity;
+  const reach = reachEver(state, u, false);
   for (const s of new Set(spots)) {
-    if (s === u.pos || (here <= 2 && distance(state.map, s, tile) >= here)) continue;
-    if (findPath(state, u, s) && act({ type: 'moveUnit', unitId: u.id, target: s })) return;
+    if (s === u.pos || rank(s) >= here) continue;
+    if (reach.has(s) && act({ type: 'moveUnit', unitId: u.id, target: s })) return;
   }
   hold(u, act);
 }
@@ -191,8 +218,8 @@ function approach(state: GameState, u: Unit, tile: number, act: Act): void {
 /** Feindliche Stadt, gegen die sich ein Feldzug am ehesten lohnt. */
 function siegeTarget(state: GameState, me: number): City | null {
   const value = (c: City) => gap(state, me, [c]) + cityStrength(state, c) / 4 - (c.build === 'observatory' ? 25 : 0) - (c.capitalOf !== null ? 3 : 0) - 12 * (1 - c.hp / maxCityHp(c));
-  return state.cities
-    .filter((c) => atWar(state, me, c.owner) && state.players[me]!.explored[c.pos])
+  const known = state.cities.filter((c) => atWar(state, me, c.owner) && state.players[me]!.explored[c.pos]);
+  return withinReach(state, me, known)
     .sort((a, b) => value(a) - value(b) || a.id - b.id)[0] ?? null;
 }
 

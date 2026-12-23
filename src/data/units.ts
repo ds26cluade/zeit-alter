@@ -3,7 +3,8 @@ import type { TechId } from './techs';
 
 export type UnitTypeId =
   | 'settler' | 'worker' | 'scout' | 'warrior' | 'archer' | 'spearman'
-  | 'horseman' | 'swordsman' | 'catapult' | 'crossbow' | 'knight';
+  | 'horseman' | 'swordsman' | 'catapult' | 'crossbow' | 'knight'
+  | 'galley' | 'cog';
 
 export interface UnitDef {
   name: string;
@@ -12,6 +13,8 @@ export interface UnitDef {
   sight: number;
   /** Zivile Einheiten kämpfen nicht und teilen sich ein Feld mit einer Kampfeinheit. */
   civil?: true;
+  /** Schiffe fahren nur auf Wasser und in eigene Küstenstädte. */
+  ship?: true;
   strength: number;
   ranged?: number;
   tech?: TechId;
@@ -30,4 +33,6 @@ export const UNITS: Record<UnitTypeId, UnitDef> = {
   catapult: { name: 'Katapult', cost: 50, moves: 2, sight: 2, strength: 20, ranged: 32, tech: 'mathematik' },
   crossbow: { name: 'Armbrustschütze', cost: 60, moves: 2, sight: 2, strength: 30, ranged: 42, tech: 'mechanik' },
   knight: { name: 'Ritter', cost: 75, moves: 4, sight: 2, strength: 48, tech: 'rittertum', resource: 'horses' },
+  galley: { name: 'Galeere', cost: 36, moves: 4, sight: 2, ship: true, strength: 28, tech: 'seefahrt' },
+  cog: { name: 'Kogge', cost: 65, moves: 5, sight: 2, ship: true, strength: 34, ranged: 40, tech: 'navigation' },
 };

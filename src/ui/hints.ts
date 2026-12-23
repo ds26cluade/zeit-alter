@@ -1,6 +1,7 @@
 import { UNITS } from '../data/units';
 import { buyPrice } from '../engine/city';
 import { openPromotions } from '../engine/combat';
+import { canSail, isShip, isWater } from '../engine/sea';
 import type { Command } from '../engine/commands';
 import type { City, GameState, Unit } from '../engine/state';
 import { getSetting, setSetting } from './settings';
@@ -75,6 +76,21 @@ export const HINTS: Hint[] = [
     when: (c) => c.next === 'Forschung wählen',
   },
   {
+    id: 'insel',
+    text: 'Du lebst auf einer Insel. Mit der Technologie „Seefahrt“ erreichen deine Einheiten andere Inseln und Völker.',
+    when: (c) => c.game.world === 'islands' && !canSail(c.game, c.player) && c.game.turn > 5 && c.next === 'Forschung wählen',
+  },
+  {
+    id: 'seefahrt',
+    text: 'Deine Einheiten können jetzt übers Meer. Tippe einfach auf ein Wasserfeld. Beim Ein- und Aussteigen endet ihre Bewegung, auf dem Wasser sind sie schwächer.',
+    when: (c) => ready(c.unit) && !isShip(c.unit.type) && canSail(c.game, c.player),
+  },
+  {
+    id: 'schiff',
+    text: 'Galeeren kämpfen nur gegen Ziele auf dem Wasser. Koggen beschießen auch Küsten und Städte. Einnehmen können Städte nur Landeinheiten.',
+    when: (c) => !!c.unit && isShip(c.unit.type),
+  },
+  {
     id: 'runde', button: 'Runde beenden', learned: ['endTurn'],
     text: 'Alles ist entschieden. Beende die Runde: Deine Stadt wächst und baut, danach können alle Einheiten wieder ziehen.',
     when: (c) => c.next === 'Runde beenden',
@@ -97,7 +113,7 @@ export const HINTS: Hint[] = [
   {
     id: 'verschanzen', button: 'Verschanzen', learned: ['restUnit'],
     text: '„Verschanzen“ lässt die Einheit stehen. Sie verteidigt sich besser, heilt und fragt nicht mehr nach Befehlen.',
-    when: (c) => ready(c.unit) && c.unit.type !== 'scout' && !UNITS[c.unit.type].civil && c.game.turn >= 4,
+    when: (c) => ready(c.unit) && c.unit.type !== 'scout' && !UNITS[c.unit.type].civil && !isWater(c.game.map.tiles[c.unit.pos]!) && c.game.turn >= 4,
   },
   {
     id: 'sternwarte',

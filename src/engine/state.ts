@@ -8,9 +8,11 @@ import { FOREST, RESOURCES, TERRAIN } from '../data/terrain';
 import type { ResourceId, TerrainId, Yields } from '../data/terrain';
 import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
+import type { WorldId } from '../data/worlds';
 import type { Grid } from './hex';
+import { canSail, isShip, isWater } from './sea';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const LAST_TURN = 150;
 
 export interface Tile {
@@ -120,6 +122,8 @@ export interface GameState {
   rng: number;
   turn: number;
   map: GameMap;
+  /** Gewählte Weltform, allen Völkern bekannt. */
+  world: WorldId;
   /** Wirkt nur auf die Computervölker. */
   difficulty: DifficultyId;
   /** Spieler 0 ist der Mensch. */
@@ -133,15 +137,19 @@ export interface GameState {
   outcome: Outcome | null;
 }
 
-/** Bewegungskosten des Feldes ohne Straße, `null` heißt nicht betretbar. */
+/** Bewegungskosten des Feldes zu Fuß und ohne Straße, `null` heißt nicht betretbar. */
 export function moveCost(tile: Tile, civ?: CivId): number | null {
   const base = TERRAIN[tile.terrain].moveCost;
   return base !== null && tile.forest && civ !== 'celts' ? Math.max(base, FOREST.moveCost) : base;
 }
 
-/** Kosten eines Schritts. Zwischen zwei Straßenfeldern halbieren sie sich. */
-export function stepCost(map: GameMap, from: number, to: number, civ: CivId): number | null {
-  const cost = moveCost(map.tiles[to]!, civ);
+/** Kosten eines Schritts der Einheit. Zwischen zwei Straßenfeldern halbieren sie sich. */
+export function stepCost(state: GameState, unit: Pick<Unit, 'type' | 'owner'>, from: number, to: number): number | null {
+  const { map } = state;
+  const water = isWater(map.tiles[to]!);
+  if (isShip(unit.type)) return water || cityAt(state, to)?.owner === unit.owner ? 1 : null;
+  if (water) return canSail(state, unit.owner) ? 1 : null;
+  const cost = moveCost(map.tiles[to]!, state.players[unit.owner]!.civ);
   return cost !== null && map.tiles[from]!.road && map.tiles[to]!.road ? cost / 2 : cost;
 }
 
@@ -165,7 +173,7 @@ export function tileYields(tile: Tile, resource: ResourceId | undefined): Yields
 /** Ertrag eines Feldes für ein Volk: nur bekannte Vorkommen, mit Volksvorteil. */
 export function playerYields(player: Player, tile: Tile): Yields {
   const y = tileYields(tile, knownResource(player, tile));
-  const bonus = player.civ === 'egypt' ? tile.improvement === 'farm' : player.civ === 'celts' && tile.forest;
+  const bonus = player.civ === 'egypt' ? tile.improvement === 'farm' && tile.terrain === 'grass' : player.civ === 'celts' && tile.forest;
   return bonus ? { ...y, gold: y.gold + 1 } : y;
 }
 

@@ -12,7 +12,11 @@ test('jede Karte ist spielbar', () => {
     const { map, units } = newGame(seed);
     const land = map.tiles.filter((t) => t.terrain !== 'coast').length;
     expect(land / map.tiles.length).toBeGreaterThanOrEqual(0.45);
-    expect(regions(map, (t) => moveCost(t) !== null)).toHaveLength(1);
+    // Auf jeder Landmasse hängt alles Begehbare zusammen, begonnen wird auf der größten.
+    const masses = regions(map, (t) => t.terrain !== 'coast');
+    const walkable = regions(map, (t) => moveCost(t) !== null);
+    for (const m of masses) expect(walkable.filter((r) => m.includes(r[0]!)).length).toBeLessThanOrEqual(1);
+    expect(walkable[0]).toContain(units[0]!.pos);
     map.tiles.forEach((t, i) => {
       const edge = colOf(map, i) === 0 || rowOf(map, i) === 0 || colOf(map, i) === map.width - 1 || rowOf(map, i) === map.height - 1;
       if (edge) expect(t.terrain).toBe('coast');

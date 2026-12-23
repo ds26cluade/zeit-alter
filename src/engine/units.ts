@@ -3,14 +3,15 @@ import type { UnitTypeId } from '../data/units';
 import type { GameEvent } from './events';
 import { distance, neighbors } from './hex';
 import { findPath } from './path';
+import { crossesShore, fullMoves, isShip, openSea } from './sea';
 import { atWar, moveCost, sharesSlot, stepCost } from './state';
 import type { GameState, Unit } from './state';
 import { reveal, visibleTiles } from './visibility';
 
 export function addUnit(state: GameState, type: UnitTypeId, owner: number, pos: number): Unit {
-  const { moves, sight } = UNITS[type];
+  const { sight } = UNITS[type];
   const unit: Unit = {
-    id: state.nextId++, type, owner, pos, hp: 100, moves,
+    id: state.nextId++, type, owner, pos, hp: 100, moves: fullMoves(state, { type, owner }, pos),
     goto: null, skipped: false, resting: false, work: null, auto: false,
     xp: 0, promotions: [], dug: 0, acted: false,
   };
@@ -19,10 +20,12 @@ export function addUnit(state: GameState, type: UnitTypeId, owner: number, pos: 
   return unit;
 }
 
-/** Freier Platz für eine neue Einheit: das Feld selbst oder ein Nachbar, sonst `null`. */
+/** Freier Platz für eine neue Einheit: das Feld selbst oder ein Nachbar, sonst `null`. Schiffe laufen gleich aus. */
 export function freeSpot(state: GameState, type: UnitTypeId, owner: number, tile: number): number | null {
   const taken = (i: number) => state.units.some((u) => u.pos === i && (u.owner !== owner || sharesSlot(u.type, type)));
-  return [tile, ...neighbors(state.map, tile)].find((i) => moveCost(state.map.tiles[i]!) !== null && !taken(i)) ?? null;
+  const around = neighbors(state.map, tile);
+  if (isShip(type)) return [...around.filter((i) => openSea(state.map).has(i)), tile].find((i) => !taken(i)) ?? null;
+  return [tile, ...around].find((i) => moveCost(state.map.tiles[i]!) !== null && !taken(i)) ?? null;
 }
 
 /** Feindliche Kampfeinheiten, die das Volk gerade sieht, mit höchstens `range` Feldern Abstand. */
@@ -41,7 +44,6 @@ export function hostilesNear(state: GameState, player: number, tile: number, ran
  * Feind in der Nähe auf, hält die Einheit an und wartet auf eine Entscheidung.
  */
 export function march(state: GameState, unit: Unit, events: GameEvent[]): void {
-  const { civ } = state.players[unit.owner]!;
   const known = new Set(hostilesNear(state, unit.owner, unit.pos, 4).map((u) => u.id));
   while (unit.goto !== null) {
     const path = findPath(state, unit, unit.goto);
@@ -54,7 +56,7 @@ export function march(state: GameState, unit: Unit, events: GameEvent[]): void {
     // Nachbarfelder sind immer aufgedeckt, der nächste Schritt ist also sicher betretbar.
     const to = path[0]!.tile;
     const from = unit.pos;
-    unit.moves = Math.max(0, unit.moves - stepCost(state.map, from, to, civ)!);
+    unit.moves = crossesShore(state.map, unit.type, from, to) ? 0 : Math.max(0, unit.moves - stepCost(state, unit, from, to)!);
     unit.pos = to;
     unit.acted = true;
     unit.dug = 0;

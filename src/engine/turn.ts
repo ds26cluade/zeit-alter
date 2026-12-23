@@ -6,6 +6,7 @@ import { isAlive } from './diplomacy';
 import type { GameEvent } from './events';
 import { neighbors } from './hex';
 import { techCost } from './research';
+import { fullMoves } from './sea';
 import { LAST_TURN, score } from './state';
 import type { City, GameState } from './state';
 import { addUnit, freeSpot, march } from './units';
@@ -45,7 +46,7 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
   state.turn++;
   events.push({ type: 'turnStarted', turn: state.turn });
   for (const u of state.units) {
-    u.moves = UNITS[u.type].moves;
+    u.moves = fullMoves(state, u, u.pos);
     u.skipped = false;
   }
   for (const u of state.units) {

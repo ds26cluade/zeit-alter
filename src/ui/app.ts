@@ -1,5 +1,6 @@
 import { suggestSite } from '../ai/advisor';
 import { buildDef } from '../data/buildings';
+import { WORLDS } from '../data/worlds';
 import { DIFFICULTIES } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
 import { TECHS } from '../data/techs';
@@ -17,6 +18,7 @@ import { toPixel } from '../engine/hex';
 import { newGame } from '../engine/newGame';
 import type { GameOptions } from '../engine/newGame';
 import { findPath, reachableTiles, roundsUntil } from '../engine/path';
+import { SEA_PENALTY, canSail, crossesShore, fullMoves, isAfloat, isShip, isWater } from '../engine/sea';
 import type { PathStep } from '../engine/path';
 import { researchOptions, turnsToResearch } from '../engine/research';
 import {
@@ -44,9 +46,9 @@ const STEP_MS = 170;
 /** Fremde Schritte laufen schneller, damit die Züge der Gegner nicht aufhalten. */
 const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
-const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy' };
+const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '4';
+const NEWS = '5';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -228,13 +230,13 @@ export async function startApp(): Promise<void> {
       y.production && `${y.production} Produktion`,
       y.gold && `${y.gold} Gold`,
     ].filter(Boolean);
-    const cost = moveCost(t, game.players[PLAYER]!.civ);
+    const cost = isWater(t) ? (canSail(game, PLAYER) ? 1 : null) : moveCost(t, game.players[PLAYER]!.civ);
     return {
       title: [
         TERRAIN[t.terrain].name, t.forest && FOREST.name, resource && RESOURCES[resource].name,
         t.improvement && WORKS[t.improvement].name, t.road && !cityAt(game, i) && 'Straße',
       ].filter(Boolean).join(', '),
-      text: `${parts.join(', ') || 'Kein Ertrag'} · ${cost === null ? 'nicht betretbar' : `Bewegung ${cost}`}${owner !== null && owner !== PLAYER ? ` · Gebiet der ${peopleOf(game, owner)}` : ''}`,
+      text: `${parts.join(', ') || 'Kein Ertrag'} · ${cost === null ? (isWater(t) ? 'befahrbar mit Seefahrt' : 'nicht betretbar') : `Bewegung ${cost}`}${owner !== null && owner !== PLAYER ? ` · Gebiet der ${peopleOf(game, owner)}` : ''}`,
     };
   }
 
@@ -243,9 +245,9 @@ export async function startApp(): Promise<void> {
     const status = u.work ? `${WORKS[u.work.kind].name}, noch ${rounds(u.work.left)}`
       : goal ? `noch ${rounds(roundsUntil(u, goal))} bis zum Ziel`
       : u.auto ? 'arbeitet automatisch'
-      : u.resting ? (UNITS[u.type].civil ? 'schläft' : 'verschanzt')
+      : u.resting ? (UNITS[u.type].civil ? 'schläft' : isWater(game.map.tiles[u.pos]!) ? 'liegt vor Anker' : 'verschanzt')
       : u.skipped ? 'setzt diese Runde aus'
-      : `Bewegung ${decimal(u.moves)} von ${UNITS[u.type].moves}`;
+      : `Bewegung ${decimal(u.moves)} von ${fullMoves(game, u, u.pos)}`;
     const city = cityAt(game, u.pos);
     return { title: `${UNITS[u.type].name}${u.hp < 100 ? `, ${u.hp} Leben` : ''}`, text: `${status} · ${city ? city.name : describeTile(u.pos).title}` };
   }
@@ -270,7 +272,7 @@ export async function startApp(): Promise<void> {
     const units = scene.visible.has(tile) ? game.units.filter((u) => u.pos === tile && u.owner !== PLAYER) : [];
     const u = units.find((x) => !UNITS[x.type].civil) ?? units[0];
     if (!u) return null;
-    const strength = UNITS[u.type].civil ? 'unbewaffnet' : `Stärke ${UNITS[u.type].strength} · Leben ${u.hp}`;
+    const strength = UNITS[u.type].civil ? 'unbewaffnet' : `Stärke ${UNITS[u.type].strength - (isAfloat(game.map, u) ? SEA_PENALTY : 0)} · Leben ${u.hp}`;
     return { owner: u.owner, title: `${UNITS[u.type].name} der ${peopleOf(game, u.owner)}`, text: `${strength} · ${relationText(game, PLAYER, u.owner)}` };
   }
 
@@ -282,7 +284,8 @@ export async function startApp(): Promise<void> {
     const own = a.kind === 'unit' ? unitById(unitId)! : null;
     const back = a.kind === 'unit' && a.plan.taken > 0
       ? `Eigener Verlust ${range(a.plan.taken)} von ${own!.hp}` : 'Kein Gegenschaden';
-    return { title: `${name}: ${range(dealt)} von ${target.hp} Leben`, text: back };
+    const landing = own && !isShip(own.type) && isWater(game.map.tiles[(a as Extract<Attack, { kind: 'unit' }>).plan.from]!);
+    return { title: `${name}: ${range(dealt)} von ${target.hp} Leben`, text: landing ? `${back} · vom Wasser aus schwächer` : back };
   }
 
   function unitActions(u: Unit): HTMLElement[] {
@@ -318,7 +321,7 @@ export async function startApp(): Promise<void> {
       out.push(button(label, command('cancelOrder')));
     }
     if (needsOrders(u)) {
-      out.push(button(UNITS[u.type].civil ? 'Schlafen' : 'Verschanzen', command('restUnit')));
+      out.push(button(UNITS[u.type].civil ? 'Schlafen' : isWater(game.map.tiles[u.pos]!) ? 'Ankern' : 'Verschanzen', command('restUnit')));
       // Bei der letzten offenen Einheit übernimmt der große Knopf das Aussetzen.
       if (waitingUnits().length > 1 || pending) out.push(button('Aussetzen', command('skipUnit')));
     }
@@ -395,7 +398,9 @@ export async function startApp(): Promise<void> {
       info = describeAttack(aim);
     } else if (pending && unit) {
       info = describeTile(pending.target);
-      info.text = `Ankunft in ${rounds(roundsUntil(unit, pending.path.at(-1)!))}`;
+      const steps = [unit.pos, ...pending.path.map((s) => s.tile)].filter((i) => game.players[PLAYER]!.explored[i]);
+      const shore = steps.some((i, k) => k > 0 && crossesShore(game.map, unit.type, steps[k - 1]!, i));
+      info.text = `Ankunft in ${rounds(roundsUntil(unit, pending.path.at(-1)!))}${shore ? ' · setzt über' : ''}`;
     } else if (unit) info = describeUnit(unit);
     else if (city) info = describeCity(city);
     else if (infoTile !== null) info = foreign ?? describeTile(infoTile);
@@ -734,7 +739,11 @@ export async function startApp(): Promise<void> {
       const enemy = unit && targetAt(game, PLAYER, tile) && scene.visible.has(tile);
       select({ tile });
       if (barred) toast(`Im Frieden ist das Gebiet der ${peopleOf(game, owner)} gesperrt.`);
-      else if (enemy && !UNITS[unit.type].civil) toast('Dieses Ziel ist noch zu weit weg. Zieh zuerst näher heran.');
+      else if (unit && !isShip(unit.type) && !canSail(game, PLAYER) && game.players[PLAYER]!.explored[tile] && isWater(game.map.tiles[tile]!)) {
+        toast('Aufs Wasser geht es erst mit der Technologie „Seefahrt“.');
+      } else if (unit && isShip(unit.type) && game.players[PLAYER]!.explored[tile] && !isWater(game.map.tiles[tile]!)) {
+        toast('Schiffe fahren nur auf Wasser und in eigene Städte.');
+      } else if (enemy && !UNITS[unit.type].civil) toast('Dieses Ziel ist noch zu weit weg. Zieh zuerst näher heran.');
     }
   }
 
@@ -861,7 +870,7 @@ export async function startApp(): Promise<void> {
   const openSaves = setupSaves(() => game, begin, toast);
   const openSetup = setupNewGame((options) => begin(newGame(randomSeed(), options)));
   const chooseNewGame = () => openSetup({
-    civ: game.players[PLAYER]!.civ, rivals: game.players.length > 1 ? game.players.length - 1 : DEFAULTS.rivals, difficulty: game.difficulty,
+    civ: game.players[PLAYER]!.civ, rivals: game.players.length > 1 ? game.players.length - 1 : DEFAULTS.rivals, difficulty: game.difficulty, world: game.world,
   });
 
   const labelToggles = () => {
@@ -887,7 +896,7 @@ export async function startApp(): Promise<void> {
   });
   click('menu-open', () => {
     if (animating) return;
-    $('standing').textContent = `Runde ${game.turn} von ${LAST_TURN} · ${score(game, PLAYER).total} Punkte · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
+    $('standing').textContent = `Runde ${game.turn} von ${LAST_TURN} · ${score(game, PLAYER).total} Punkte · ${WORLDS[game.world].name} · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
     labelToggles();
     $('seed').textContent = String(game.seed);
     dialog('menu').showModal();
@@ -928,14 +937,14 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
   // Wer noch keine Partie hat, wählt zuerst Volk und Gegner. Alles Weitere erklären die Hinweise.
   if (!saved) openSetup(DEFAULTS, true);
   else if (getSetting('neues') !== NEWS) {
-    // Wer schon mitten im Spiel ist, braucht die Einführung nicht von selbst.
-    hints.toggle(false);
+    // Wer aus einer Fassung vor den Hinweisen kommt, braucht die Einführung nicht mehr von selbst.
+    if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Drei Schwierigkeitsgrade für neue Partien. Deine laufende Partie bleibt auf Normal.',
-      'Töne für Züge, Kämpfe und Ereignisse. Im Menü lassen sie sich abschalten.',
-      'Hinweise für den Einstieg. Du schaltest sie im Menü ein.',
-      'Die Völker sind ausgeglichener, und die Große Sternwarte kostet jetzt 600 Produktion.',
+      'Neue Technologie „Seefahrt“: Danach fahren alle Einheiten übers Meer. Tippe einfach auf ein Wasserfeld.',
+      'Galeeren kämpfen auf See, Koggen beschießen auch Küsten und Städte. Der Hafen bringt Nahrung aus dem Meer.',
+      'Neue Welt „Inseln“: Jedes Volk beginnt auf einer eigenen Insel. Du wählst sie bei einer neuen Partie.',
+      'Deine laufende Partie geht auf ihrer Karte weiter, auch dort kannst du jetzt Schiffe bauen.',
       ...(game.players.length > 1 ? [] : ['Deine Partie hat keine Gegner. Computervölker gibt es, sobald du eine neue beginnst.']),
     ].map((t) => el('li', t)));
   }

@@ -2,6 +2,8 @@ import { CIVS, CIV_IDS } from '../data/civs';
 import type { CivId } from '../data/civs';
 import { DIFFICULTIES } from '../data/difficulty';
 import type { DifficultyId } from '../data/difficulty';
+import { WORLDS } from '../data/worlds';
+import type { WorldId } from '../data/worlds';
 import { isAlive, warObstacle } from '../engine/diplomacy';
 import type { GameOptions } from '../engine/newGame';
 import { relation, score } from '../engine/state';
@@ -67,7 +69,7 @@ export function showPeoples(state: GameState, player: number, act: PeopleActions
 
 /** Auswahl von Volk und Gegnerzahl vor einer neuen Partie. */
 export function setupNewGame(start: (options: GameOptions) => void): (last: Required<GameOptions>, first?: boolean) => void {
-  let choice: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy' };
+  let choice: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent' };
   let first = false;
   function render(): void {
     $('setup-civs').replaceChildren(...CIV_IDS.map((id) => {
@@ -78,6 +80,12 @@ export function setupNewGame(start: (options: GameOptions) => void): (last: Requ
       return b;
     }));
     $('setup-trait').textContent = `${CIVS[choice.civ].trait}.`;
+    $('setup-world').replaceChildren(...(Object.keys(WORLDS) as WorldId[]).map((id) => {
+      const b = button(WORLDS[id].name, () => choose({ world: id }));
+      b.setAttribute('aria-pressed', String(id === choice.world));
+      return b;
+    }));
+    $('setup-world-effect').textContent = `${WORLDS[choice.world].effect}.`;
     $('setup-rivals').replaceChildren(...[1, 2, 3].map((n) => {
       const b = button(String(n), () => choose({ rivals: n }));
       b.setAttribute('aria-pressed', String(n === choice.rivals));
@@ -104,6 +112,8 @@ export function setupNewGame(start: (options: GameOptions) => void): (last: Requ
     first = isFirst;
     $('setup-intro').hidden = !first;
     $('setup-cancel').hidden = first;
+    // Die erste Partie beginnt auf dem Festland, das hält den Einstieg kurz.
+    $('setup-where').hidden = first;
     choose({ ...last, rivals: Math.max(1, last.rivals) });
     dialog('setup').showModal();
   };

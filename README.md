@@ -5,7 +5,7 @@ Ein Spieler gegen Computergegner, offline spielbar, Installation über Safari au
 
 **Spielen:** https://ds26cluade.github.io/zeit-alter/
 
-**Stand:** Etappe 4. Ein bis drei Computervölker in drei Schwierigkeitsgraden, Kampf, Krieg und Frieden, Hinweise für den Einstieg und Töne.
+**Stand:** Etappe 5, erster Teil. Ein bis drei Computervölker in drei Schwierigkeitsgraden, Festland oder Inseln, Schiffe, Kampf, Krieg und Frieden, Hinweise für den Einstieg und Töne.
 
 Das vollständige [Konzept](docs/KONZEPT.md) beschreibt Spielregeln, Bedienung, Technik und Etappen.
 

@@ -6,8 +6,10 @@ import { fromPixel, neighbor, neighbors, toPixel } from '../engine/hex';
 import { roundsUntil } from '../engine/path';
 import type { PathStep } from '../engine/path';
 import { hash2 } from '../engine/rng';
+import { yieldsAt } from '../engine/city';
 import { maxCityHp, openPromotions } from '../engine/combat';
-import { atWar, cityAt, knownResource, playerYields } from '../engine/state';
+import { atWar, cityAt, knownResource } from '../engine/state';
+import { isShip, isWater } from '../engine/sea';
 import type { City, GameState, Tile, Unit } from '../engine/state';
 import { HEX } from './camera';
 import type { Camera } from './camera';
@@ -215,6 +217,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
 
   // Die gewählte Einheit zuletzt, damit sie oben liegt. Zwei Einheiten auf einem Feld stehen nebeneinander.
   const order = [...state.units].sort((a, b) => Number(a.id === scene.selected?.id) - Number(b.id === scene.selected?.id));
+  const tileUnder = (p: { x: number; y: number }) => fromPixel(map, p.x, p.y, HEX);
   for (const u of order) {
     if (u.owner !== player && !visible.has(u.pos)) continue;
     const moves = scene.moving?.unitId === u.id;
@@ -224,7 +227,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
     const side = pair ? (UNITS[u.type].civil ? 13 : -13) : 0;
     const scale = markScale * (inCity || pair ? 0.74 : 1);
     drawUnit(c, u, m.x + side, m.y - (inCity ? 15 : 0), scale, {
-      civ: state.players[u.owner]!.civ, own: u.owner === player, hostile: atWar(state, player, u.owner), selected: scene.selected?.id === u.id,
+      civ: state.players[u.owner]!.civ, own: u.owner === player, hostile: atWar(state, player, u.owner), selected: scene.selected?.id === u.id, afloat: !inCity && !isShip(u.type) && isWater(state.map.tiles[moves ? tileUnder(m) : u.pos] ?? state.map.tiles[u.pos]!),
     });
   }
   for (const city of state.cities) {
@@ -435,7 +438,6 @@ function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, 
 /** Stadtansicht: Umland tritt zurück, bearbeitete Felder tragen eine Scheibe mit ihren Erträgen. */
 function drawCityFields(c: Ctx, scene: Scene, known: number[], at: (i: number) => { x: number; y: number }): void {
   const { city, workable, worked } = scene.city!;
-  const { map, players } = scene.state;
   const inside = new Set([city.pos, ...workable]);
   c.beginPath();
   for (const i of known) if (!inside.has(i)) hexPath(c, at(i).x, at(i).y, HEX + 0.5);
@@ -443,7 +445,6 @@ function drawCityFields(c: Ctx, scene: Scene, known: number[], at: (i: number) =
   c.fill();
   for (const i of workable) {
     const { x, y } = at(i);
-    const t = map.tiles[i]!;
     if (worked.has(i)) {
       const locked = city.locked.includes(i);
       c.beginPath();
@@ -459,7 +460,7 @@ function drawCityFields(c: Ctx, scene: Scene, known: number[], at: (i: number) =
       c.fillStyle = 'rgba(255,255,255,.58)';
       c.fill();
     }
-    const yields = playerYields(players[city.owner]!, t);
+    const yields = yieldsAt(scene.state, city, i);
     const rows = (['food', 'production', 'gold'] as const).filter((k) => yields[k] > 0);
     rows.forEach((kind, r) => {
       const n = yields[kind];
@@ -714,9 +715,11 @@ interface UnitLook {
   own: boolean;
   hostile: boolean;
   selected: boolean;
+  /** Landeinheit auf dem Wasser, sie bekommt ein Boot. */
+  afloat: boolean;
 }
 
-function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, { civ, own, hostile, selected }: UnitLook): void {
+function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, { civ, own, hostile, selected, afloat }: UnitLook): void {
   c.save();
   c.translate(x, y - 2);
   c.scale(scale, scale);
@@ -727,6 +730,14 @@ function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, { civ, o
     c.fill();
     c.strokeStyle = SIGNAL;
     c.lineWidth = 2.5;
+    c.stroke();
+  }
+  if (afloat) {
+    poly(c, [-28, 7, 28, 7, 19, 24, -19, 24], true);
+    c.fillStyle = '#7a4a22';
+    c.fill();
+    c.strokeStyle = '#fff';
+    c.lineWidth = 2.4;
     c.stroke();
   }
   // Feinde tragen einen roten Rand.

@@ -11,7 +11,7 @@ export interface Yields {
 
 export interface TerrainDef extends Yields {
   name: string;
-  /** Bewegungskosten, `null` heißt nicht betretbar. */
+  /** Bewegungskosten zu Fuß, `null` heißt nicht betretbar. Wasser befahren Schiffe und eingeschiffte Einheiten. */
   moveCost: number | null;
   blocksSight?: boolean;
 }
@@ -22,7 +22,7 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   tundra: { name: 'Tundra', food: 1, production: 0, gold: 0, moveCost: 1 },
   desert: { name: 'Wüste', food: 0, production: 0, gold: 0, moveCost: 1 },
   hill: { name: 'Hügel', food: 0, production: 2, gold: 0, moveCost: 2 },
-  coast: { name: 'Küste', food: 1, production: 0, gold: 1, moveCost: null },
+  coast: { name: 'Meer', food: 1, production: 0, gold: 1, moveCost: null },
   mountain: { name: 'Gebirge', food: 0, production: 0, gold: 0, moveCost: null, blocksSight: true },
 };
 

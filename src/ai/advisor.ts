@@ -5,7 +5,8 @@ import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
 import { buildOptions, cityUpkeep, cityYields, foundingObstacle, playerIncome } from '../engine/city';
 import { distance, neighbors, withinRange } from '../engine/hex';
-import { findPath } from '../engine/path';
+import { reachEver } from '../engine/path';
+import { canSail, isShip, isWater } from '../engine/sea';
 import { researchOptions } from '../engine/research';
 import { knownResource, moveCost, playerYields, possibleWorks } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
@@ -16,21 +17,39 @@ import { hostilesNear } from '../engine/units';
  * und die Computervölker folgen ihnen. Sie nutzen nur, was das jeweilige Volk sehen kann.
  */
 const PEACEFUL: TechId[] = [
-  'toepferei', 'bergbau', 'schrift', 'tierzucht', 'bronze', 'waehrung', 'philosophie', 'bildung', 'mauerwerk',
-  'mathematik', 'ingenieurwesen', 'astronomie', 'reiten', 'eisen', 'bogenschiessen', 'mechanik', 'rittertum',
+  'toepferei', 'bergbau', 'schrift', 'tierzucht', 'bronze', 'waehrung', 'philosophie', 'seefahrt', 'bildung', 'mauerwerk',
+  'mathematik', 'ingenieurwesen', 'astronomie', 'reiten', 'eisen', 'bogenschiessen', 'mechanik', 'rittertum', 'navigation',
 ];
 const MARTIAL: TechId[] = ['bronze', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'reiten', 'mechanik', 'rittertum'];
 
-export const isFighter = (u: Unit): boolean => !UNITS[u.type].civil && u.type !== 'scout';
+/** In der Inselwelt führt fast jeder Weg übers Meer, deshalb kommen Seefahrt und Navigation früher. */
+const ISLAND: TechId[] = ['toepferei', 'bergbau', 'seefahrt', ...PEACEFUL.filter((t) => !['toepferei', 'bergbau', 'seefahrt'].includes(t))];
+const MARTIAL_ISLAND: TechId[] = ['bronze', 'seefahrt', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'navigation', 'mechanik', 'reiten', 'rittertum'];
+
+const isLandFighter = (type: UnitTypeId): boolean => !UNITS[type].civil && !UNITS[type].ship && type !== 'scout';
+/** Kampfeinheiten für das Land, ohne Kundschafter und Schiffe. */
+export const isFighter = (u: Unit): boolean => isLandFighter(u.type);
+
+/** Gedachte Einheit für die Frage, was von einem Feld aus erreichbar wäre. */
+const probe = (type: UnitTypeId, owner: number, pos: number): Unit => ({
+  id: -1, type, owner, pos, hp: 100, moves: 2, goto: null, skipped: false, resting: false, work: null, auto: false,
+  xp: 0, promotions: [], dug: 0, acted: false,
+});
+
+/** Felder, die Truppen eines Volkes von hier aus erreichen. Ohne Seefahrt zählt nur, was sicher zusammenhängt. */
+export const troopReach = (state: GameState, player: number, from: number): Map<number, number> =>
+  reachEver(state, probe('warrior', player, from), !canSail(state, player));
+
 const wars = (state: GameState, player: number): number => state.relations.filter((r) => r.war && (r.a === player || r.b === player)).length;
 
 export function suggestResearch(state: GameState, player: number): TechId | null {
   const p = state.players[player]!;
   const options = researchOptions(p);
-  const peaceful = PEACEFUL.find((t) => options.includes(t)) ?? null;
+  const [calm, armed] = state.world === 'islands' ? [ISLAND, MARTIAL_ISLAND] : [PEACEFUL, MARTIAL];
+  const peaceful = calm.find((t) => options.includes(t)) ?? null;
   // Im Krieg hält das Heer mit der Wirtschaft Schritt: auf zwei zivile folgt eine militärische Technologie.
-  const martial = p.techs.filter((t) => MARTIAL.includes(t)).length;
-  if (wars(state, player) && p.techs.length > 5 && martial * 2 < p.techs.length) return MARTIAL.find((t) => options.includes(t)) ?? peaceful;
+  const martial = p.techs.filter((t) => armed.includes(t)).length;
+  if (wars(state, player) && p.techs.length > 5 && martial * 2 < p.techs.length) return armed.find((t) => options.includes(t)) ?? peaceful;
   return peaceful;
 }
 
@@ -50,14 +69,16 @@ function siteValue(state: GameState, player: number, tile: number): number {
 
 /** Bester bekannter Platz in der Nähe eines Feldes, `null`, wenn keiner lohnt. */
 export function suggestSite(state: GameState, player: number, from: number, unit?: Unit): number | null {
-  const p = state.players[player]!;
   const first = !state.cities.some((c) => c.owner === player);
   const claimed = state.units.filter((u) => u.type === 'settler' && u.owner === player && u.id !== unit?.id).map((u) => u.goto ?? -1);
   const danger = hostilesNear(state, player, from, 12);
-  const sites = withinRange(state.map, from, first ? 3 : 9)
+  // Über das Meer lohnen sich auch weitere Wege.
+  const range = first ? 3 : state.world === 'islands' && canSail(state, player) ? 15 : 9;
+  const reach = reachEver(state, unit ?? probe('settler', player, from), true);
+  const sites = withinRange(state.map, from, range)
     .filter((i) => {
       const t = state.map.tiles[i]!;
-      return p.explored[i] && moveCost(t) !== null && !foundingObstacle(state, player, i)
+      return reach.has(i) && moveCost(t) !== null && !foundingObstacle(state, player, i)
         && !claimed.some((c) => c >= 0 && distance(state.map, c, i) < 4)
         && !danger.some((u) => distance(state.map, u.pos, i) <= 3);
     })
@@ -65,7 +86,7 @@ export function suggestSite(state: GameState, player: number, from: number, unit
     .map((i) => ({ i, v: siteValue(state, player, i) - distance(state.map, from, i) * (first ? 3 : 0.8) }))
     .filter((s) => first || s.v > 14)
     .sort((a, b) => b.v - a.v || a.i - b.i);
-  return sites.find((s) => !unit || s.i === unit.pos || findPath(state, unit, s.i))?.i ?? null;
+  return sites[0]?.i ?? null;
 }
 
 /** Kampfeinheiten, die ein Volk zurzeit haben sollte. */
@@ -77,7 +98,7 @@ function wantedFighters(state: GameState, player: number, cities: City[], ambiti
 }
 
 function bestFighter(state: GameState, city: City, options: BuildId[]): UnitTypeId | null {
-  const fighters = options.filter((id): id is UnitTypeId => id in UNITS && !UNITS[id as UnitTypeId].civil && id !== 'scout');
+  const fighters = options.filter((id): id is UnitTypeId => id in UNITS && isLandFighter(id as UnitTypeId));
   const own = state.units.filter((u) => u.owner === city.owner && isFighter(u));
   const shooters = own.filter((u) => UNITS[u.type].ranged).length;
   // Etwa jede dritte Einheit schießt, sie erleidet beim Angriff keinen Schaden.
@@ -112,7 +133,7 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
     if (output(city) >= 0.8 * Math.max(...cities.map(output))) return 'observatory';
   }
 
-  const fighters = units.filter(isFighter).length + planned((id) => id in UNITS && !UNITS[id as UnitTypeId].civil && id !== 'scout');
+  const fighters = units.filter(isFighter).length + planned((id) => id in UNITS && isLandFighter(id as UnitTypeId));
   const wanted = wantedFighters(state, owner, cities, ambition);
   if (fighter && fighters < Math.min(wanted, cities.length)) return fighter;
 
@@ -131,6 +152,15 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
   // Truppen über die Grundsicherung hinaus wechseln sich mit Gebäuden ab.
   if (fighter && fighters < wanted && (wars(state, owner) || city.buildings.length % 2 === 1)) return fighter;
 
+  // Eine kleine Flotte, sobald das Volk über das Meer wächst oder kämpft.
+  const ship = can('cog') ? 'cog' : can('galley') ? 'galley' : null;
+  if (ship && state.world === 'islands' && state.players.length > 1) {
+    const fleet = units.filter((u) => isShip(u.type)).length + planned((id) => id === 'cog' || id === 'galley');
+    if (fleet < (wars(state, owner) ? 1 + cities.length / 3 : ambition * (cities.length / 3)) && city.buildings.length > 1) return ship;
+  }
+  const wet = state.map.tiles.filter((t) => t.city === city.id && isWater(t)).length;
+  if (wet >= 4 && city.pop >= 3 && can('harbor')) return 'harbor';
+
   const order: BuildId[] = income < 2 ? ['market', 'granary', 'library'] : ['granary', 'library', 'market'];
   const building = [...order, 'temple' as const, 'university' as const, 'workshop' as const].find(can);
   if (building) return building;
@@ -144,15 +174,18 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
   return 'trade';
 }
 
-/** Nächstgelegenes begehbares Feld, von dem aus es Unbekanntes zu entdecken gibt. */
+/** Am schnellsten erreichbares Feld, von dem aus es Unbekanntes zu entdecken gibt. */
 export function suggestScouting(state: GameState, unit: Unit): number | null {
   const { explored } = state.players[unit.owner]!;
-  const targets = state.map.tiles
-    .map((t, i) => ({ t, i }))
-    .filter(({ t, i }) => i !== unit.pos && explored[i] && moveCost(t) !== null && !neighbors(state.map, i).every((n) => explored[n] === 1))
-    .map(({ i }) => ({ i, d: distance(state.map, unit.pos, i) }))
-    .sort((a, b) => a.d - b.d || a.i - b.i);
-  return targets.slice(0, 40).find(({ i }) => findPath(state, unit, i))?.i ?? null;
+  let best: number | null = null;
+  let bestCost = Infinity;
+  for (const [i, cost] of reachEver(state, unit, true)) {
+    if (i === unit.pos || cost > bestCost || (cost === bestCost && i > best!)) continue;
+    if (neighbors(state.map, i).every((n) => explored[n] === 1)) continue;
+    best = i;
+    bestCost = cost;
+  }
+  return best;
 }
 
 export const ambitionOf = (state: GameState, player: number): number => CIVS[state.players[player]!.civ].aggression;
