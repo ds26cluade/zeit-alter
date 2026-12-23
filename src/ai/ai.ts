@@ -11,10 +11,11 @@ import { Rng } from '../engine/rng';
 import { canSail, isAfloat, isShip, isWater } from '../engine/sea';
 import { atWar, relation } from '../engine/state';
 import type { City, GameState, PromotionId, Unit } from '../engine/state';
+import { ROUTE_COST, tradesWith } from '../engine/trade';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
 import { runAuto } from '../engine/worker';
-import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestScouting, suggestSite, troopReach } from './advisor';
+import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestEscort, suggestRaid, suggestRoute, suggestScouting, suggestSite, troopReach } from './advisor';
 
 type Act = (cmd: Exclude<Command, { type: 'endTurn' }>) => boolean;
 
@@ -86,7 +87,8 @@ function diplomacy(state: GameState, me: number, act: Act): void {
       continue;
     }
     const near = gap(state, me, targets) <= strikeRange(state, me);
-    const eager = ambitionOf(state, me);
+    // Wer miteinander handelt, bricht seltener einen Krieg vom Zaun.
+    const eager = ambitionOf(state, me) * (state.routes.some(tradesWith(state, me, p)) ? 0.5 : 1);
     if (fighting || !near || ratio < 2 - 0.9 * eager || citiesOf(state, me).length < 2) continue;
     if (rng.next() < 0.16 * eager && act({ type: 'declareWar', on: p })) fighting++;
   }
@@ -164,12 +166,22 @@ function command(state: GameState, me: number, act: Act): void {
 
   const exploring = state.turn < (state.world === 'islands' ? 120 : 90);
   for (const u of mine().filter((x) => free.has(x.id))) {
-    if (u.type === 'scout' || (isShip(u.type) && !target && u.hp >= 45)) {
+    if (isShip(u.type) && u.hp >= 45) {
+      // Erst plündern, dann den Feldzug begleiten, im Frieden erkunden und Handelswege sichern.
+      const raid = suggestRaid(state, u);
+      if (raid === null && target) {
+        if (distance(state.map, u.pos, target.pos) > 1) approach(state, u, target.pos, act);
+        else hold(u, act);
+        continue;
+      }
+      const goal = raid ?? (exploring ? suggestScouting(state, u) : null) ?? suggestEscort(state, u);
+      if (goal === null || goal === u.pos || !act({ type: 'moveUnit', unitId: u.id, target: goal })) hold(u, act);
+    } else if (u.type === 'scout') {
       const unknown = exploring ? suggestScouting(state, u) : null;
       if (unknown === null || !act({ type: 'moveUnit', unitId: u.id, target: unknown })) hold(u, act);
     } else if (isShip(u.type)) {
-      // Schiffe begleiten den Feldzug, angeschlagene kehren heim.
-      const goal = u.hp >= 45 && target ? target : nearest(state, citiesOf(state, me), u.pos);
+      // Angeschlagene Schiffe kehren heim.
+      const goal = nearest(state, citiesOf(state, me), u.pos);
       if (goal && distance(state.map, u.pos, goal.pos) > 1) approach(state, u, goal.pos, act);
       else hold(u, act);
     } else if (u.hp < 45) {
@@ -264,6 +276,10 @@ function manageCities(state: GameState, me: number, act: Act): void {
       const item = suggestBuild(state, c, ambition);
       if (item !== c.build) act({ type: 'setBuild', cityId: c.id, item });
     }
+  }
+  for (const c of citiesOf(state, me)) {
+    const best = state.players[me]!.gold >= ROUTE_COST + 10 ? suggestRoute(state, c) : null;
+    if (best) act({ type: 'openRoute', cityId: c.id, to: best.to.id });
   }
   const { gold } = state.players[me]!;
   const urgent = citiesOf(state, me).sort((a, b) => hostilesNear(state, me, b.pos, 4).length - hostilesNear(state, me, a.pos, 4).length);

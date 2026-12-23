@@ -198,6 +198,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
     c.stroke();
   });
 
+  drawRoutes(c, scene, seen, at, Math.max(1, 0.5 / cam.zoom));
   if (scene.city) drawCityFields(c, scene, known, at);
   if (scene.reachable) drawReach(c, scene, at);
   if (scene.infoTile !== null) {
@@ -236,6 +237,33 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   }
   for (const i of scene.targets) drawTarget(c, at(i).x, at(i).y, i === scene.aim);
   for (const h of scene.hits) drawHit(c, h.text, at(h.tile).x, at(h.tile).y, scene.hitProgress, markScale);
+}
+
+/** Handelswege als Punktlinie: eigene in Gold, feindliche in Rot, denn dort lässt sich plündern. */
+function drawRoutes(c: Ctx, scene: Scene, seen: (i: number) => boolean, at: (i: number) => { x: number; y: number }, scale: number): void {
+  const { state, player } = scene;
+  c.save();
+  c.lineCap = 'round';
+  for (const r of state.routes) {
+    const from = state.cities.find((x) => x.id === r.city)!;
+    const to = state.cities.find((x) => x.id === r.to)!;
+    const hostile = atWar(state, player, from.owner);
+    if (!hostile && from.owner !== player && to.owner !== player) continue;
+    c.beginPath();
+    [from.pos, ...r.path].forEach((i, k, all) => {
+      if (!k || !seen(i) || !seen(all[k - 1]!)) return;
+      const a = at(all[k - 1]!);
+      c.moveTo(a.x, a.y);
+      c.lineTo(at(i).x, at(i).y);
+    });
+    for (const [color, width] of [['#fff', 7], [hostile ? SIGNAL : '#c98a00', 4.4]] as const) {
+      c.setLineDash([0.1, 11.07 * scale]);
+      c.strokeStyle = color;
+      c.lineWidth = width * scale;
+      c.stroke();
+    }
+  }
+  c.restore();
 }
 
 function drawRoads(c: Ctx, scene: Scene, known: number[], seen: (i: number) => boolean, at: (i: number) => { x: number; y: number }): void {

@@ -1,9 +1,11 @@
-import { suggestBuild, suggestResearch, suggestScouting, suggestSite } from '../src/ai/advisor';
+import { suggestBuild, suggestResearch, suggestEscort, suggestRoute, suggestScouting, suggestSite } from '../src/ai/advisor';
 import { applyCommand } from '../src/engine/commands';
 import type { Command, GameEvent } from '../src/engine/commands';
 import { buyPrice } from '../src/engine/city';
 import { attackOptions, openPromotions } from '../src/engine/combat';
+import { isShip } from '../src/engine/sea';
 import { needsOrders } from '../src/engine/state';
+import { ROUTE_COST } from '../src/engine/trade';
 import type { GameState } from '../src/engine/state';
 
 export function must(state: GameState, cmd: Command, log?: GameEvent[]): GameState {
@@ -41,6 +43,9 @@ export function autoTurn(start: GameState, log?: GameEvent[]): GameState {
       else if (site !== null) cmd = { type: 'moveUnit', unitId: id, target: site };
     } else if (unit.type === 'worker') {
       cmd = { type: 'automate', unitId: id };
+    } else if (isShip(unit.type) && suggestEscort(s, unit) !== null) {
+      const post = suggestEscort(s, unit)!;
+      if (post !== unit.pos) cmd = { type: 'moveUnit', unitId: id, target: post };
     } else if (unit.type === 'scout' || s.turn < 40) {
       const target = suggestScouting(s, unit);
       if (target !== null) cmd = { type: 'moveUnit', unitId: id, target };
@@ -62,6 +67,10 @@ export function autoTurn(start: GameState, log?: GameEvent[]): GameState {
     const city = s.cities.find((c) => c.id === id)!;
     const price = buyPrice(s, city);
     if (price !== null && price >= 30 && price <= s.players[0]!.gold - 10) s = must(s, { type: 'buy', cityId: id }, log);
+  }
+  for (const { id, owner } of s.cities) {
+    const best = owner === 0 && s.players[0]!.gold >= ROUTE_COST ? suggestRoute(s, s.cities.find((c) => c.id === id)!) : null;
+    if (best) s = must(s, { type: 'openRoute', cityId: id, to: best.to.id }, log);
   }
   const tech = s.players[0]!.research ? null : suggestResearch(s, 0);
   if (tech) s = must(s, { type: 'setResearch', tech }, log);

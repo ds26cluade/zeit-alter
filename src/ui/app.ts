@@ -1,4 +1,4 @@
-import { suggestSite } from '../ai/advisor';
+import { suggestEscort, suggestRoute, suggestSite } from '../ai/advisor';
 import { buildDef } from '../data/buildings';
 import { WORLDS } from '../data/worlds';
 import { DIFFICULTIES } from '../data/difficulty';
@@ -25,10 +25,11 @@ import {
   LAST_TURN, atWar, cityAt, exploredShare, knownResource, moveCost, needsOrders, playerYields, possibleWorks, relation, score, tileOwner,
 } from '../engine/state';
 import type { City, Focus, GameState, PromotionId, Unit } from '../engine/state';
+import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
 import { visibleTiles } from '../engine/visibility';
 import { loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
-import { chooseBuild, chooseResearch, unlocks } from './choosers';
+import { chooseBuild, chooseResearch, chooseRoute, unlocks } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed } from './format';
 import { attachGestures } from './gestures';
@@ -48,7 +49,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '5';
+const NEWS = '6';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -94,9 +95,14 @@ export async function startApp(): Promise<void> {
   const cityById = (id: number | null): City | null => game.cities.find((c) => c.id === id) ?? null;
   /** Einheiten, die man in dieser Runde mit dem roten Knopf übergangen hat. Jede wird nur einmal vorgelegt. */
   const passed = new Set<number>();
+  /** Städte, denen der rote Knopf schon einen Handelsweg vorgeschlagen hat. Auch das geschieht nur einmal. */
+  const offeredTrade = new Set<number>();
   const waitingUnits = (): Unit[] => game.units.filter((u) => u.owner === PLAYER && needsOrders(u) && !passed.has(u.id));
   const promotable = (): Unit[] => game.units.filter((u) => u.owner === PLAYER && openPromotions(u) > 0);
   const idleCities = (): City[] => game.cities.filter((c) => c.owner === PLAYER && !c.build);
+  /** Erste Stadt mit einem lohnenden, bezahlbaren Handelsweg, der noch nicht vorgeschlagen wurde. */
+  const tradeCity = (): City | null => (game.players[PLAYER]!.gold < ROUTE_COST ? null
+    : game.cities.find((c) => c.owner === PLAYER && !offeredTrade.has(c.id) && suggestRoute(game, c) !== null) ?? null);
   const needsResearch = (): boolean => {
     const p = game.players[PLAYER]!;
     return game.cities.some((c) => c.owner === PLAYER) && !p.research && researchOptions(p).length > 0;
@@ -249,7 +255,9 @@ export async function startApp(): Promise<void> {
       : u.skipped ? 'setzt diese Runde aus'
       : `Bewegung ${decimal(u.moves)} von ${fullMoves(game, u, u.pos)}`;
     const city = cityAt(game, u.pos);
-    return { title: `${UNITS[u.type].name}${u.hp < 100 ? `, ${u.hp} Leben` : ''}`, text: `${status} · ${city ? city.name : describeTile(u.pos).title}` };
+    const lane = game.routes.find((r) => escortOf(game, r)?.id === u.id);
+    const place = city ? city.name : lane ? `sichert Handelsweg, +${ESCORT_GOLD} Gold` : describeTile(u.pos).title;
+    return { title: `${UNITS[u.type].name}${u.hp < 100 ? `, ${u.hp} Leben` : ''}`, text: `${status} · ${place}` };
   }
 
   function describeCity(city: City): { title: string; text: string } {
@@ -309,6 +317,10 @@ export async function startApp(): Promise<void> {
         out.push(button('Zum empfohlenen Platz ziehen', () => void execute({ type: 'moveUnit', unitId: u.id, target: site }), { className: 'wide' }));
       }
     }
+    const post = isShip(u.type) && u.moves > 0 && u.goto === null && !pending ? suggestEscort(game, u) : null;
+    if (post !== null && post !== u.pos) {
+      out.push(button('Handelsweg sichern', () => void execute({ type: 'moveUnit', unitId: u.id, target: post }), { className: 'wide', sub: `Geleit bringt ${ESCORT_GOLD} Gold je Runde` }));
+    }
     if (u.type === 'worker' && !u.work && !u.auto && u.moves > 0 && u.goto === null) {
       for (const kind of possibleWorks(game, PLAYER, u.pos)) {
         const w = WORKS[kind];
@@ -340,6 +352,15 @@ export async function startApp(): Promise<void> {
       out.push(button('Kaufen', () => void execute({ type: 'buy', cityId: city.id }), {
         sub: `${price} Gold`, disabled: price > game.players[PLAYER]!.gold,
       }));
+    }
+    const route = routeOf(game, city);
+    const partner = route && cityById(route.to);
+    if (route && partner) {
+      const raider = raiderOf(game, route);
+      out.push(button(`Handel: ${partner.name}`, () => openRoutes(city), { sub: raider ? `geplündert von den ${dative(raider.owner)}` : `${routeYield(game, route).gold} Gold je Runde` }));
+    } else if (canTrade(city)) {
+      const any = routeOptions(game, city).length > 0;
+      out.push(button('Handelsweg', () => openRoutes(city), { sub: any ? `kostet ${ROUTE_COST} Gold` : 'kein Partner erreichbar', disabled: !any }));
     }
     const focus = el('select');
     focus.setAttribute('aria-label', 'Schwerpunkt der Stadt');
@@ -376,7 +397,9 @@ export async function startApp(): Promise<void> {
     if (promotable().length) return 'Beförderung wählen';
     const city = idleCities()[0];
     if (city) return `Bauauftrag: ${city.name}`;
-    return needsResearch() ? 'Forschung wählen' : 'Runde beenden';
+    if (needsResearch()) return 'Forschung wählen';
+    const trader = tradeCity();
+    return trader ? `Handelsweg: ${trader.name}` : 'Runde beenden';
   }
 
   function refresh(): void {
@@ -553,6 +576,11 @@ export async function startApp(): Promise<void> {
       else if (e.type === 'unitCaptured' && e.from === PLAYER) out.push(`Die ${peopleOf(game, e.by)} erbeuten: ${UNITS[e.unit].name}`);
       else if (e.type === 'unitCaptured' && e.by === PLAYER) out.push(`Erbeutet: ${UNITS[e.unit].name}${e.unit === 'settler' ? ' (wird zum Arbeiter)' : ''}`);
       else if (e.type === 'cityCaptured' && e.by === PLAYER) out.push(`${name(e.cityId)} ist erobert!`);
+      else if (e.type === 'routeOpened' && mine(e.cityId)) out.push(`Handelsweg eröffnet: ${name(e.cityId)} – ${name(e.to)}`);
+      else if (e.type === 'routeOpened' && mine(e.to)) out.push(`Die ${peopleOf(game, cityById(e.cityId)!.owner)} handeln jetzt mit ${name(e.to)}`);
+      else if (e.type === 'routeClosed' && e.owner === PLAYER) out.push(`Handelsweg ${name(e.cityId)} – ${name(e.to)} ist beendet`);
+      else if (e.type === 'routeRaided' && e.owner === PLAYER) out.push(`Die ${peopleOf(game, e.by)} plündern den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
+      else if (e.type === 'routeRaided' && e.by === PLAYER) out.push(`Du plünderst den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
       else if (e.type === 'met' && (e.a === PLAYER || e.b === PLAYER)) out.push(`Du begegnest den ${dative(e.a === PLAYER ? e.b : e.a)}`);
       else if (e.type === 'peaceMade' && met(e.a) && met(e.b)) {
         out.push(e.a === PLAYER || e.b === PLAYER ? `Frieden mit den ${dative(e.a === PLAYER ? e.b : e.a)}` : `Frieden zwischen ${dative(e.a)} und ${dative(e.b)}`);
@@ -754,7 +782,7 @@ export async function startApp(): Promise<void> {
 
   function openPeoples(): void {
     showPeoples(game, PLAYER, {
-      declareWar: (on) => ask(`Krieg gegen die ${peopleOf(game, on)}?`, 'Sie werden dich angreifen, sobald sie können. Frieden gibt es frühestens nach sechs Runden.', 'Krieg erklären',
+      declareWar: (on) => ask(`Krieg gegen die ${peopleOf(game, on)}?`, `Sie werden dich angreifen, sobald sie können. Frieden gibt es frühestens nach sechs Runden.${game.routes.some(tradesWith(game, PLAYER, on)) ? ' Eure Handelswege enden sofort.' : ''}`, 'Krieg erklären',
         () => void execute({ type: 'declareWar', on })),
       makePeace: (other) => void execute({ type: 'makePeace', with: other }),
     });
@@ -762,6 +790,15 @@ export async function startApp(): Promise<void> {
 
   function openBuild(city: City): void {
     chooseBuild(game, city, (item) => void execute({ type: 'setBuild', cityId: city.id, item }));
+  }
+
+  function openRoutes(city: City): void {
+    chooseRoute(game, city, {
+      open: (to) => void execute({ type: 'openRoute', cityId: city.id, to }),
+      close: () => void execute({ type: 'closeRoute', cityId: city.id }),
+    });
+    // Schließt man die Auswahl ohne Entscheidung, geht es mit dem nächsten Punkt weiter.
+    dialog('chooser').addEventListener('close', refresh, { once: true });
   }
 
   function openResearch(): void {
@@ -808,6 +845,11 @@ export async function startApp(): Promise<void> {
       openBuild(city);
     } else if (needsResearch()) {
       openResearch();
+    } else if (tradeCity()) {
+      const trader = tradeCity()!;
+      select({ city: trader }, true);
+      openRoutes(trader);
+      offeredTrade.add(trader.id);
     } else {
       void execute({ type: 'endTurn' });
     }
@@ -847,6 +889,7 @@ export async function startApp(): Promise<void> {
     undoState = null;
     hints.restart();
     passed.clear();
+    offeredTrade.clear();
     cancelAnimationFrame(cameraFlight);
     camera.zoom = 1;
     persist();
@@ -941,10 +984,10 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Neue Technologie „Seefahrt“: Danach fahren alle Einheiten übers Meer. Tippe einfach auf ein Wasserfeld.',
-      'Galeeren kämpfen auf See, Koggen beschießen auch Küsten und Städte. Der Hafen bringt Nahrung aus dem Meer.',
-      'Neue Welt „Inseln“: Jedes Volk beginnt auf einer eigenen Insel. Du wählst sie bei einer neuen Partie.',
-      'Deine laufende Partie geht auf ihrer Karte weiter, auch dort kannst du jetzt Schiffe bauen.',
+      'Handelswege: Städte mit Markt oder Hafen handeln mit einer Partnerstadt. Fremde Völker und weite Wege bringen mehr Gold.',
+      'Schiffe auf einem Seeweg bringen zusätzlich Gold und schützen ihn vor Plünderung.',
+      'Im Krieg fließt das Gold an die feindliche Einheit, die auf dem Handelsweg steht. Das kannst du auch.',
+      ...(getSetting('neues') === '5' ? [] : ['Seefahrt: Alle Einheiten können übers Meer. Bei einer neuen Partie wählst du Festland oder Inseln.']),
       ...(game.players.length > 1 ? [] : ['Deine Partie hat keine Gegner. Computervölker gibt es, sobald du eine neue beginnst.']),
     ].map((t) => el('li', t)));
   }

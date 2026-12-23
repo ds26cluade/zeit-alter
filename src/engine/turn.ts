@@ -9,12 +9,14 @@ import { techCost } from './research';
 import { fullMoves } from './sea';
 import { LAST_TURN, score } from './state';
 import type { City, GameState } from './state';
+import { plunderRoutes } from './trade';
 import { addUnit, freeSpot, march } from './units';
 import { markExplored } from './visibility';
 import { advanceWork, runAuto } from './worker';
 
 /** Verrechnet die Erträge aller Völker und beginnt die nächste Runde. */
 export function settleTurn(state: GameState, events: GameEvent[]): void {
+  plunderRoutes(state, events);
   recover(state);
   // Erst alle Einkünfte bestimmen, damit die Reihenfolge der Städte keine Rolle spielt.
   const incomes = state.players.map((_, p) => playerIncome(state, p));

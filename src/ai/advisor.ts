@@ -8,8 +8,10 @@ import { distance, neighbors, withinRange } from '../engine/hex';
 import { reachEver } from '../engine/path';
 import { canSail, isShip, isWater } from '../engine/sea';
 import { researchOptions } from '../engine/research';
-import { knownResource, moveCost, playerYields, possibleWorks } from '../engine/state';
+import { LAST_TURN, atWar, knownResource, moveCost, playerYields, possibleWorks } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
+import { ROUTE_COST, escortOf, isSeaRoute, routeOptions } from '../engine/trade';
+import type { RouteOption } from '../engine/trade';
 import { hostilesNear } from '../engine/units';
 
 /**
@@ -154,9 +156,12 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
 
   // Eine kleine Flotte, sobald das Volk über das Meer wächst oder kämpft.
   const ship = can('cog') ? 'cog' : can('galley') ? 'galley' : null;
-  if (ship && state.world === 'islands' && state.players.length > 1) {
+  // Ein Geleitschiff bringt auch im Frieden Gold.
+  const lanes = state.routes.filter((r) => cities.some((c) => c.id === r.city) && isSeaRoute(state, r.path)).length;
+  if (ship && state.players.length > 1 && (lanes || state.world === 'islands')) {
     const fleet = units.filter((u) => isShip(u.type)).length + planned((id) => id === 'cog' || id === 'galley');
-    if (fleet < (wars(state, owner) ? 1 + cities.length / 3 : ambition * (cities.length / 3)) && city.buildings.length > 1) return ship;
+    const wantedShips = state.world !== 'islands' ? 0 : wars(state, owner) ? 1 + cities.length / 3 : ambition * (cities.length / 3);
+    if (fleet < Math.max(wantedShips, lanes / 2) && city.buildings.length > 1) return ship;
   }
   const wet = state.map.tiles.filter((t) => t.city === city.id && isWater(t)).length;
   if (wet >= 4 && city.pop >= 3 && can('harbor')) return 'harbor';
@@ -186,6 +191,44 @@ export function suggestScouting(state: GameState, unit: Unit): number | null {
     bestCost = cost;
   }
   return best;
+}
+
+/** In so vielen Runden soll ein Handelsweg seine Kosten einbringen. */
+const PAYBACK = 10;
+
+/** Bester Handelsweg der Stadt, sofern er sich bald und noch vor Spielende bezahlt macht. */
+export function suggestRoute(state: GameState, city: City): RouteOption | null {
+  if (LAST_TURN - state.turn <= PAYBACK) return null;
+  const gain = (o: RouteOption) => o.gold + (o.to.owner === city.owner ? o.partner : 0);
+  const options = routeOptions(state, city);
+  if (!options.length) return null;
+  const best = options.reduce((a, b) => (gain(b) > gain(a) ? b : a));
+  return gain(best) * PAYBACK >= ROUTE_COST ? best : null;
+}
+
+/** Nächstes Feld auf einem eigenen Seeweg, dem noch ein Geleitschiff fehlt. */
+export function suggestEscort(state: GameState, ship: Unit): number | null {
+  const { map } = state;
+  const open = state.routes.filter((r) => {
+    if (state.cities.find((c) => c.id === r.city)!.owner !== ship.owner || !isSeaRoute(state, r.path)) return false;
+    const guard = escortOf(state, r);
+    return !guard || guard.id === ship.id;
+  });
+  return nearestOf(state, ship, open.flatMap((r) => r.path.filter((i) => isWater(map.tiles[i]!))));
+}
+
+/** Nächstes Feld, auf dem das Schiff einen ungeschützten feindlichen Handelsweg plündern kann. */
+export function suggestRaid(state: GameState, ship: Unit): number | null {
+  const open = state.routes.filter((r) => atWar(state, ship.owner, state.cities.find((c) => c.id === r.city)!.owner) && !escortOf(state, r));
+  return nearestOf(state, ship, open.flatMap((r) => r.path.filter((i) => isWater(state.map.tiles[i]!))));
+}
+
+function nearestOf(state: GameState, unit: Unit, tiles: number[]): number | null {
+  if (!tiles.length) return null;
+  const reach = reachEver(state, unit, true);
+  const cost = (i: number) => reach.get(i) ?? Infinity;
+  const best = tiles.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+  return cost(best) < Infinity ? best : null;
 }
 
 export const ambitionOf = (state: GameState, player: number): number => CIVS[state.players[player]!.civ].aggression;

@@ -31,4 +31,8 @@ export type GameEvent =
   | { type: 'met'; a: number; b: number }
   | { type: 'warDeclared'; by: number; on: number }
   | { type: 'peaceMade'; a: number; b: number }
+  | { type: 'routeOpened'; cityId: number; to: number }
+  | { type: 'routeClosed'; owner: number; cityId: number; to: number; reason: 'war' | 'captured' }
+  /** Beginn einer Plünderung, sie dauert an, solange die feindliche Einheit auf dem Weg steht. */
+  | { type: 'routeRaided'; owner: number; by: number; cityId: number; to: number }
   | { type: 'gameOver' };

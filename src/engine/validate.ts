@@ -59,6 +59,7 @@ const isState = shape({
     build: orNull(key({ ...UNITS, ...BUILDINGS, ...PROJECTS })), buildings: unique(key(BUILDINGS)), hp: nonNegative, fired: bool, hit: bool, capitalOf: orNull(index),
     focus: key({ balanced: 1, growth: 1, production: 1, gold: 1, science: 1 }), locked: list(tile),
   })),
+  routes: list(shape({ city: num, to: num, path: list(tile), raided: bool })),
   outcome: orNull(shape({ reason: key({ science: 1, time: 1, conquest: 1, eliminated: 1 }), player: index })),
 });
 
@@ -67,7 +68,8 @@ function upgrade(data: unknown): unknown {
   if (!isObj(data)) return data;
   if (data.version === 2) return upgrade(addRivals(data));
   if (data.version === 3) return upgrade({ ...data, version: 4, difficulty: 'normal' });
-  if (data.version === 4) return { ...data, version: 5, world: 'continent' };
+  if (data.version === 4) return upgrade({ ...data, version: 5, world: 'continent' });
+  if (data.version === 5) return { ...data, version: 6, routes: [] };
   return data;
 }
 
@@ -98,6 +100,8 @@ export function restore(raw: unknown): GameState | null {
   const consistent = state.map.tiles.every((t) => t.city === undefined || ids.has(t.city))
     && [...state.units, ...state.cities].every((x) => x.owner < n)
     && state.cities.every((c) => (c.capitalOf ?? 0) < n)
+    && state.routes.every((r) => ids.has(r.city) && state.cities.some((c) => c.id === r.to && c.pos === r.path.at(-1)))
+    && new Set(state.routes.map((r) => r.city)).size === state.routes.length
     && state.offers.every((o) => o < n)
     && state.relations.length === (n * (n - 1)) / 2
     && state.relations.every((r) => r.a < r.b && r.b < n)

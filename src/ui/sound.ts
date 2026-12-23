@@ -34,6 +34,9 @@ export const SOUNDS = {
   },
   tech: chime([523, 659, 988], 0.11, 0.7, 0.16, 'sine'),
   turn: (at, o) => o.tone(at, 440, 0.6, 0.2, 'triangle'),
+  coin: (at, o) => {
+    for (const [t, n] of [[0, 1175], [0.08, 1568]] as const) o.tone(at + t, n, 0.35, 0.16, 'triangle');
+  },
   promote: chime([392, 587], 0.1, 0.4, 0.18),
   war: (at, o) => {
     for (const t of [0, 0.2, 0.4, 0.5]) {
@@ -133,6 +136,7 @@ export function soundFor(events: GameEvent[], player: number, owns: (cityId: num
   if (any('unitLost', (e) => e.owner === player) || any('cityCaptured', (e) => e.from === player)) return 'lost';
   if (any('peaceMade', (e) => e.a === player || e.b === player)) return 'peace';
   if (any('cityFounded', (e) => owns(e.cityId))) return 'found';
+  if (any('routeOpened', (e) => owns(e.cityId))) return 'coin';
   if (any('techDone', (e) => e.player === player)) return 'tech';
   if (any('built', (e) => owns(e.cityId))) return 'built';
   return any('turnStarted') ? 'turn' : null;

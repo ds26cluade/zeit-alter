@@ -23,11 +23,11 @@ export interface BuildingDef {
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   palace: { name: 'Palast', cost: 0, effect: '+3 Produktion, +3 Gold, +2 Forschung', flat: { production: 3, gold: 3, science: 2 } },
   granary: { name: 'Kornspeicher', cost: 35, effect: '+2 Nahrung', tech: 'toepferei', flat: { food: 2 } },
-  harbor: { name: 'Hafen', cost: 50, effect: '+1 Nahrung auf jedem Meeresfeld der Stadt', tech: 'seefahrt' },
+  harbor: { name: 'Hafen', cost: 50, effect: '+1 Nahrung auf jedem Meeresfeld, ein Handelsweg', tech: 'seefahrt' },
   barracks: { name: 'Kaserne', cost: 40, effect: 'Neue Kampfeinheiten starten mit Beförderung', tech: 'bronze', military: true },
   library: { name: 'Bibliothek', cost: 45, effect: '+1 Forschung je 2 Einwohner', tech: 'schrift' },
   walls: { name: 'Stadtmauer', cost: 45, effect: '+100 Lebenspunkte, +8 Stadtstärke', tech: 'mauerwerk', military: true },
-  market: { name: 'Markt', cost: 60, effect: '+3 Gold, dann +25 %', tech: 'waehrung', flat: { gold: 3 }, percent: { gold: 25 } },
+  market: { name: 'Markt', cost: 60, effect: '+3 Gold, dann +25 %, ein Handelsweg', tech: 'waehrung', flat: { gold: 3 }, percent: { gold: 25 } },
   temple: { name: 'Tempel', cost: 60, effect: '+2 Forschung, Grenze wächst doppelt so schnell', tech: 'philosophie', flat: { science: 2 } },
   workshop: { name: 'Werkstatt', cost: 90, effect: '+2 Produktion, dann +15 %', tech: 'ingenieurwesen', flat: { production: 2 }, percent: { production: 15 } },
   university: { name: 'Universität', cost: 110, effect: '+50 % Forschung', tech: 'bildung', percent: { science: 50 } },
@@ -35,7 +35,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 
 export const PROJECTS: Record<ProjectId, { name: string; cost: number; effect: string; tech?: TechId }> = {
   observatory: { name: 'Große Sternwarte', cost: 600, effect: 'Gewinnt die Partie durch Wissenschaft', tech: 'astronomie' },
-  trade: { name: 'Handel treiben', cost: Infinity, effect: '1 Gold je 2 Produktion, bis zur nächsten Technologie' },
+  trade: { name: 'Waren verkaufen', cost: Infinity, effect: '1 Gold je 2 Produktion, bis zur nächsten Technologie' },
 };
 
 export const isUnit = (id: BuildId): id is UnitTypeId => id in UNITS;

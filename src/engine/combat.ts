@@ -8,6 +8,7 @@ import { SEA_PENALTY, isAfloat, isShip, isWater } from './sea';
 import { atWar, cityAt } from './state';
 import type { City, GameState, PromotionId, Unit } from './state';
 import { march } from './units';
+import { closeRoutes } from './trade';
 import { CITY_SIGHT } from './city';
 import { reveal, visibleTiles } from './visibility';
 
@@ -202,6 +203,7 @@ function enter(state: GameState, unit: Unit, tile: number, events: GameEvent[]):
 
 function captureCity(state: GameState, city: City, unit: Unit, events: GameEvent[]): void {
   const loser = city.owner;
+  closeRoutes(state, (r) => r.city === city.id || r.to === city.id, 'captured', events);
   // Besatzung fällt, Zivilisten werden erbeutet.
   for (const u of state.units.filter((x) => x.pos === city.pos && !UNITS[x.type].civil)) {
     state.units = state.units.filter((x) => x.id !== u.id);

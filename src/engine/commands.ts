@@ -12,6 +12,7 @@ import { findPath } from './path';
 import { canResearch } from './research';
 import { possibleWorks, relation } from './state';
 import type { City, Focus, GameState, PromotionId, Unit } from './state';
+import { openRoute, routeOf } from './trade';
 import { settleTurn } from './turn';
 import { march } from './units';
 import { markExplored, reveal } from './visibility';
@@ -37,7 +38,10 @@ type CityCommand =
   | { type: 'buy'; cityId: number }
   | { type: 'setFocus'; cityId: number; focus: Focus }
   | { type: 'toggleTile'; cityId: number; tile: number }
-  | { type: 'cityAttack'; cityId: number; target: number };
+  | { type: 'cityAttack'; cityId: number; target: number }
+  | { type: 'openRoute'; cityId: number; to: number }
+  /** Löst den Handelsweg der Stadt auf, etwa für einen besseren Partner. */
+  | { type: 'closeRoute'; cityId: number };
 
 type DiplomacyCommand =
   | { type: 'declareWar'; on: number }
@@ -220,6 +224,12 @@ function runCity(state: GameState, city: City, cmd: CityCommand, events: GameEve
     }
     case 'cityAttack':
       return cityAttack(state, city, cmd.target, events);
+    case 'openRoute':
+      return openRoute(state, city, cmd.to, events);
+    case 'closeRoute':
+      if (!routeOf(state, city)) return 'Diese Stadt hat keinen Handelsweg.';
+      state.routes = state.routes.filter((r) => r.city !== city.id);
+      return null;
     case 'setFocus':
       city.focus = cmd.focus;
       return null;

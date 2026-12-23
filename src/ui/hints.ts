@@ -1,8 +1,10 @@
+import { suggestEscort, suggestRoute } from '../ai/advisor';
 import { UNITS } from '../data/units';
 import { buyPrice } from '../engine/city';
 import { openPromotions } from '../engine/combat';
 import { canSail, isShip, isWater } from '../engine/sea';
 import type { Command } from '../engine/commands';
+import { ROUTE_COST } from '../engine/trade';
 import type { City, GameState, Unit } from '../engine/state';
 import { getSetting, setSetting } from './settings';
 
@@ -124,6 +126,16 @@ export const HINTS: Hint[] = [
     id: 'krieg',
     text: 'Du bist im Krieg. Am sichersten sind Städte mit einer verschanzten Einheit und einer Stadtmauer. Frieden schließt du im Menü unter „Völker“.',
     when: wars,
+  },
+  {
+    id: 'handel', button: 'Handelsweg', learned: ['openRoute'],
+    text: 'Diese Stadt kann einen Handelsweg eröffnen. Er bringt jede Runde Gold, am meisten mit fernen Städten anderer Völker.',
+    when: (c) => c.next.startsWith('Handelsweg') || (!!c.city && c.game.players[c.player]!.gold >= ROUTE_COST && suggestRoute(c.game, c.city) !== null),
+  },
+  {
+    id: 'geleit', button: 'Handelsweg sichern',
+    text: 'Ein Schiff auf einem deiner Seewege bringt 2 Gold je Runde und verhindert Plünderungen. Dort kann es vor Anker liegen.',
+    when: (c) => ready(c.unit) && isShip(c.unit.type) && suggestEscort(c.game, c.unit) !== null,
   },
   {
     id: 'voelker',

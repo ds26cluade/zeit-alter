@@ -1,6 +1,7 @@
-import { suggestBuild, suggestResearch } from '../ai/advisor';
+import { suggestBuild, suggestResearch, suggestRoute } from '../ai/advisor';
 import { BUILDINGS, BUILD_IDS, PROJECTS, buildDef, isBuilding, isUnit } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
+import { CIVS } from '../data/civs';
 import { WORKS } from '../data/improvements';
 import { ERAS, TECHS, TECH_IDS } from '../data/techs';
 import type { TechId } from '../data/techs';
@@ -9,6 +10,8 @@ import { UNITS } from '../data/units';
 import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
 import { canResearch, techCost, turnsToResearch } from '../engine/research';
 import type { City, GameState } from '../engine/state';
+import { ESCORT_GOLD, ROUTE_COST, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
+import type { RouteOption } from '../engine/trade';
 import { $, dialog, el } from './dom';
 import { rounds } from './format';
 
@@ -86,6 +89,34 @@ export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) =>
     { heading: 'Weitere Möglichkeiten', options: peaceful.map(option) },
     { heading: 'Militär', options: offered.filter(military).map(option) },
   ]);
+}
+
+/** Partner für einen neuen Handelsweg oder der bestehende Weg der Stadt. */
+export function chooseRoute(state: GameState, city: City, act: { open: (to: number) => void; close: () => void }): void {
+  const route = routeOf(state, city);
+  const { gold } = state.players[city.owner]!;
+  if (route) {
+    const to = state.cities.find((c) => c.id === route.to)!;
+    const sea = isSeaRoute(state, route.path);
+    show(`${city.name} handelt mit ${to.name}`, `${routeYield(state, route).gold} Gold je Runde, ${route.path.length} Felder${sea ? ' übers Meer' : ''}${sea && !escortOf(state, route) ? `. Ein Schiff auf dem Weg bringt ${ESCORT_GOLD} Gold mehr.` : ''}`, [
+      { options: [{ name: 'Handelsweg auflösen', right: '', detail: `Danach ist ein anderer Partner möglich, ein neuer Weg kostet wieder ${ROUTE_COST} Gold`, pick: act.close }] },
+    ]);
+    return;
+  }
+  const options = routeOptions(state, city);
+  const tip = suggestRoute(state, city)?.to.id;
+  const option = (o: RouteOption): Option => {
+    const foreign = o.to.owner !== city.owner;
+    return {
+      name: foreign ? `${o.to.name} (${CIVS[state.players[o.to.owner]!.civ].people})` : o.to.name,
+      right: `${o.gold} Gold`,
+      detail: `${o.path.length} Felder${isSeaRoute(state, o.path) ? ' übers Meer' : ''}${o.partner ? `, ${o.to.name} erhält ${o.partner} Gold` : ''}`,
+      tip: o.to.id === tip,
+      disabled: gold < ROUTE_COST,
+      pick: () => act.open(o.to.id),
+    };
+  };
+  show(`Handelsweg für ${city.name}`, `Kostet einmalig ${ROUTE_COST} von ${gold} Gold und bringt danach jede Runde Gold.`, [{ options: options.slice(0, 8).map(option) }]);
 }
 
 /** Was eine Technologie bringt. */

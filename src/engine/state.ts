@@ -12,7 +12,7 @@ import type { WorldId } from '../data/worlds';
 import type { Grid } from './hex';
 import { canSail, isShip, isWater } from './sea';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const LAST_TURN = 150;
 
 export interface Tile {
@@ -99,6 +99,16 @@ export interface Player {
   explored: number[];
 }
 
+/** Handelsweg einer Stadt, höchstens einer je Stadt. Er gehört dem Volk der Stadt `city`. */
+export interface Route {
+  city: number;
+  to: number;
+  /** Felder ohne die eigene Stadt, das letzte ist die Partnerstadt. */
+  path: number[];
+  /** Wurde in der letzten Runde geplündert. */
+  raided: boolean;
+}
+
 /** Verhältnis zweier Völker, `a` ist der kleinere Index. */
 export interface Relation {
   a: number;
@@ -133,6 +143,7 @@ export interface GameState {
   offers: number[];
   units: Unit[];
   cities: City[];
+  routes: Route[];
   nextId: number;
   outcome: Outcome | null;
 }

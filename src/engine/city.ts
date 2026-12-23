@@ -5,6 +5,7 @@ import type { Yields } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { distance, neighbors, withinRange } from './hex';
 import { isHarborSite, isShip, isWater } from './sea';
+import { tradeGold } from './trade';
 import { cityById, playerYields, tileOwner } from './state';
 import type { City, Focus, GameState } from './state';
 
@@ -108,6 +109,7 @@ export function cityYields(state: GameState, city: City): CityYields {
     sum.gold += y.gold;
   }
   if (city.buildings.includes('library')) sum.science += Math.floor(city.pop / 2);
+  sum.gold += tradeGold(state, city);
   const percent = { production: 100, gold: 100, science: 100 };
   for (const b of city.buildings) {
     const { flat, percent: p } = BUILDINGS[b];

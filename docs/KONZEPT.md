@@ -23,7 +23,7 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 **Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3 Zeitalter,
 20 Technologien, 13 Einheiten, 10 Gebäude, 3 Siegwege, automatisches Speichern.
 
-**Bewusst noch nicht enthalten:** Religion, Handelsrouten, Zufriedenheit,
+**Bewusst noch nicht enthalten:** Religion, Zufriedenheit,
 Spionage, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
 
 ## 3. Spielregeln
@@ -80,7 +80,7 @@ Die allererste Partie spielt auf dem Festland.
   geht das fehlende Gold von der Forschung ab.
 - **Kaufen:** Ein Bauauftrag lässt sich für 3 Gold je fehlender Produktion bezahlen und ist nächste Runde fertig.
   Die Große Sternwarte ist davon ausgenommen.
-- **Handel treiben:** Ohne sinnvollen Bauauftrag wandelt eine Stadt 2 Produktion in 1 Gold um.
+- **Waren verkaufen:** Ohne sinnvollen Bauauftrag wandelt eine Stadt 2 Produktion in 1 Gold um.
   Nach der nächsten Technologie fragt sie wieder nach einem Auftrag.
 - **Verteidigung:** 200 Lebenspunkte und ein eigener Fernangriff je Runde mit Reichweite 2. Wer ihn nicht nutzt,
   schießt am Rundenende von selbst. Die Stadtstärke beträgt 13, plus 1 je Technologie, plus ein Fünftel der Stärke
@@ -92,11 +92,11 @@ Die allererste Partie spielt auf dem Festland.
 |---|---|---|---|
 | Palast | – | +3 Produktion, +3 Gold, +2 Forschung; nur Hauptstadt | Start |
 | Kornspeicher | 35 | +2 Nahrung | Töpferei |
-| Hafen | 50 | +1 Nahrung auf jedem Meeresfeld der Stadt; nur am offenen Meer | Seefahrt |
+| Hafen | 50 | +1 Nahrung auf jedem Meeresfeld der Stadt, ein Handelsweg; nur am offenen Meer | Seefahrt |
 | Kaserne | 40 | neue Kampfeinheiten starten mit einer Beförderung | Bronze |
 | Bibliothek | 45 | +1 Forschung je 2 Einwohner | Schrift |
 | Stadtmauer | 45 | +100 Lebenspunkte, +8 Stadtstärke | Mauerwerk |
-| Markt | 60 | +3 Gold, +25 % Gold | Währung |
+| Markt | 60 | +3 Gold, +25 % Gold, ein Handelsweg | Währung |
 | Tempel | 60 | +2 Forschung, Stadtgrenze wächst doppelt so schnell | Philosophie |
 | Werkstatt | 90 | +2 Produktion, +15 % Produktion | Ingenieurwesen |
 | Universität | 110 | +50 % Forschung | Bildung |
@@ -186,8 +186,8 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | | Bildung | Philosophie, Währung | 780 | Universität |
 | | Astronomie | Bildung, Ingenieurwesen | 1400 | Projekt „Große Sternwarte“ |
 
-In 112 simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte auf Festland und Inseln, gewann
-Ägypten 32 %, Rom 28 %, Griechenland 21 % und die Kelten 20 %. Fast alle endeten durch die Große Sternwarte, im Schnitt
+In 224 simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte auf Festland und Inseln, gewann
+Ägypten 29 %, Rom 25 %, Griechenland 24 % und die Kelten 22 %. Fast alle endeten durch die Große Sternwarte, im Schnitt
 um Runde 136.
 
 ### 3.8 Sieg
@@ -222,9 +222,25 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 - Baut ein Volk die Große Sternwarte, erklären ihm die anderen bei ausreichender Stärke den Krieg.
 - **Schwierigkeit:** Leicht (−20 %), Normal (gleiche Bedingungen), Schwer (+15 %). Das betrifft Produktion, Gold und
   Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
-  Gegner in der Simulation auf Leicht 27 von 32, auf Normal 14 von 32 und auf Schwer 1 von 32 Partien, je zur Hälfte
+  Gegner in der Simulation auf Leicht 29 von 32, auf Normal 21 von 32 und auf Schwer 0 von 32 Partien, je zur Hälfte
   auf Festland und Inseln.
   Der Bonus wird im Spiel offen angezeigt.
+
+### 3.11 Handel
+
+- **Eröffnen:** Jede Stadt mit Markt oder Hafen darf einen Handelsweg zu einer Partnerstadt eröffnen, für einmalig
+  30 Gold. Einen Händler, den man über die Karte schieben müsste, gibt es nicht.
+- **Partner:** eigene Städte und die anderer Völker, die man kennt und mit denen Frieden herrscht. Der Weg führt über
+  bekanntes Gelände, höchstens 16 Felder weit, mit „Navigation“ 24. Übers Meer braucht er „Seefahrt“.
+- **Ertrag:** 1 Gold je Runde, 1 Gold mehr je 6 Felder und 2 Gold mehr bei einem fremden Volk. Die Partnerstadt erhält
+  halb so viel, abgerundet.
+- **Geleit:** Ein eigenes Schiff auf dem Seeweg bringt 2 Gold mehr und verhindert Plünderungen.
+- **Plündern:** Steht im Krieg eine feindliche Kampfeinheit auf dem Weg, fließt der Ertrag an ihr Volk, bis sie
+  vertrieben ist oder ein Geleitschiff kommt. Der Weg selbst bleibt bestehen.
+- **Ende:** Eine Kriegserklärung beendet den Handel zwischen beiden Völkern, eine Eroberung den Handel der Stadt.
+- **Vorschläge:** Der rote Knopf schlägt nur Wege vor, die sich in höchstens zehn Runden bezahlt machen.
+- **Computervölker** handeln nach denselben Regeln, sichern Seewege, plündern im Krieg und greifen Handelspartner
+  seltener an.
 
 ## 4. Bedienung auf dem iPhone
 
@@ -310,7 +326,7 @@ wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln.
+**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln sowie der Handel.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 

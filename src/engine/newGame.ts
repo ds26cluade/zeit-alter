@@ -37,6 +37,7 @@ export function newGame(seed: number, { civ, rivals, difficulty = 'normal', worl
     offers: [],
     units: [],
     cities: [],
+    routes: [],
     nextId: 1,
     outcome: null,
   };

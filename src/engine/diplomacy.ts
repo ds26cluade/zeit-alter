@@ -2,6 +2,7 @@ import { UNITS } from '../data/units';
 import type { GameEvent } from './events';
 import { relation } from './state';
 import type { GameState } from './state';
+import { closeRoutes, tradesWith } from './trade';
 import { visibleTiles } from './visibility';
 
 const TRUCE = 10;
@@ -50,6 +51,7 @@ export function declareWar(state: GameState, by: number, on: number, events: Gam
   r.since = state.turn;
   state.offers = state.offers.filter((o) => o !== by && o !== on);
   events.push({ type: 'warDeclared', by, on });
+  closeRoutes(state, tradesWith(state, by, on), 'war', events);
 }
 
 export function makePeace(state: GameState, a: number, b: number, events: GameEvent[]): void {
