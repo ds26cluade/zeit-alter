@@ -21,7 +21,7 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 ## 2. Umfang der ersten Version
 
 **Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3 oder 5 Zeitalter,
-31 Technologien, 20 Einheiten, 18 Gebäude, 3 Siegwege, automatisches Speichern.
+32 Technologien, 21 Einheiten, 18 Gebäude, 3 Siegwege, automatisches Speichern.
 
 **Bewusst noch nicht enthalten:** Religion, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
 
@@ -116,6 +116,7 @@ Pro Feld stehen höchstens eine Kampf- und eine zivile Einheit.
 |---|---|---|---|---|---|
 | Siedler | 40 und 1 Einwohner | – | – | 2 | Start |
 | Arbeiter | 30 | – | – | 2 | Start |
+| Pionier | 35 | – | – | 3 | Straßenbau |
 | Kundschafter | 15 | 10 | – | 3 | Start |
 | Krieger | 20 | 20 | – | 2 | Start |
 | Bogenschütze | 28 | 15 | 25 | 2 | Bogenschießen |
@@ -177,7 +178,7 @@ Für ein Heer braucht man trotzdem eine Flotte.
 - Galeeren greifen nur Ziele auf dem Wasser an. Koggen beschießen mit Reichweite 2 auch Küsten und Städte.
 - Städte einnehmen können nur Nahkämpfer zu Land, notfalls direkt vom Wasser aus.
 
-### 3.6 Arbeiter
+### 3.6 Arbeiter, Pioniere und Straßen
 
 | Arbeit | Runden | Wirkung | Wo |
 |---|---|---|---|
@@ -185,10 +186,21 @@ Für ein Heer braucht man trotzdem eine Flotte.
 | Mine | 5 | +1 Produktion | Hügel |
 | Weide | 4 | +1 Produktion | Pferde |
 | Wald roden | 3 | einmalig 20 Produktion für die Stadt | Wald |
-| Straße | 2 | halbe Bewegungskosten zwischen Straßenfeldern | überall außer in fremdem Gebiet |
+| Straße | 2, Pionier 1 | halbe Bewegungskosten zwischen Straßenfeldern | überall außer in fremdem Gebiet |
 
 Alles außer Straßen geht nur im eigenen Gebiet. Arbeiter lassen sich pro Auftrag steuern oder arbeiten
 automatisch. Automatische Arbeiter lassen den Wald stehen.
+
+**Pioniere** gibt es ab „Straßenbau“. Sie sind zivil, so schnell wie Kundschafter und können dreierlei:
+
+- **Straße hierher bauen:** Man tippt auf ein Feld oder eine eigene Stadt, der Pionier baut die ganze Straße dorthin, ein
+  Feld je Runde. Sie nutzt vorhandene Straßen mit und führt nur über bekanntes Land, nicht durch fremdes Gebiet.
+- **Städte verbinden:** Er schließt nach und nach alle eigenen Städte derselben Landmasse an die Hauptstadt an.
+- **Erkunden:** Er deckt die Karte von selbst auf, bis ein Feind auftaucht oder nichts Erreichbares mehr fehlt. Das können
+  auch Kundschafter.
+
+Vor Feinden flieht ein bauender Pionier in die nächste Stadt und macht danach weiter. Computervölker verbinden ihre Städte
+nach denselben Regeln. Straßen darf jeder benutzen, auch ein Angreifer.
 
 ### 3.7 Technologien
 
@@ -202,8 +214,9 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | | Schrift | Töpferei | 40 | Bibliothek |
 | | Bronze | Bergbau | 40 | Speerkämpfer, Kaserne |
 | | Seefahrt | Töpferei | 45 | Fahrt übers Meer (Kampfeinheiten mit Geleit), Galeere, Hafen |
+| | Straßenbau | Bergbau | 45 | Pionier, Straße |
 | Klassik | Mauerwerk | Bergbau | 110 | Stadtmauer, Theater |
-| | Reiten | Tierzucht | 130 | Reiter, Straße |
+| | Reiten | Tierzucht | 130 | Reiter |
 | | Eisen | Bronze | 150 | Schwertkämpfer, Eisen sichtbar |
 | | Währung | Schrift | 140 | Markt |
 | | Philosophie | Schrift | 160 | Tempel |

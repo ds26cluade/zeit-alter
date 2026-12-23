@@ -196,6 +196,7 @@ function enter(state: GameState, unit: Unit, tile: number, events: GameEvent[]):
   for (const u of others) {
     const loser = u.owner;
     events.push({ type: 'unitCaptured', unitId: u.id, unit: u.type, from: loser, by: unit.owner });
+    delete u.task;
     Object.assign(u, { type: 'worker', owner: unit.owner, goto: null, work: null, auto: false, resting: false, moves: 0 } satisfies Partial<Unit>);
     checkElimination(state, loser, unit.owner, events);
   }

@@ -16,6 +16,7 @@ import { researchOptions } from '../engine/research';
 import { LENGTHS } from '../data/lengths';
 import { atWar, knownResource, lastTurn, moveCost, playerYields, possibleWorks } from '../engine/state';
 import type { City, GameState, Spy, Unit } from '../engine/state';
+import { nextLink } from '../engine/roads';
 import { missionChance, spiesOf, spyObstacle, stealable } from '../engine/spies';
 import { ROUTE_COST, escortOf, isSeaRoute, routeOptions } from '../engine/trade';
 import type { RouteOption } from '../engine/trade';
@@ -26,7 +27,7 @@ import { hostilesNear } from '../engine/units';
  * und die Computervölker folgen ihnen. Sie nutzen nur, was das jeweilige Volk sehen kann.
  */
 const PEACEFUL: TechId[] = [
-  'toepferei', 'bergbau', 'schrift', 'tierzucht', 'bronze', 'waehrung', 'philosophie', 'seefahrt', 'bildung', 'mauerwerk',
+  'toepferei', 'bergbau', 'schrift', 'tierzucht', 'bronze', 'waehrung', 'strassenbau', 'philosophie', 'seefahrt', 'bildung', 'mauerwerk',
   'mathematik', 'ingenieurwesen', 'astronomie', 'buchdruck', 'bankwesen', 'reiten', 'eisen', 'bogenschiessen', 'mechanik', 'schiesspulver',
   'metallguss', 'dampfkraft', 'medizin', 'eisenbahn', 'elektrizitaet', 'rittertum', 'navigation', 'waffentechnik', 'hochseefahrt', 'stahl',
 ];
@@ -176,6 +177,10 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
     && possibleWorks(state, owner, i).some((w) => w !== 'road' && w !== 'clear')).length;
   if (workers < cities.length * 0.7 && jobs > 2 * workers) return 'worker';
 
+  // Ein Pionier genügt, um nach und nach alle Städte zu verbinden.
+  if (can('pioneer') && cities.length > 2 && city.buildings.length > 1 && lastTurn(state) - state.turn > 40
+    && !units.some((u) => u.type === 'pioneer') && !planned((id) => id === 'pioneer') && nextLink(state, owner)) return 'pioneer';
+
   // Kurz bevor eine größere Stadt an ihre Grenze stößt, sorgt sie für ihre Einwohner.
   const comfort = city.pop >= 5 && mood(state, city) <= 1 ? COMFORT.find(can) : undefined;
   if (comfort) return comfort;
@@ -210,20 +215,6 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
     if (units.filter((u) => u.type === 'warrior').length + planned((id) => id === 'warrior') < cities.length) return 'warrior';
   }
   return 'trade';
-}
-
-/** Am schnellsten erreichbares Feld, von dem aus es Unbekanntes zu entdecken gibt. */
-export function suggestScouting(state: GameState, unit: Unit): number | null {
-  const { explored } = state.players[unit.owner]!;
-  let best: number | null = null;
-  let bestCost = Infinity;
-  for (const [i, cost] of reachEver(state, unit, true)) {
-    if (i === unit.pos || cost > bestCost || (cost === bestCost && i > best!)) continue;
-    if (neighbors(state.map, i).every((n) => explored[n] === 1)) continue;
-    best = i;
-    bestCost = cost;
-  }
-  return best;
 }
 
 /** In so vielen Runden soll ein Handelsweg seine Kosten einbringen. */

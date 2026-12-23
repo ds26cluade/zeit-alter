@@ -36,7 +36,7 @@ export interface Hint {
 
 const own = (c: HintContext) => c.game.cities.filter((x) => x.owner === c.player);
 const wars = (c: HintContext) => c.game.relations.some((r) => r.war && (r.a === c.player || r.b === c.player));
-const ready = (u: Unit | null): u is Unit => !!u && u.moves > 0 && u.goto === null && !u.work && !u.auto;
+const ready = (u: Unit | null): u is Unit => !!u && u.moves > 0 && u.goto === null && !u.work && !u.auto && !u.task;
 
 const nearWater = (game: GameState, tile: number): boolean => neighbors(game.map, tile).some((i) => isWater(game.map.tiles[i]!));
 
@@ -121,6 +121,16 @@ export const HINTS: Hint[] = [
     id: 'arbeiter', button: 'Automatisch', learned: ['automate'],
     text: 'Arbeiter verbessern die Felder um deine Städte. Mit „Automatisch“ suchen sie sich ihre Arbeit selbst.',
     when: (c) => ready(c.unit) && c.unit.type === 'worker',
+  },
+  {
+    id: 'pionier', button: 'Städte verbinden', learned: ['automate', 'buildRoad'],
+    text: 'Pioniere bauen Straßen, auf denen alle doppelt so weit kommen. Tippe auf ein Ziel, oder lass sie deine Städte von selbst verbinden.',
+    when: (c) => ready(c.unit) && c.unit.type === 'pioneer' && !c.pending,
+  },
+  {
+    id: 'erkunden', button: 'Erkunden', learned: ['explore'],
+    text: 'Mit „Erkunden“ zieht der Kundschafter von selbst los, bis er Feinde sieht oder nichts mehr zu entdecken ist.',
+    when: (c) => ready(c.unit) && c.unit.type === 'scout' && !c.pending && c.game.turn >= 3,
   },
   {
     id: 'verschanzen', button: 'Verschanzen', learned: ['restUnit'],

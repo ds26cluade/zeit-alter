@@ -63,7 +63,8 @@ function buildDetail(id: BuildId): string {
   if (isBuilding(id)) return BUILDINGS[id].effect;
   if (!isUnit(id)) return PROJECTS[id].effect;
   if (id === 'settler') return 'Gründet eine Stadt, kostet 1 Einwohner';
-  if (id === 'worker') return 'Verbessert Felder und baut Straßen';
+  if (id === 'worker') return 'Verbessert die Felder um deine Städte';
+  if (id === 'pioneer') return 'Baut Straßen über weite Strecken und erkundet';
   const u = UNITS[id];
   const bonus = id === 'spearman' ? ', +10 gegen Reiter' : u.siege ? ', +10 gegen Städte' : '';
   return `Stärke ${u.strength}${u.ranged ? `, Fernkampf ${u.ranged}` : ''}, Bewegung ${u.moves}${bonus}`;

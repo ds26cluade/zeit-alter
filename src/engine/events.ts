@@ -19,6 +19,12 @@ export type GameEvent =
   | { type: 'built'; cityId: number; item: BuildId }
   | { type: 'techDone'; player: number; tech: TechId }
   | { type: 'workDone'; unitId: number; kind: WorkId; tile: number }
+  /** Eine in Auftrag gegebene Straße ist vollständig. */
+  | { type: 'roadDone'; unitId: number; owner: number; tile: number }
+  /** Der automatische Pionier findet keine Stadt mehr, die er anschließen könnte. */
+  | { type: 'citiesLinked'; unitId: number; owner: number }
+  /** Es gibt nichts Erreichbares mehr zu entdecken. */
+  | { type: 'explored'; unitId: number; owner: number }
   | { type: 'goalStarted'; player: number; cityId: number }
   /** Angriff einer Einheit oder Stadt. Die Lebenspunkte gelten nach dem Kampf. */
   | {

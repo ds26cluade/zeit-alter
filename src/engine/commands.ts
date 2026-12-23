@@ -12,6 +12,8 @@ import type { GameEvent } from './events';
 import { withinRange } from './hex';
 import { findPath } from './path';
 import { canResearch } from './research';
+import { canExplore, runOrders, suggestScouting } from './orders';
+import { nextLink, roadObstacle } from './roads';
 import { callHome, sendSpy } from './spies';
 import { possibleWorks, relation } from './state';
 import type { City, Focus, GameState, PromotionId, Unit } from './state';
@@ -20,7 +22,7 @@ import { settleTurn } from './turn';
 import { upgradeUnit } from './upgrade';
 import { march } from './units';
 import { markExplored, reveal } from './visibility';
-import { runAuto, startWork } from './worker';
+import { startWork } from './worker';
 
 export type { GameEvent } from './events';
 
@@ -32,7 +34,11 @@ type UnitCommand =
   | { type: 'cancelOrder'; unitId: number }
   | { type: 'foundCity'; unitId: number }
   | { type: 'work'; unitId: number; kind: WorkId }
+  /** Arbeiter suchen sich Arbeit, Pioniere verbinden die eigenen Städte. */
   | { type: 'automate'; unitId: number }
+  /** Baut von hier bis zum Ziel eine Straße. */
+  | { type: 'buildRoad'; unitId: number; target: number }
+  | { type: 'explore'; unitId: number }
   /** Greift ein Feld an und zieht vorher in Reichweite. */
   | { type: 'attack'; unitId: number; target: number }
   | { type: 'promote'; unitId: number; promotion: PromotionId }
@@ -184,15 +190,32 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       startWork(unit, cmd.kind);
       return null;
     case 'automate':
-      if (unit.type !== 'worker') return 'Das können nur Arbeiter.';
+      if (unit.type !== 'worker' && unit.type !== 'pioneer') return 'Das können nur Arbeiter und Pioniere.';
+      if (unit.type === 'pioneer' && !nextLink(state, unit.owner)) return 'Alle erreichbaren Städte sind verbunden.';
       clearOrders(unit);
       unit.auto = true;
-      runAuto(state, unit, events);
+      runOrders(state, unit, events);
+      return null;
+    case 'buildRoad': {
+      const obstacle = state.map.tiles[cmd.target] ? roadObstacle(state, unit, cmd.target) : 'Dorthin führt kein Landweg.';
+      if (obstacle) return obstacle;
+      clearOrders(unit);
+      unit.task = { kind: 'road', from: unit.pos, to: cmd.target };
+      runOrders(state, unit, events);
+      return null;
+    }
+    case 'explore':
+      if (!canExplore(unit)) return 'Das können nur Kundschafter und Pioniere.';
+      if (suggestScouting(state, unit) === null) return 'Hier gibt es nichts mehr zu entdecken.';
+      clearOrders(unit);
+      unit.task = { kind: 'explore' };
+      runOrders(state, unit, events);
       return null;
   }
 }
 
 function clearOrders(unit: Unit): void {
+  delete unit.task;
   unit.goto = null;
   unit.skipped = unit.resting = unit.auto = false;
   unit.work = null;

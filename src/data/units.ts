@@ -2,7 +2,7 @@ import type { ResourceId } from './terrain';
 import type { TechId } from './techs';
 
 export type UnitTypeId =
-  | 'settler' | 'worker' | 'scout' | 'warrior' | 'archer' | 'spearman'
+  | 'settler' | 'worker' | 'pioneer' | 'scout' | 'warrior' | 'archer' | 'spearman'
   | 'horseman' | 'swordsman' | 'catapult' | 'crossbow' | 'knight'
   | 'galley' | 'cog'
   | 'musketeer' | 'dragoon' | 'cannon' | 'frigate' | 'rifleman' | 'artillery' | 'ironclad';
@@ -31,6 +31,7 @@ export interface UnitDef {
 export const UNITS: Record<UnitTypeId, UnitDef> = {
   settler: { name: 'Siedler', cost: 40, moves: 2, sight: 2, civil: true, strength: 0 },
   worker: { name: 'Arbeiter', cost: 30, moves: 2, sight: 2, civil: true, strength: 0 },
+  pioneer: { name: 'Pionier', cost: 35, moves: 3, sight: 2, civil: true, strength: 0, tech: 'strassenbau' },
   scout: { name: 'Kundschafter', cost: 15, moves: 3, sight: 2, strength: 10 },
   warrior: { name: 'Krieger', cost: 20, moves: 2, sight: 2, strength: 20, next: 'swordsman' },
   archer: { name: 'Bogenschütze', cost: 28, moves: 2, sight: 2, strength: 15, ranged: 25, tech: 'bogenschiessen', next: 'crossbow' },

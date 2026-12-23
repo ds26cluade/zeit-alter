@@ -7,6 +7,7 @@ import type { GameEvent } from './events';
 import { neighbors } from './hex';
 import { canGrow, mood } from './mood';
 import { learnTech, techCost } from './research';
+import { runOrders } from './orders';
 import { fullMoves } from './sea';
 import { advanceSpies } from './spies';
 import { lastTurn, score } from './state';
@@ -14,7 +15,7 @@ import type { City, GameState } from './state';
 import { plunderRoutes } from './trade';
 import { addUnit, freeSpot, march } from './units';
 import { markExplored } from './visibility';
-import { advanceWork, runAuto } from './worker';
+import { advanceWork } from './worker';
 
 /** Verrechnet die Erträge aller Völker und beginnt die nächste Runde. */
 export function settleTurn(state: GameState, events: GameEvent[]): void {
@@ -53,8 +54,8 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
   }
   for (const u of state.units) {
     if (u.goto !== null) march(state, u, events);
-    // Automatische Arbeiter der Computervölker ziehen hier genauso wie die des Menschen.
-    runAuto(state, u, events);
+    // Automatische Arbeiter und Pioniere der Computervölker ziehen hier genauso wie die des Menschen.
+    runOrders(state, u, events);
   }
   for (const c of state.cities) {
     const restless = mood(state, c) < 0;

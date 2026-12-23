@@ -166,7 +166,7 @@ test('Grenzen wachsen bis Umkreis 3 und nicht weiter', () => {
 describe('Arbeiter', () => {
   const withWorker = () => {
     const s = capital();
-    s.players[0]!.techs.push('bergbau', 'tierzucht', 'reiten');
+    s.players[0]!.techs.push('bergbau', 'tierzucht', 'strassenbau');
     const worker = addUnit(s, 'worker', 0, only(s).pos + 1);
     return { s, id: worker.id, tile: worker.pos };
   };

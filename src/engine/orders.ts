@@ -1,0 +1,82 @@
+import type { GameEvent } from './events';
+import { neighbors } from './hex';
+import { findPath, reachEver } from './path';
+import { nextLink, openSites } from './roads';
+import type { GameState, Unit } from './state';
+import { march } from './units';
+import { flee, runWorker, startWork } from './worker';
+
+/** Einheiten, die von selbst erkunden können. */
+export const canExplore = (unit: Unit): boolean => unit.type === 'scout' || unit.type === 'pioneer';
+
+/** Am schnellsten erreichbares Feld, von dem aus es Unbekanntes zu entdecken gibt. */
+export function suggestScouting(state: GameState, unit: Unit): number | null {
+  const { explored } = state.players[unit.owner]!;
+  let best: number | null = null;
+  let bestCost = Infinity;
+  for (const [i, cost] of reachEver(state, unit, true)) {
+    if (i === unit.pos || cost > bestCost || (cost === bestCost && i > best!)) continue;
+    if (neighbors(state.map, i).every((n) => explored[n] === 1)) continue;
+    best = i;
+    bestCost = cost;
+  }
+  return best;
+}
+
+/** Setzt laufende Aufträge fort: automatische Arbeiter, Straßenbau und Erkundung. */
+export function runOrders(state: GameState, unit: Unit, events: GameEvent[]): void {
+  if (unit.task?.kind === 'explore') explore(state, unit, events);
+  else if (unit.type === 'pioneer') pave(state, unit, events);
+  else runWorker(state, unit, events);
+}
+
+function explore(state: GameState, unit: Unit, events: GameEvent[]): void {
+  while (unit.moves > 0 && unit.task) {
+    const target = suggestScouting(state, unit);
+    if (target === null) {
+      delete unit.task;
+      events.push({ type: 'explored', unitId: unit.id, owner: unit.owner });
+      return;
+    }
+    const before = events.length;
+    unit.goto = target;
+    march(state, unit, events);
+    unit.goto = null;
+    // Ein Feind oder ein versperrter Weg beendet die Erkundung, dann entscheidet der Spieler.
+    if (events.slice(before).some((e) => e.type === 'orderBlocked')) delete unit.task;
+  }
+}
+
+/** Pionier: zum nächsten offenen Feld der Straße gehen und dort bauen, ein Feld je Runde. */
+function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
+  if ((!unit.auto && !unit.task) || unit.work) return;
+  if (flee(state, unit, events)) return;
+  const link = unit.auto ? nextLink(state, unit.owner) : null;
+  const road = unit.task?.kind === 'road' ? unit.task : link;
+  if (!road) {
+    unit.auto = false;
+    events.push({ type: 'citiesLinked', unitId: unit.id, owner: unit.owner });
+    return;
+  }
+  const sites = openSites(state, unit, road.from, road.to);
+  if (sites && !sites.length) {
+    delete unit.task;
+    events.push({ type: 'roadDone', unitId: unit.id, owner: unit.owner, tile: road.to });
+    return;
+  }
+  const site = sites?.find((i) => i === unit.pos || findPath(state, unit, i));
+  if (site === undefined) {
+    // Automatische Pioniere warten, bis das Feld frei ist, andere fragen nach.
+    if (unit.auto) return;
+    delete unit.task;
+    events.push({ type: 'orderBlocked', unitId: unit.id, owner: unit.owner, reason: 'terrain' });
+    return;
+  }
+  if (site !== unit.pos && unit.moves > 0) {
+    unit.goto = site;
+    march(state, unit, events);
+    unit.goto = null;
+  }
+  // Der letzte Schritt darf alle Bewegungspunkte kosten, sonst stünde er im Wald jede zweite Runde still.
+  if (unit.pos === site) startWork(unit, 'road');
+}

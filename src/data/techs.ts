@@ -1,5 +1,5 @@
 export type TechId =
-  | 'ackerbau' | 'toepferei' | 'tierzucht' | 'bogenschiessen' | 'bergbau' | 'schrift' | 'bronze' | 'seefahrt'
+  | 'ackerbau' | 'toepferei' | 'tierzucht' | 'bogenschiessen' | 'bergbau' | 'schrift' | 'bronze' | 'seefahrt' | 'strassenbau'
   | 'mauerwerk' | 'reiten' | 'eisen' | 'waehrung' | 'philosophie' | 'mathematik'
   | 'ingenieurwesen' | 'rittertum' | 'mechanik' | 'navigation' | 'bildung' | 'astronomie'
   | 'buchdruck' | 'schiesspulver' | 'bankwesen' | 'metallguss' | 'hochseefahrt'
@@ -23,6 +23,7 @@ export const TECHS: Record<TechId, TechDef> = {
   schrift: { name: 'Schrift', era: 0, cost: 40, needs: ['toepferei'] },
   bronze: { name: 'Bronze', era: 0, cost: 40, needs: ['bergbau'] },
   seefahrt: { name: 'Seefahrt', era: 0, cost: 45, needs: ['toepferei'] },
+  strassenbau: { name: 'Straßenbau', era: 0, cost: 45, needs: ['bergbau'] },
   mauerwerk: { name: 'Mauerwerk', era: 1, cost: 110, needs: ['bergbau'] },
   reiten: { name: 'Reiten', era: 1, cost: 130, needs: ['tierzucht'] },
   eisen: { name: 'Eisen', era: 1, cost: 150, needs: ['bronze'] },

@@ -55,6 +55,7 @@ const isState = shape({
   units: list(shape({
     id: num, type: key(UNITS), owner: index, pos: tile, hp: num, moves: nonNegative, goto: orNull(tile),
     skipped: bool, resting: bool, auto: bool, work: orNull(shape({ kind: key(WORKS), left: num })),
+    task: optional((v) => (isObj(v) && v.kind === 'road' ? shape({ kind: key({ road: 1 }), from: tile, to: tile }) : shape({ kind: key({ explore: 1 }) }))(v)),
     xp: nonNegative, dug: nonNegative, acted: bool, promotions: unique(key({ attack: 1, defense: 1, healing: 1 })),
   })),
   cities: list(shape({
@@ -77,7 +78,8 @@ function upgrade(data: unknown): unknown {
   if (data.version === 5) return upgrade({ ...data, version: 6, routes: [] });
   if (data.version === 6) return upgrade({ ...data, version: 7, length: 'short' });
   if (data.version === 7) return upgrade(addMood(data));
-  if (data.version === 8) return { ...data, version: 9, spies: [] };
+  if (data.version === 8) return upgrade({ ...data, version: 9, spies: [] });
+  if (data.version === 9) return addPaving(data);
   return data;
 }
 
@@ -86,6 +88,11 @@ const each = (v: unknown, fn: (o: Obj) => Obj) => (Array.isArray(v) ? v.map((o) 
 /** Wer eine Stadt früher erobert hat, gilt als Gründer, außer bei Hauptstädten. */
 const addMood = (data: Obj): Obj => ({
   ...data, version: 8, cities: each(data.cities, (c) => ({ founder: c.capitalOf ?? c.owner, taken: null, restless: false })),
+});
+
+/** Straßen gehörten früher zu „Reiten“. Wer es beherrscht, behält sie. */
+const addPaving = (data: Obj): Obj => ({
+  ...data, version: 10, players: each(data.players, (p) => (Array.isArray(p.techs) && p.techs.includes('reiten') ? { techs: [...p.techs, 'strassenbau'] } : {})),
 });
 
 /** Partien aus Etappe 2 laufen ohne Gegner weiter. */

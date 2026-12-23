@@ -16,7 +16,7 @@ import type { WorldId } from '../data/worlds';
 import type { Grid } from './hex';
 import { canSail, isShip, isWater } from './sea';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export interface Tile {
   terrain: TerrainId;
@@ -48,8 +48,10 @@ export interface Unit {
   resting: boolean;
   /** Laufender Auftrag eines Arbeiters. */
   work: { kind: WorkId; left: number } | null;
-  /** Arbeiter sucht sich seine Aufträge selbst. */
+  /** Arbeiter sucht sich seine Aufträge selbst, ein Pionier verbindet die eigenen Städte. */
   auto: boolean;
+  /** Auftrag über mehrere Runden: eine Straße bauen oder die Karte erkunden. */
+  task?: { kind: 'road'; from: number; to: number } | { kind: 'explore' };
   xp: number;
   promotions: PromotionId[];
   /** Runden in Verschanzung, höchstens 2. */
@@ -239,7 +241,7 @@ export const atWar = (state: GameState, a: number, b: number): boolean => !!rela
 
 /** Einheit wartet noch auf eine Entscheidung. */
 export function needsOrders(u: Unit): boolean {
-  return u.moves > 0 && !u.skipped && !u.resting && !u.auto && u.goto === null && u.work === null;
+  return u.moves > 0 && !u.skipped && !u.resting && !u.auto && !u.task && u.goto === null && u.work === null;
 }
 
 /** Auf jedem Feld ist Platz für eine Kampf- und eine zivile Einheit. */

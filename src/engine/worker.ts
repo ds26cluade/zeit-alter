@@ -8,8 +8,11 @@ import { cityById, possibleWorks } from './state';
 import type { GameState, Unit } from './state';
 import { hostilesNear, march } from './units';
 
+/** Pioniere bauen Straßen doppelt so schnell wie Arbeiter. */
+const workTurns = (unit: Unit, kind: WorkId): number => (kind === 'road' && unit.type === 'pioneer' ? 1 : WORKS[kind].turns);
+
 export function startWork(unit: Unit, kind: WorkId): void {
-  unit.work = { kind, left: WORKS[kind].turns };
+  unit.work = { kind, left: workTurns(unit, kind) };
   unit.goto = null;
   unit.resting = false;
 }
@@ -50,24 +53,25 @@ export function chooseJob(state: GameState, unit: Unit): { tile: number; kind: W
   return jobs.find((j) => j.tile === unit.pos || findPath(state, unit, j.tile)) ?? null;
 }
 
-/** Automatischer Arbeiter: Auftrag suchen, hingehen, anfangen. */
-export function runAuto(state: GameState, unit: Unit, events: GameEvent[]): void {
-  if (!unit.auto || unit.moves <= 0) return;
-  // Vor Feinden in die nächste Stadt fliehen.
-  if (hostilesNear(state, unit.owner, unit.pos, 2).length) {
-    unit.work = null;
-    const refuge = state.cities
-      .filter((c) => c.owner === unit.owner && c.pos !== unit.pos)
-      .sort((a, b) => distance(state.map, a.pos, unit.pos) - distance(state.map, b.pos, unit.pos))
-      .find((c) => findPath(state, unit, c.pos));
-    if (refuge) {
-      unit.goto = refuge.pos;
-      march(state, unit, events);
-      unit.goto = null;
-    }
-    return;
+/** Vor Feinden in die nächste Stadt fliehen. Liefert `true`, wenn Gefahr besteht. */
+export function flee(state: GameState, unit: Unit, events: GameEvent[]): boolean {
+  if (!hostilesNear(state, unit.owner, unit.pos, 2).length) return false;
+  unit.work = null;
+  const refuge = state.cities
+    .filter((c) => c.owner === unit.owner && c.pos !== unit.pos)
+    .sort((a, b) => distance(state.map, a.pos, unit.pos) - distance(state.map, b.pos, unit.pos))
+    .find((c) => findPath(state, unit, c.pos));
+  if (refuge) {
+    unit.goto = refuge.pos;
+    march(state, unit, events);
+    unit.goto = null;
   }
-  if (unit.work) return;
+  return true;
+}
+
+/** Automatischer Arbeiter: Auftrag suchen, hingehen, anfangen. */
+export function runWorker(state: GameState, unit: Unit, events: GameEvent[]): void {
+  if (!unit.auto || unit.moves <= 0 || flee(state, unit, events) || unit.work) return;
   const job = chooseJob(state, unit);
   if (!job) return;
   if (job.tile !== unit.pos) {

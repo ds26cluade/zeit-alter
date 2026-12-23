@@ -69,6 +69,15 @@ const GLYPHS: Record<UnitTypeId, (c: Ctx) => void> = {
     lines(c, 3.2, [0, -4, 0, 11]);
     c.restore();
   },
+  pioneer: (c) => {
+    // Spaten mit Quergriff
+    c.save();
+    c.rotate(Math.PI / 5);
+    lines(c, 2.6, [-3.6, -12, 3.6, -12], [0, -12, 0, 1]);
+    poly(c, [-5, 0, 5, 0, 5, 6, 0, 13, -5, 6], true);
+    c.fill();
+    c.restore();
+  },
   scout: (c) => {
     // Kompassnadel
     c.save();
