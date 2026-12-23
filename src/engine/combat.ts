@@ -5,7 +5,7 @@ import { distance } from './hex';
 import { movesLeftAt } from './path';
 import { Rng } from './rng';
 import { SEA_PENALTY, isAfloat, isShip, isWater } from './sea';
-import { atWar, cityAt } from './state';
+import { atWar, cityAt, techLevel } from './state';
 import type { City, GameState, PromotionId, Unit } from './state';
 import { march } from './units';
 import { closeRoutes } from './trade';
@@ -15,7 +15,6 @@ import { reveal, visibleTiles } from './visibility';
 const SPREAD = 0.15;
 const RANGE = 2;
 const PROMOTION_BONUS = 5;
-const MOUNTED = new Set(['horseman', 'knight']);
 
 export const PROMOTIONS: Record<PromotionId, { name: string; effect: string }> = {
   attack: { name: 'Angriff', effect: '+5 beim Angreifen' },
@@ -36,19 +35,19 @@ const garrison = (state: GameState, city: City): Unit | undefined =>
 /** Verteidigungsstärke: Grundwert, Technologien, Mauer und ein Fünftel der Besatzung. */
 export function cityStrength(state: GameState, city: City): number {
   const guard = garrison(state, city);
-  return 13 + state.players[city.owner]!.techs.length + (city.buildings.includes('walls') ? 8 : 0)
+  return 13 + techLevel(state.players[city.owner]!) + (city.buildings.includes('walls') ? 8 : 0)
     + (guard ? Math.round(UNITS[guard.type].strength / 5) : 0);
 }
 
-const cityFire = (state: GameState, city: City): number => 10 + state.players[city.owner]!.techs.length;
+const cityFire = (state: GameState, city: City): number => 10 + techLevel(state.players[city.owner]!);
 
 function attackStrength(state: GameState, u: Unit, against: Unit | City, from: number): number {
   const def = UNITS[u.type];
   let s = def.ranged ?? def.strength;
   if (u.promotions.includes('attack')) s += PROMOTION_BONUS;
   if (!isShip(u.type) && isWater(state.map.tiles[from]!)) s -= SEA_PENALTY;
-  if (u.type === 'catapult' && 'pop' in against) s += 10;
-  if (u.type === 'spearman' && 'type' in against && MOUNTED.has(against.type)) s += 10;
+  if (def.siege && 'pop' in against) s += 10;
+  if (u.type === 'spearman' && 'type' in against && UNITS[against.type].mounted) s += 10;
   return s;
 }
 
@@ -57,7 +56,7 @@ function defenseStrength(state: GameState, u: Unit, against: Unit | City): numbe
   let s = UNITS[u.type].strength + 3 * u.dug - (isAfloat(state.map, u) ? SEA_PENALTY : 0);
   if (t.forest || t.terrain === 'hill') s += 3;
   if (u.promotions.includes('defense')) s += PROMOTION_BONUS;
-  if (u.type === 'spearman' && 'type' in against && MOUNTED.has(against.type)) s += 10;
+  if (u.type === 'spearman' && 'type' in against && UNITS[against.type].mounted) s += 10;
   return s;
 }
 

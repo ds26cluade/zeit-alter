@@ -1,13 +1,15 @@
 export type TechId =
   | 'ackerbau' | 'toepferei' | 'tierzucht' | 'bogenschiessen' | 'bergbau' | 'schrift' | 'bronze' | 'seefahrt'
   | 'mauerwerk' | 'reiten' | 'eisen' | 'waehrung' | 'philosophie' | 'mathematik'
-  | 'ingenieurwesen' | 'rittertum' | 'mechanik' | 'navigation' | 'bildung' | 'astronomie';
+  | 'ingenieurwesen' | 'rittertum' | 'mechanik' | 'navigation' | 'bildung' | 'astronomie'
+  | 'buchdruck' | 'schiesspulver' | 'bankwesen' | 'metallguss' | 'hochseefahrt'
+  | 'dampfkraft' | 'medizin' | 'eisenbahn' | 'waffentechnik' | 'stahl' | 'elektrizitaet';
 
-export const ERAS = ['Antike', 'Klassik', 'Mittelalter'] as const;
+export const ERAS = ['Antike', 'Klassik', 'Mittelalter', 'Renaissance', 'Industriezeitalter'] as const;
 
 export interface TechDef {
   name: string;
-  era: 0 | 1 | 2;
+  era: 0 | 1 | 2 | 3 | 4;
   cost: number;
   needs: TechId[];
 }
@@ -33,6 +35,17 @@ export const TECHS: Record<TechId, TechDef> = {
   navigation: { name: 'Navigation', era: 2, cost: 560, needs: ['mathematik', 'seefahrt'] },
   bildung: { name: 'Bildung', era: 2, cost: 780, needs: ['philosophie', 'waehrung'] },
   astronomie: { name: 'Astronomie', era: 2, cost: 1400, needs: ['bildung', 'ingenieurwesen'] },
+  buchdruck: { name: 'Buchdruck', era: 3, cost: 1500, needs: ['bildung'] },
+  schiesspulver: { name: 'Schießpulver', era: 3, cost: 1500, needs: ['mechanik', 'ingenieurwesen'] },
+  bankwesen: { name: 'Bankwesen', era: 3, cost: 1500, needs: ['bildung'] },
+  metallguss: { name: 'Metallguss', era: 3, cost: 1700, needs: ['schiesspulver'] },
+  hochseefahrt: { name: 'Hochseefahrt', era: 3, cost: 1500, needs: ['navigation', 'astronomie'] },
+  dampfkraft: { name: 'Dampfkraft', era: 4, cost: 2400, needs: ['metallguss', 'buchdruck'] },
+  medizin: { name: 'Medizin', era: 4, cost: 2400, needs: ['buchdruck', 'astronomie'] },
+  eisenbahn: { name: 'Eisenbahn', era: 4, cost: 2600, needs: ['dampfkraft', 'bankwesen'] },
+  waffentechnik: { name: 'Waffentechnik', era: 4, cost: 2400, needs: ['dampfkraft'] },
+  stahl: { name: 'Stahl', era: 4, cost: 2600, needs: ['waffentechnik'] },
+  elektrizitaet: { name: 'Elektrizität', era: 4, cost: 3200, needs: ['medizin', 'eisenbahn'] },
 };
 
 export const TECH_IDS = Object.keys(TECHS) as TechId[];

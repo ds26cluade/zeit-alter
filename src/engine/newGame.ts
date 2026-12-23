@@ -1,6 +1,7 @@
 import { CIV_IDS } from '../data/civs';
 import type { CivId } from '../data/civs';
 import type { DifficultyId } from '../data/difficulty';
+import type { LengthId } from '../data/lengths';
 import type { WorldId } from '../data/worlds';
 import { neighbors } from './hex';
 import { generateMap, pickStarts } from './mapgen';
@@ -15,9 +16,10 @@ export interface GameOptions {
   rivals: number;
   difficulty?: DifficultyId;
   world?: WorldId;
+  length?: LengthId;
 }
 
-export function newGame(seed: number, { civ, rivals, difficulty = 'normal', world = 'continent' }: GameOptions = { civ: 'rome', rivals: 0 }): GameState {
+export function newGame(seed: number, { civ, rivals, difficulty = 'normal', world = 'continent', length = 'short' }: GameOptions = { civ: 'rome', rivals: 0 }): GameState {
   const rng = new Rng(seed);
   const map = generateMap(rng, world);
   const starts = pickStarts(map, rng, rivals + 1, world);
@@ -29,6 +31,7 @@ export function newGame(seed: number, { civ, rivals, difficulty = 'normal', worl
     turn: 1,
     difficulty,
     world,
+    length,
     map,
     players: civs.map((c) => ({
       civ: c, techs: ['ackerbau'], research: null, science: 0, gold: 20, founded: 0, explored: map.tiles.map(() => 0),

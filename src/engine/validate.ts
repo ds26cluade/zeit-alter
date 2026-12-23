@@ -5,6 +5,7 @@ import { WORKS } from '../data/improvements';
 import { TECHS } from '../data/techs';
 import { RESOURCES, TERRAIN } from '../data/terrain';
 import { UNITS } from '../data/units';
+import { LENGTHS } from '../data/lengths';
 import { WORLDS } from '../data/worlds';
 import { MAP_HEIGHT, MAP_WIDTH } from './mapgen';
 import { SAVE_VERSION } from './state';
@@ -33,6 +34,7 @@ const isState = shape({
   seed: num, rng: num, nextId: nonNegative,
   difficulty: key(DIFFICULTIES),
   world: key(WORLDS),
+  length: key(LENGTHS),
   turn: (v) => Number.isInteger(v) && (v as number) >= 1,
   map: (v) => shape({
     width: (w) => w === MAP_WIDTH,
@@ -69,7 +71,8 @@ function upgrade(data: unknown): unknown {
   if (data.version === 2) return upgrade(addRivals(data));
   if (data.version === 3) return upgrade({ ...data, version: 4, difficulty: 'normal' });
   if (data.version === 4) return upgrade({ ...data, version: 5, world: 'continent' });
-  if (data.version === 5) return { ...data, version: 6, routes: [] };
+  if (data.version === 5) return upgrade({ ...data, version: 6, routes: [] });
+  if (data.version === 6) return { ...data, version: 7, length: 'short' };
   return data;
 }
 

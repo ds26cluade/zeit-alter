@@ -1,5 +1,6 @@
 import { suggestEscort, suggestRoute, suggestSite } from '../ai/advisor';
-import { buildDef } from '../data/buildings';
+import { buildDef, isGoal } from '../data/buildings';
+import { LENGTHS } from '../data/lengths';
 import { WORLDS } from '../data/worlds';
 import { DIFFICULTIES } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
@@ -22,10 +23,11 @@ import { SEA_PENALTY, canSail, crossesShore, fullMoves, isAfloat, isShip, isWate
 import type { PathStep } from '../engine/path';
 import { researchOptions, turnsToResearch } from '../engine/research';
 import {
-  LAST_TURN, atWar, cityAt, exploredShare, knownResource, moveCost, needsOrders, playerYields, possibleWorks, relation, score, tileOwner,
+  atWar, cityAt, exploredShare, knownResource, lastTurn, moveCost, needsOrders, playerYields, possibleWorks, relation, score, tileOwner,
 } from '../engine/state';
 import type { City, Focus, GameState, PromotionId, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
+import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { visibleTiles } from '../engine/visibility';
 import { loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
@@ -47,9 +49,9 @@ const STEP_MS = 170;
 /** Fremde Schritte laufen schneller, damit die Züge der Gegner nicht aufhalten. */
 const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
-const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent' };
+const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '6';
+const NEWS = '7';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -103,9 +105,10 @@ export async function startApp(): Promise<void> {
   /** Erste Stadt mit einem lohnenden, bezahlbaren Handelsweg, der noch nicht vorgeschlagen wurde. */
   const tradeCity = (): City | null => (game.players[PLAYER]!.gold < ROUTE_COST ? null
     : game.cities.find((c) => c.owner === PLAYER && !offeredTrade.has(c.id) && suggestRoute(game, c) !== null) ?? null);
+  const goalName = (): string => buildDef(LENGTHS[game.length].goal).name;
   const needsResearch = (): boolean => {
     const p = game.players[PLAYER]!;
-    return game.cities.some((c) => c.owner === PLAYER) && !p.research && researchOptions(p).length > 0;
+    return game.cities.some((c) => c.owner === PLAYER) && !p.research && researchOptions(game, PLAYER).length > 0;
   };
   const at = (tile: number) => toPixel(game.map, tile, HEX);
 
@@ -274,7 +277,7 @@ export async function startApp(): Promise<void> {
     if (!game.players[PLAYER]!.explored[tile]) return null;
     const city = cityAt(game, tile);
     if (city && city.owner !== PLAYER) {
-      const works = city.build === 'observatory' ? 'baut die Große Sternwarte' : relationText(game, PLAYER, city.owner);
+      const works = city.build && isGoal(city.build) ? `baut die ${buildDef(city.build).name}` : relationText(game, PLAYER, city.owner);
       return { owner: city.owner, title: `${city.name} der ${peopleOf(game, city.owner)}`, text: `Stärke ${cityStrength(game, city)} · Leben ${city.hp} · ${works}` };
     }
     const units = scene.visible.has(tile) ? game.units.filter((u) => u.pos === tile && u.owner !== PLAYER) : [];
@@ -327,6 +330,12 @@ export async function startApp(): Promise<void> {
         out.push(button(w.name, () => void execute({ type: 'work', unitId: u.id, kind }), { className: 'strong', sub: `${w.effect}, ${rounds(w.turns)}` }));
       }
       out.push(button('Automatisch', command('automate'), { sub: 'sucht sich Arbeit' }));
+    }
+    const modern = upgradeOption(game, u);
+    if (modern && !upgradeObstacle(game, u)) {
+      out.push(button('Modernisieren', () => void execute({ type: 'upgrade', unitId: u.id }), {
+        className: 'wide', sub: `${UNITS[modern.to].name}, Stärke ${UNITS[modern.to].ranged ?? UNITS[modern.to].strength}, für ${modern.price} Gold`, disabled: modern.price > game.players[PLAYER]!.gold,
+      }));
     }
     if (u.goto !== null || u.work || u.auto || u.resting) {
       const label = u.work ? 'Arbeit abbrechen' : u.auto ? 'Selbst steuern' : u.goto !== null ? 'Marsch abbrechen' : 'Wecken';
@@ -534,8 +543,8 @@ export async function startApp(): Promise<void> {
     for (const e of events) {
       if (e.type === 'warDeclared' && e.on === PLAYER) lines.push(`Die ${peopleOf(game, e.by)} erklären dir den Krieg!`);
       else if (e.type === 'cityCaptured' && e.from === PLAYER) lines.push(`Die ${peopleOf(game, e.by)} haben ${before.cities.find((c) => c.id === e.cityId)?.name ?? 'eine Stadt'} erobert.`);
-      else if (e.type === 'observatoryStarted' && e.player !== PLAYER) {
-        lines.push(`Die ${peopleOf(game, e.player)} bauen in ${cityById(e.cityId)!.name} die Große Sternwarte. Wird sie fertig, haben sie gewonnen. Du kannst es verhindern, indem du die Stadt eroberst.`);
+      else if (e.type === 'goalStarted' && e.player !== PLAYER) {
+        lines.push(`Die ${peopleOf(game, e.player)} bauen in ${cityById(e.cityId)!.name} die ${goalName()}. Wird sie fertig, haben sie gewonnen. Du kannst es verhindern, indem du die Stadt eroberst.`);
       }
     }
     const offers = game.offers.map((p) => {
@@ -566,7 +575,7 @@ export async function startApp(): Promise<void> {
     const out: string[] = [];
     for (const e of events) {
       if (e.type === 'built' && mine(e.cityId)) out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig`);
-      else if (e.type === 'techDone' && e.player === PLAYER) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech) ? `: ${unlocks(e.tech)}` : ''}`);
+      else if (e.type === 'techDone' && e.player === PLAYER) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech, game.length) ? `: ${unlocks(e.tech, game.length)}` : ''}`);
       else if (e.type === 'cityStarved' && mine(e.cityId)) out.push(`${name(e.cityId)} hungert und verliert einen Einwohner`);
       else if (e.type === 'cityFounded' && mine(e.cityId)) out.push(`${name(e.cityId)} gegründet`);
       else if (e.type === 'workDone' && unitById(e.unitId)?.owner === PLAYER && !unitById(e.unitId)!.auto) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
@@ -581,6 +590,7 @@ export async function startApp(): Promise<void> {
       else if (e.type === 'routeClosed' && e.owner === PLAYER) out.push(`Handelsweg ${name(e.cityId)} – ${name(e.to)} ist beendet`);
       else if (e.type === 'routeRaided' && e.owner === PLAYER) out.push(`Die ${peopleOf(game, e.by)} plündern den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
       else if (e.type === 'routeRaided' && e.by === PLAYER) out.push(`Du plünderst den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
+      else if (e.type === 'upgraded' && e.owner === PLAYER) out.push(`Modernisiert: ${UNITS[e.from].name} wird ${UNITS[e.to].name}`);
       else if (e.type === 'met' && (e.a === PLAYER || e.b === PLAYER)) out.push(`Du begegnest den ${dative(e.a === PLAYER ? e.b : e.a)}`);
       else if (e.type === 'peaceMade' && met(e.a) && met(e.b)) {
         out.push(e.a === PLAYER || e.b === PLAYER ? `Frieden mit den ${dative(e.a === PLAYER ? e.b : e.a)}` : `Frieden zwischen ${dative(e.a)} und ${dative(e.b)}`);
@@ -861,14 +871,14 @@ export async function startApp(): Promise<void> {
     const solo = game.players.length === 1;
     const they = `Die ${peopleOf(game, winner)}`;
     const [title, text] = {
-      science: won ? ['Sieg durch Wissenschaft!', `Deine Große Sternwarte steht in Runde ${game.turn}.`]
-        : ['Niederlage', `${they} haben in Runde ${game.turn} die Große Sternwarte vollendet.`],
+      science: won ? ['Sieg durch Wissenschaft!', `Du hast die ${goalName()} in Runde ${game.turn} vollendet.`]
+        : ['Niederlage', `${they} haben in Runde ${game.turn} die ${goalName()} vollendet.`],
       conquest: won ? ['Sieg durch Eroberung!', `In Runde ${game.turn} gehören dir alle Hauptstädte.`]
         : ['Niederlage', `${they} haben in Runde ${game.turn} alle Hauptstädte erobert.`],
       eliminated: ['Niederlage', `${they} haben in Runde ${game.turn} deine letzte Stadt erobert.`],
-      time: solo ? ['Die Zeit ist um', `So steht dein Reich nach ${LAST_TURN} Runden da.`]
-        : won ? ['Sieg nach Punkten!', `Nach ${LAST_TURN} Runden ist dein Reich das größte.`]
-        : ['Niederlage nach Punkten', `${they} haben nach ${LAST_TURN} Runden das größte Reich.`],
+      time: solo ? ['Die Zeit ist um', `So steht dein Reich nach ${lastTurn(game)} Runden da.`]
+        : won ? ['Sieg nach Punkten!', `Nach ${lastTurn(game)} Runden ist dein Reich das größte.`]
+        : ['Niederlage nach Punkten', `${they} haben nach ${lastTurn(game)} Runden das größte Reich.`],
     }[reason] as [string, string];
     $('result-title').textContent = title;
     $('result-text').textContent = text;
@@ -913,7 +923,7 @@ export async function startApp(): Promise<void> {
   const openSaves = setupSaves(() => game, begin, toast);
   const openSetup = setupNewGame((options) => begin(newGame(randomSeed(), options)));
   const chooseNewGame = () => openSetup({
-    civ: game.players[PLAYER]!.civ, rivals: game.players.length > 1 ? game.players.length - 1 : DEFAULTS.rivals, difficulty: game.difficulty, world: game.world,
+    civ: game.players[PLAYER]!.civ, rivals: game.players.length > 1 ? game.players.length - 1 : DEFAULTS.rivals, difficulty: game.difficulty, world: game.world, length: game.length,
   });
 
   const labelToggles = () => {
@@ -939,7 +949,7 @@ export async function startApp(): Promise<void> {
   });
   click('menu-open', () => {
     if (animating) return;
-    $('standing').textContent = `Runde ${game.turn} von ${LAST_TURN} · ${score(game, PLAYER).total} Punkte · ${WORLDS[game.world].name} · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
+    $('standing').textContent = `Runde ${game.turn} von ${lastTurn(game)} · ${score(game, PLAYER).total} Punkte · ${WORLDS[game.world].name}, ${LENGTHS[game.length].name.toLowerCase()} · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
     labelToggles();
     $('seed').textContent = String(game.seed);
     dialog('menu').showModal();
@@ -984,10 +994,11 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Handelswege: Städte mit Markt oder Hafen handeln mit einer Partnerstadt. Fremde Völker und weite Wege bringen mehr Gold.',
-      'Schiffe auf einem Seeweg bringen zusätzlich Gold und schützen ihn vor Plünderung.',
-      'Im Krieg fließt das Gold an die feindliche Einheit, die auf dem Handelsweg steht. Das kannst du auch.',
-      ...(getSetting('neues') === '5' ? [] : ['Seefahrt: Alle Einheiten können übers Meer. Bei einer neuen Partie wählst du Festland oder Inseln.']),
+      'Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Lang“. Sie führt über Renaissance und Industriezeitalter bis zur Weltausstellung.',
+      'Modernisieren: Veraltete Einheiten rüstest du im eigenen Gebiet gegen Gold um. Erfahrung und Beförderungen bleiben.',
+      'Deine laufende Partie bleibt kurz: 150 Runden, Ziel ist die Große Sternwarte.',
+      ...(Number(getSetting('neues')) >= 6 ? [] : ['Handelswege: Städte mit Markt oder Hafen handeln für jede Runde Gold mit einer Partnerstadt.']),
+      ...(Number(getSetting('neues')) >= 5 ? [] : ['Seefahrt: Alle Einheiten können übers Meer. Bei einer neuen Partie wählst du Festland oder Inseln.']),
       ...(game.players.length > 1 ? [] : ['Deine Partie hat keine Gegner. Computervölker gibt es, sobald du eine neue beginnst.']),
     ].map((t) => el('li', t)));
   }

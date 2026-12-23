@@ -7,7 +7,7 @@ import type { GameEvent } from './events';
 import { neighbors } from './hex';
 import { techCost } from './research';
 import { fullMoves } from './sea';
-import { LAST_TURN, score } from './state';
+import { lastTurn, score } from './state';
 import type { City, GameState } from './state';
 import { plunderRoutes } from './trade';
 import { addUnit, freeSpot, march } from './units';
@@ -42,7 +42,7 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
   });
   for (const u of state.units) advanceWork(state, u, events);
 
-  if (state.outcome === null && state.turn >= LAST_TURN) state.outcome = { reason: 'time', player: leader(state) };
+  if (state.outcome === null && state.turn >= lastTurn(state)) state.outcome = { reason: 'time', player: leader(state) };
   if (state.outcome !== null) return;
 
   state.turn++;

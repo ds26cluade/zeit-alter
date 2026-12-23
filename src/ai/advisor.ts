@@ -1,3 +1,4 @@
+import { isGoal, isUnit } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import type { TechId } from '../data/techs';
@@ -8,7 +9,8 @@ import { distance, neighbors, withinRange } from '../engine/hex';
 import { reachEver } from '../engine/path';
 import { canSail, isShip, isWater } from '../engine/sea';
 import { researchOptions } from '../engine/research';
-import { LAST_TURN, atWar, knownResource, moveCost, playerYields, possibleWorks } from '../engine/state';
+import { LENGTHS } from '../data/lengths';
+import { atWar, knownResource, lastTurn, moveCost, playerYields, possibleWorks } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
 import { ROUTE_COST, escortOf, isSeaRoute, routeOptions } from '../engine/trade';
 import type { RouteOption } from '../engine/trade';
@@ -20,13 +22,20 @@ import { hostilesNear } from '../engine/units';
  */
 const PEACEFUL: TechId[] = [
   'toepferei', 'bergbau', 'schrift', 'tierzucht', 'bronze', 'waehrung', 'philosophie', 'seefahrt', 'bildung', 'mauerwerk',
-  'mathematik', 'ingenieurwesen', 'astronomie', 'reiten', 'eisen', 'bogenschiessen', 'mechanik', 'rittertum', 'navigation',
+  'mathematik', 'ingenieurwesen', 'astronomie', 'buchdruck', 'bankwesen', 'reiten', 'eisen', 'bogenschiessen', 'mechanik', 'schiesspulver',
+  'metallguss', 'dampfkraft', 'medizin', 'eisenbahn', 'elektrizitaet', 'rittertum', 'navigation', 'waffentechnik', 'hochseefahrt', 'stahl',
 ];
-const MARTIAL: TechId[] = ['bronze', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'reiten', 'mechanik', 'rittertum'];
+const MARTIAL: TechId[] = ['bronze', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'reiten', 'mechanik', 'rittertum', 'schiesspulver', 'metallguss', 'waffentechnik', 'stahl'];
 
 /** In der Inselwelt führt fast jeder Weg übers Meer, deshalb kommen Seefahrt und Navigation früher. */
 const ISLAND: TechId[] = ['toepferei', 'bergbau', 'seefahrt', ...PEACEFUL.filter((t) => !['toepferei', 'bergbau', 'seefahrt'].includes(t))];
-const MARTIAL_ISLAND: TechId[] = ['bronze', 'seefahrt', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'navigation', 'mechanik', 'reiten', 'rittertum'];
+const MARTIAL_ISLAND: TechId[] = ['bronze', 'seefahrt', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'navigation', 'mechanik', 'reiten', 'rittertum',
+  'schiesspulver', 'metallguss', 'hochseefahrt', 'waffentechnik', 'stahl'];
+
+/** Schiffe, das stärkste zuerst. */
+const SHIPS: UnitTypeId[] = ['ironclad', 'frigate', 'cog', 'galley'];
+/** Gebäude nach der Grundversorgung in der Reihenfolge ihres Nutzens. */
+const LATER: BuildId[] = ['temple', 'university', 'academy', 'press', 'workshop', 'factory', 'station', 'bank', 'hospital'];
 
 const isLandFighter = (type: UnitTypeId): boolean => !UNITS[type].civil && !UNITS[type].ship && type !== 'scout';
 /** Kampfeinheiten für das Land, ohne Kundschafter und Schiffe. */
@@ -46,7 +55,7 @@ const wars = (state: GameState, player: number): number => state.relations.filte
 
 export function suggestResearch(state: GameState, player: number): TechId | null {
   const p = state.players[player]!;
-  const options = researchOptions(p);
+  const options = researchOptions(state, player);
   const [calm, armed] = state.world === 'islands' ? [ISLAND, MARTIAL_ISLAND] : [PEACEFUL, MARTIAL];
   const peaceful = calm.find((t) => options.includes(t)) ?? null;
   // Im Krieg hält das Heer mit der Wirtschaft Schritt: auf zwei zivile folgt eine militärische Technologie.
@@ -129,10 +138,11 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
     if (can('walls')) return 'walls';
   }
 
-  if (can('observatory') && !planned((id) => id === 'observatory')) {
+  const { goal } = LENGTHS[state.length];
+  if (can(goal) && !planned(isGoal)) {
     // Nur in einer der stärksten Städte, sonst zieht sich der Bau zu lange hin.
     const output = (c: City) => cityYields(state, { ...c, build: null }).production;
-    if (output(city) >= 0.8 * Math.max(...cities.map(output))) return 'observatory';
+    if (output(city) >= 0.8 * Math.max(...cities.map(output))) return goal;
   }
 
   const fighters = units.filter(isFighter).length + planned((id) => id in UNITS && isLandFighter(id as UnitTypeId));
@@ -155,11 +165,11 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
   if (fighter && fighters < wanted && (wars(state, owner) || city.buildings.length % 2 === 1)) return fighter;
 
   // Eine kleine Flotte, sobald das Volk über das Meer wächst oder kämpft.
-  const ship = can('cog') ? 'cog' : can('galley') ? 'galley' : null;
+  const ship = SHIPS.find(can);
   // Ein Geleitschiff bringt auch im Frieden Gold.
   const lanes = state.routes.filter((r) => cities.some((c) => c.id === r.city) && isSeaRoute(state, r.path)).length;
   if (ship && state.players.length > 1 && (lanes || state.world === 'islands')) {
-    const fleet = units.filter((u) => isShip(u.type)).length + planned((id) => id === 'cog' || id === 'galley');
+    const fleet = units.filter((u) => isShip(u.type)).length + planned((id) => isUnit(id) && isShip(id));
     const wantedShips = state.world !== 'islands' ? 0 : wars(state, owner) ? 1 + cities.length / 3 : ambition * (cities.length / 3);
     if (fleet < Math.max(wantedShips, lanes / 2) && city.buildings.length > 1) return ship;
   }
@@ -167,7 +177,7 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
   if (wet >= 4 && city.pop >= 3 && can('harbor')) return 'harbor';
 
   const order: BuildId[] = income < 2 ? ['market', 'granary', 'library'] : ['granary', 'library', 'market'];
-  const building = [...order, 'temple' as const, 'university' as const, 'workshop' as const].find(can);
+  const building = [...order, ...LATER].find(can);
   if (building) return building;
   if (state.players.length > 1 && state.turn > 60 && can('walls')) return 'walls';
   // Noch nichts freigeschaltet: Arbeiter und Späher nützen früh mehr als Handel.
@@ -198,7 +208,7 @@ const PAYBACK = 10;
 
 /** Bester Handelsweg der Stadt, sofern er sich bald und noch vor Spielende bezahlt macht. */
 export function suggestRoute(state: GameState, city: City): RouteOption | null {
-  if (LAST_TURN - state.turn <= PAYBACK) return null;
+  if (lastTurn(state) - state.turn <= PAYBACK) return null;
   const gain = (o: RouteOption) => o.gold + (o.to.owner === city.owner ? o.partner : 0);
   const options = routeOptions(state, city);
   if (!options.length) return null;

@@ -1,11 +1,13 @@
+import type { LengthId } from './lengths';
 import type { TechId } from './techs';
 import { UNITS } from './units';
 import type { UnitTypeId } from './units';
 
 export type BuildingId =
-  | 'palace' | 'granary' | 'harbor' | 'barracks' | 'library' | 'walls' | 'market' | 'temple' | 'workshop' | 'university';
+  | 'palace' | 'granary' | 'harbor' | 'barracks' | 'library' | 'walls' | 'market' | 'temple' | 'workshop' | 'university'
+  | 'academy' | 'press' | 'bank' | 'factory' | 'hospital' | 'station';
 /** Vorhaben ohne bleibendes Gebäude. */
-export type ProjectId = 'trade' | 'observatory';
+export type ProjectId = 'trade' | 'observatory' | 'exhibition';
 export type BuildId = UnitTypeId | BuildingId | ProjectId;
 
 export interface BuildingDef {
@@ -18,6 +20,8 @@ export interface BuildingDef {
   percent?: { production?: number; gold?: number; science?: number };
   /** Wirkt erst, sobald es Kämpfe gibt. */
   military?: true;
+  /** Gibt es nur in Partien dieser Länge. */
+  only?: LengthId;
 }
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
@@ -31,23 +35,33 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   temple: { name: 'Tempel', cost: 60, effect: '+2 Forschung, Grenze wächst doppelt so schnell', tech: 'philosophie', flat: { science: 2 } },
   workshop: { name: 'Werkstatt', cost: 90, effect: '+2 Produktion, dann +15 %', tech: 'ingenieurwesen', flat: { production: 2 }, percent: { production: 15 } },
   university: { name: 'Universität', cost: 110, effect: '+50 % Forschung', tech: 'bildung', percent: { science: 50 } },
+  academy: { name: 'Akademie', cost: 130, effect: '+2 Forschung, dann +25 %', tech: 'astronomie', flat: { science: 2 }, percent: { science: 25 }, only: 'long' },
+  press: { name: 'Druckerei', cost: 140, effect: '+3 Forschung, dann +25 %', tech: 'buchdruck', flat: { science: 3 }, percent: { science: 25 } },
+  bank: { name: 'Bank', cost: 140, effect: '+3 Gold, dann +25 %', tech: 'bankwesen', flat: { gold: 3 }, percent: { gold: 25 } },
+  factory: { name: 'Fabrik', cost: 200, effect: '+4 Produktion, dann +25 %', tech: 'dampfkraft', flat: { production: 4 }, percent: { production: 25 } },
+  hospital: { name: 'Krankenhaus', cost: 160, effect: '+4 Nahrung', tech: 'medizin', flat: { food: 4 } },
+  station: { name: 'Bahnhof', cost: 180, effect: '+3 Produktion, +3 Gold, dann +15 %', tech: 'eisenbahn', flat: { production: 3, gold: 3 }, percent: { production: 15, gold: 15 } },
 };
 
-export const PROJECTS: Record<ProjectId, { name: string; cost: number; effect: string; tech?: TechId }> = {
-  observatory: { name: 'Große Sternwarte', cost: 600, effect: 'Gewinnt die Partie durch Wissenschaft', tech: 'astronomie' },
+export const PROJECTS: Record<ProjectId, { name: string; cost: number; effect: string; tech?: TechId; only?: LengthId }> = {
+  observatory: { name: 'Große Sternwarte', cost: 600, effect: 'Gewinnt die Partie durch Wissenschaft', tech: 'astronomie', only: 'short' },
+  exhibition: { name: 'Weltausstellung', cost: 1100, effect: 'Gewinnt die Partie durch Wissenschaft', tech: 'elektrizitaet', only: 'long' },
   trade: { name: 'Waren verkaufen', cost: Infinity, effect: '1 Gold je 2 Produktion, bis zur nächsten Technologie' },
 };
 
 export const isUnit = (id: BuildId): id is UnitTypeId => id in UNITS;
 export const isBuilding = (id: BuildId): id is BuildingId => id in BUILDINGS;
 
-export function buildDef(id: BuildId): { name: string; cost: number; tech?: TechId } {
+/** Vorhaben, mit dem man durch Wissenschaft gewinnt. */
+export const isGoal = (id: BuildId | null): boolean => id === 'observatory' || id === 'exhibition';
+
+export function buildDef(id: BuildId): { name: string; cost: number; tech?: TechId; only?: LengthId } {
   return isUnit(id) ? UNITS[id] : isBuilding(id) ? BUILDINGS[id] : PROJECTS[id];
 }
 
 /** Alles Baubare in der Reihenfolge, in der es angezeigt wird. */
 export const BUILD_IDS: BuildId[] = [
-  'observatory',
+  'observatory', 'exhibition',
   ...(Object.keys(UNITS) as UnitTypeId[]).filter((u) => UNITS[u].civil),
   ...(Object.keys(BUILDINGS) as BuildingId[]).filter((b) => b !== 'palace'),
   ...(Object.keys(UNITS) as UnitTypeId[]).filter((u) => !UNITS[u].civil),

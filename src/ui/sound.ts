@@ -132,7 +132,7 @@ export function soundFor(events: GameEvent[], player: number, owns: (cityId: num
     events.some((e) => e.type === type && test(e as Extract<GameEvent, { type: T }>));
   if (any('gameOver')) return won ? 'win' : 'lose';
   if (any('cityCaptured', (e) => e.by === player)) return 'capture';
-  if (any('warDeclared', (e) => e.by === player || e.on === player) || any('observatoryStarted', (e) => e.player !== player)) return 'war';
+  if (any('warDeclared', (e) => e.by === player || e.on === player) || any('goalStarted', (e) => e.player !== player)) return 'war';
   if (any('unitLost', (e) => e.owner === player) || any('cityCaptured', (e) => e.from === player)) return 'lost';
   if (any('peaceMade', (e) => e.a === player || e.b === player)) return 'peace';
   if (any('cityFounded', (e) => owns(e.cityId))) return 'found';

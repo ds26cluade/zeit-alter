@@ -4,13 +4,13 @@ Arbeitstitel. Alle Zahlen sind Startwerte und werden später durch Testpartien a
 
 ## 1. Die Idee
 
-Du führst ein Volk von der ersten Siedlung bis ins Mittelalter: Karte erkunden, Städte gründen,
+Du führst ein Volk von der ersten Siedlung bis ins Mittelalter, auf Wunsch bis ins Industriezeitalter: Karte erkunden, Städte gründen,
 Technologien erforschen, Nachbarn abwehren oder erobern. Es spielt sich wie Civilization, ist aber
 auf das iPhone zugeschnitten:
 
 | | Civilization am PC | Zeitalter |
 |---|---|---|
-| Partie | 300–500 Runden, oft 10 Stunden und mehr | 150 Runden, Ziel 1,5–2 Stunden |
+| Partie | 300–500 Runden, oft 10 Stunden und mehr | 150 Runden, Ziel 1,5–2 Stunden, auf Wunsch 220 Runden |
 | Sitzung | lange am Stück | jederzeit unterbrechen, auch mitten im Zug |
 | Karte | bis zu mehreren Tausend Felder | 40 × 26 Felder |
 | Bedienung | Maus und viele Fenster | ein Daumen, Hochformat |
@@ -20,8 +20,8 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 
 ## 2. Umfang der ersten Version
 
-**Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3 Zeitalter,
-20 Technologien, 13 Einheiten, 10 Gebäude, 3 Siegwege, automatisches Speichern.
+**Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3 oder 5 Zeitalter,
+31 Technologien, 20 Einheiten, 16 Gebäude, 3 Siegwege, automatisches Speichern.
 
 **Bewusst noch nicht enthalten:** Religion, Zufriedenheit,
 Spionage, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
@@ -83,8 +83,8 @@ Die allererste Partie spielt auf dem Festland.
 - **Waren verkaufen:** Ohne sinnvollen Bauauftrag wandelt eine Stadt 2 Produktion in 1 Gold um.
   Nach der nächsten Technologie fragt sie wieder nach einem Auftrag.
 - **Verteidigung:** 200 Lebenspunkte und ein eigener Fernangriff je Runde mit Reichweite 2. Wer ihn nicht nutzt,
-  schießt am Rundenende von selbst. Die Stadtstärke beträgt 13, plus 1 je Technologie, plus ein Fünftel der Stärke
-  der Besatzung. Eine angegriffene Stadt heilt in dieser Runde nicht.
+  schießt am Rundenende von selbst. Die Stadtstärke beträgt 13, plus 1 je Technologie (ab der Renaissance 2), plus ein
+  Fünftel der Stärke der Besatzung. Eine angegriffene Stadt heilt in dieser Runde nicht.
 - **Eroberung:** Einnehmen können Städte nur Nahkampfeinheiten. Dabei geht die Hälfte der Einwohner verloren,
   Stadtmauer und Kaserne werden zerstört.
 
@@ -100,6 +100,12 @@ Die allererste Partie spielt auf dem Festland.
 | Tempel | 60 | +2 Forschung, Stadtgrenze wächst doppelt so schnell | Philosophie |
 | Werkstatt | 90 | +2 Produktion, +15 % Produktion | Ingenieurwesen |
 | Universität | 110 | +50 % Forschung | Bildung |
+| Akademie | 130 | +2 Forschung, +25 % Forschung; nur in langen Partien | Astronomie |
+| Druckerei | 140 | +3 Forschung, +25 % Forschung | Buchdruck |
+| Bank | 140 | +3 Gold, +25 % Gold | Bankwesen |
+| Fabrik | 200 | +4 Produktion, +25 % Produktion | Dampfkraft |
+| Krankenhaus | 160 | +4 Nahrung | Medizin |
+| Bahnhof | 180 | +3 Produktion, +3 Gold, +15 % auf beides | Eisenbahn |
 
 ### 3.4 Einheiten
 
@@ -120,9 +126,26 @@ Pro Feld stehen höchstens eine Kampf- und eine zivile Einheit.
 | Ritter | 75 | 48 | – | 4 | Rittertum, Pferde |
 | Galeere | 36 | 28 | – | 4 | Seefahrt, Stadt am Meer |
 | Kogge | 65 | 34 | 40 | 5 | Navigation, Stadt am Meer |
+| Musketier | 90 | 56 | – | 2 | Schießpulver |
+| Dragoner | 120 | 60 | – | 4 | Metallguss, Pferde |
+| Kanone | 110 | 38 | 54, +10 gegen Städte | 2 | Metallguss |
+| Fregatte | 110 | 50 | 56 | 6 | Hochseefahrt, Stadt am Meer |
+| Schütze | 140 | 74 | – | 2 | Waffentechnik |
+| Artillerie | 160 | 50 | 72, +10 gegen Städte | 2 | Stahl |
+| Panzerschiff | 170 | 72 | 74 | 6 | Stahl, Stadt am Meer |
 
 Fernkampf hat Reichweite 2. Nach 15 und weiteren 30 Erfahrungspunkten gibt es eine Beförderung
 (Angriff, Verteidigung oder Heilung).
+
+**Modernisieren:** Im eigenen Gebiet lässt sich eine Einheit, die in dieser Runde noch nichts getan hat, gegen Gold auf
+die beste verfügbare Fassung umrüsten. Das kostet 10 Gold und 2 Gold je Produktion Unterschied. Leben, Erfahrung und
+Beförderungen bleiben, danach ist die Runde für sie vorbei.
+
+- Krieger → Schwertkämpfer → Musketier → Schütze
+- Speerkämpfer → Musketier, Bogenschütze → Armbrustschütze → Musketier
+- Reiter → Ritter → Dragoner
+- Katapult → Kanone → Artillerie
+- Galeere → Kogge → Fregatte → Panzerschiff
 
 ### 3.5 Kampf
 
@@ -184,19 +207,38 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 | | Mechanik | Mathematik, Eisen | 560 | Armbrustschütze |
 | | Navigation | Mathematik, Seefahrt | 560 | Kogge, schnellere Fahrt übers Meer |
 | | Bildung | Philosophie, Währung | 780 | Universität |
-| | Astronomie | Bildung, Ingenieurwesen | 1400 | Projekt „Große Sternwarte“ |
+| | Astronomie | Bildung, Ingenieurwesen | 1400 | kurz: Projekt „Große Sternwarte“, lang: Akademie |
+| Renaissance | Buchdruck | Bildung | 1500 | Druckerei |
+| | Schießpulver | Mechanik, Ingenieurwesen | 1500 | Musketier |
+| | Bankwesen | Bildung | 1500 | Bank |
+| | Metallguss | Schießpulver | 1700 | Dragoner, Kanone |
+| | Hochseefahrt | Navigation, Astronomie | 1500 | Fregatte |
+| Industriezeitalter | Dampfkraft | Metallguss, Buchdruck | 2400 | Fabrik |
+| | Medizin | Buchdruck, Astronomie | 2400 | Krankenhaus |
+| | Eisenbahn | Dampfkraft, Bankwesen | 2600 | Bahnhof |
+| | Waffentechnik | Dampfkraft | 2400 | Schütze |
+| | Stahl | Waffentechnik | 2600 | Artillerie, Panzerschiff |
+| | Elektrizität | Medizin, Eisenbahn | 3200 | Projekt „Weltausstellung“ |
 
-In 224 simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte auf Festland und Inseln, gewann
-Ägypten 29 %, Rom 25 %, Griechenland 24 % und die Kelten 22 %. Fast alle endeten durch die Große Sternwarte, im Schnitt
-um Runde 136.
+**Partielänge:** Kurze Partien enden mit dem Mittelalter und haben 150 Runden, lange umfassen alle fünf Zeitalter und
+220 Runden. Die Länge wählt man bei einer neuen Partie, die allererste ist immer kurz.
+
+In simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte auf Festland und Inseln, gewannen:
+
+| Länge | Partien | Ägypten | Rom | Kelten | Griechenland | Ende im Schnitt |
+|---|---|---|---|---|---|---|
+| Kurz | 224 | 27 % | 27 % | 23 % | 24 % | Runde 136 |
+| Lang | 128 | 30 % | 28 % | 23 % | 19 % | Runde 192 |
+
+Fast alle endeten durch das wissenschaftliche Ziel.
 
 ### 3.8 Sieg
 
 - **Eroberung:** Du hältst die ursprünglichen Hauptstädte aller Gegner.
   Umgekehrt ist die Partie verloren, sobald dir keine Stadt und kein Siedler bleibt.
-- **Wissenschaft:** Du vollendest die Große Sternwarte (600 Produktion). Alle Gegner werden beim
+- **Wissenschaft:** Du vollendest die Große Sternwarte (600 Produktion), in langen Partien die Weltausstellung (1100). Alle Gegner werden beim
   Baubeginn gewarnt und können die Stadt angreifen.
-- **Punkte:** Nach Runde 150 gewinnt, wer aus Einwohnern, Städten, Technologien und Gebieten
+- **Punkte:** Nach Runde 150, in langen Partien nach Runde 220, gewinnt, wer aus Einwohnern, Städten, Technologien und Gebieten
   die meisten Punkte hat.
 
 ### 3.9 Völker
@@ -219,11 +261,11 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 
 - Der Computer spielt nach denselben Regeln und sieht nur, was er aufgedeckt hat. Einzige Ausnahme: Vor einer
   Kriegserklärung oder einem Frieden kennt er die ungefähre Stärke der Heere.
-- Baut ein Volk die Große Sternwarte, erklären ihm die anderen bei ausreichender Stärke den Krieg.
+- Baut ein Volk die Große Sternwarte oder die Weltausstellung, erklären ihm die anderen bei ausreichender Stärke den Krieg.
 - **Schwierigkeit:** Leicht (−20 %), Normal (gleiche Bedingungen), Schwer (+15 %). Das betrifft Produktion, Gold und
   Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
-  Gegner in der Simulation auf Leicht 29 von 32, auf Normal 21 von 32 und auf Schwer 0 von 32 Partien, je zur Hälfte
-  auf Festland und Inseln.
+  Gegner in der Simulation auf Leicht 24 von 32, auf Normal 12 von 32 und auf Schwer 3 von 32 kurzen Partien, je zur
+  Hälfte auf Festland und Inseln. Bei langen Partien waren es 22, 5 und 0 von 24.
   Der Bonus wird im Spiel offen angezeigt.
 
 ### 3.11 Handel
@@ -326,7 +368,7 @@ wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln sowie der Handel.
+**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln sowie der Handel und zwei weitere Zeitalter.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 
@@ -349,6 +391,6 @@ Ohne andere Rückmeldung gilt jeweils die Vorgabe.
 |---|---|---|
 | Verteilung | Web-App | App Store |
 | Ausrichtung | Hochformat zuerst | Querformat zuerst |
-| Partielänge | 1,5–2 Stunden | länger, mit mehr Zeitaltern |
+| Partielänge | 1,5–2 Stunden, beim Start auch lang wählbar | nur lange Partien |
 | Szenario | historische Völker | Fantasy oder Weltraum |
 | Name | Zeitalter | dein Vorschlag |

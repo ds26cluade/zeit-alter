@@ -3,7 +3,7 @@ import { suggestBuild } from '../src/ai/advisor';
 import { cityYields } from '../src/engine/city';
 import { applyCommand } from '../src/engine/commands';
 import { newGame } from '../src/engine/newGame';
-import { LAST_TURN, sharesSlot } from '../src/engine/state';
+import { lastTurn, sharesSlot } from '../src/engine/state';
 import type { GameState } from '../src/engine/state';
 import { parseSave } from '../src/engine/validate';
 import { autoTurn, must } from './autoplay';
@@ -32,7 +32,7 @@ test.concurrent.each([1013, 2026, 3039, 4052, 5065, 6078])('Karte %i lässt sich
   // Ohne Gegner soll der Wissenschaftssieg weder geschenkt noch unerreichbar sein.
   expect(s.outcome).toMatchObject({ reason: 'science' });
   expect(s.turn).toBeGreaterThan(85);
-  expect(s.turn).toBeLessThan(LAST_TURN);
+  expect(s.turn).toBeLessThan(lastTurn(s));
   expect(s.cities.length).toBeGreaterThanOrEqual(5);
 }, 30_000);
 
@@ -48,7 +48,7 @@ test('zu Beginn empfiehlt das Spiel nie bloßen Handel', () => {
 test('wer nichts tut, erreicht Runde 150 und dann ist Schluss', () => {
   let s = newGame(5);
   while (!s.outcome) s = must(s, { type: 'endTurn' });
-  expect(s).toMatchObject({ turn: LAST_TURN, outcome: { reason: 'time' } });
+  expect(s).toMatchObject({ turn: lastTurn(s), outcome: { reason: 'time' } });
   expect(applyCommand(s, 0, { type: 'endTurn' }).ok).toBe(false);
 });
 

@@ -1,10 +1,11 @@
 import { expect } from 'vitest';
 import { CIV_IDS } from '../src/data/civs';
+import type { LengthId } from '../src/data/lengths';
 import type { WorldId } from '../src/data/worlds';
 import { playAutomatically } from '../src/engine/commands';
 import { newGame } from '../src/engine/newGame';
 import { canSail, isShip, isWater } from '../src/engine/sea';
-import { LAST_TURN, moveCost, sharesSlot } from '../src/engine/state';
+import { lastTurn, moveCost, sharesSlot } from '../src/engine/state';
 import type { GameState } from '../src/engine/state';
 import { parseSave } from '../src/engine/validate';
 
@@ -37,8 +38,8 @@ function check(s: GameState): void {
 }
 
 /** Lässt Computervölker eine ganze Partie austragen und prüft dabei die Regeln. */
-export function playMatch(n: number, world: WorldId = 'continent'): void {
-  let s = newGame(n * 977, { civ: CIV_IDS[n % 4]!, rivals: 1 + (n % 3), world });
+export function playMatch(n: number, world: WorldId = 'continent', length: LengthId = 'short'): void {
+  let s = newGame(n * 977, { civ: CIV_IDS[n % 4]!, rivals: 1 + (n % 3), world, length });
   let fights = 0;
   while (!s.outcome) {
     const r = playAutomatically(s, 0);
@@ -48,6 +49,6 @@ export function playMatch(n: number, world: WorldId = 'continent'): void {
   }
   check(s);
   expect(s.turn).toBeGreaterThan(40);
-  expect(s.turn).toBeLessThanOrEqual(LAST_TURN);
+  expect(s.turn).toBeLessThanOrEqual(lastTurn(s));
   expect(fights).toBeGreaterThan(0);
 }

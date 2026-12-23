@@ -1,3 +1,4 @@
+import { isGoal } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
 import { playTurn } from '../ai/ai';
 import { CIVS } from '../data/civs';
@@ -14,6 +15,7 @@ import { possibleWorks, relation } from './state';
 import type { City, Focus, GameState, PromotionId, Unit } from './state';
 import { openRoute, routeOf } from './trade';
 import { settleTurn } from './turn';
+import { upgradeUnit } from './upgrade';
 import { march } from './units';
 import { markExplored, reveal } from './visibility';
 import { runAuto, startWork } from './worker';
@@ -31,7 +33,9 @@ type UnitCommand =
   | { type: 'automate'; unitId: number }
   /** Greift ein Feld an und zieht vorher in Reichweite. */
   | { type: 'attack'; unitId: number; target: number }
-  | { type: 'promote'; unitId: number; promotion: PromotionId };
+  | { type: 'promote'; unitId: number; promotion: PromotionId }
+  /** Rüstet eine veraltete Einheit im eigenen Gebiet gegen Gold um. */
+  | { type: 'upgrade'; unitId: number };
 
 type CityCommand =
   | { type: 'setBuild'; cityId: number; item: BuildId }
@@ -111,9 +115,8 @@ function perform(state: GameState, player: number, cmd: Exclude<Command, { type:
     return null;
   }
   if (cmd.type === 'setResearch') {
-    const p = state.players[player]!;
-    if (!canResearch(p, cmd.tech)) return 'Dafür fehlen noch Voraussetzungen.';
-    p.research = cmd.tech;
+    if (!canResearch(state, player, cmd.tech)) return 'Dafür fehlen noch Voraussetzungen.';
+    state.players[player]!.research = cmd.tech;
     return null;
   }
   if ('cityId' in cmd) {
@@ -148,6 +151,8 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       if (openPromotions(unit) <= 0 || unit.promotions.includes(cmd.promotion)) return 'Diese Beförderung ist nicht möglich.';
       unit.promotions.push(cmd.promotion);
       return null;
+    case 'upgrade':
+      return upgradeUnit(state, unit, events);
     case 'foundCity':
       return foundCity(state, unit, events);
     case 'work':
@@ -209,7 +214,7 @@ function runCity(state: GameState, city: City, cmd: CityCommand, events: GameEve
     case 'setBuild': {
       const obstacle = buildObstacle(state, city, cmd.item);
       if (obstacle) return `Nicht möglich: ${obstacle}.`;
-      if (cmd.item === 'observatory' && city.build !== 'observatory') announceObservatory(state, city, events);
+      if (isGoal(cmd.item) && city.build !== cmd.item) announceGoal(state, city, events);
       city.build = cmd.item;
       return null;
     }
@@ -246,9 +251,9 @@ function runCity(state: GameState, city: City, cmd: CityCommand, events: GameEve
   }
 }
 
-/** Der Bau der Sternwarte bleibt nicht geheim: Alle erfahren davon und kennen den Ort. */
-function announceObservatory(state: GameState, city: City, events: GameEvent[]): void {
-  events.push({ type: 'observatoryStarted', player: city.owner, cityId: city.id });
+/** Der Bau der Sternwarte oder Weltausstellung bleibt nicht geheim: Alle erfahren davon und kennen den Ort. */
+function announceGoal(state: GameState, city: City, events: GameEvent[]): void {
+  events.push({ type: 'goalStarted', player: city.owner, cityId: city.id });
   state.players.forEach((_, p) => {
     if (p === city.owner) return;
     markExplored(state, p, withinRange(state.map, city.pos, 1));

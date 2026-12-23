@@ -16,7 +16,7 @@ export type GameEvent =
   | { type: 'built'; cityId: number; item: BuildId }
   | { type: 'techDone'; player: number; tech: TechId }
   | { type: 'workDone'; unitId: number; kind: WorkId; tile: number }
-  | { type: 'observatoryStarted'; player: number; cityId: number }
+  | { type: 'goalStarted'; player: number; cityId: number }
   /** Angriff einer Einheit oder Stadt. Die Lebenspunkte gelten nach dem Kampf. */
   | {
       type: 'combat';
@@ -35,4 +35,5 @@ export type GameEvent =
   | { type: 'routeClosed'; owner: number; cityId: number; to: number; reason: 'war' | 'captured' }
   /** Beginn einer Plünderung, sie dauert an, solange die feindliche Einheit auf dem Weg steht. */
   | { type: 'routeRaided'; owner: number; by: number; cityId: number; to: number }
+  | { type: 'upgraded'; unitId: number; owner: number; from: UnitTypeId; to: UnitTypeId }
   | { type: 'gameOver' };

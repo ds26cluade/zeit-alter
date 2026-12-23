@@ -3,6 +3,9 @@ import type { CivId } from '../data/civs';
 import type { DifficultyId } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
 import type { ImprovementId, WorkId } from '../data/improvements';
+import { LENGTHS } from '../data/lengths';
+import type { LengthId } from '../data/lengths';
+import { TECHS } from '../data/techs';
 import type { TechId } from '../data/techs';
 import { FOREST, RESOURCES, TERRAIN } from '../data/terrain';
 import type { ResourceId, TerrainId, Yields } from '../data/terrain';
@@ -12,8 +15,7 @@ import type { WorldId } from '../data/worlds';
 import type { Grid } from './hex';
 import { canSail, isShip, isWater } from './sea';
 
-export const SAVE_VERSION = 6;
-export const LAST_TURN = 150;
+export const SAVE_VERSION = 7;
 
 export interface Tile {
   terrain: TerrainId;
@@ -134,6 +136,8 @@ export interface GameState {
   map: GameMap;
   /** Gewählte Weltform, allen Völkern bekannt. */
   world: WorldId;
+  /** Bestimmt Zeitalter, Rundenzahl und wissenschaftliches Ziel. */
+  length: LengthId;
   /** Wirkt nur auf die Computervölker. */
   difficulty: DifficultyId;
   /** Spieler 0 ist der Mensch. */
@@ -147,6 +151,12 @@ export interface GameState {
   nextId: number;
   outcome: Outcome | null;
 }
+
+/** Letzte Runde der Partie. */
+export const lastTurn = (state: GameState): number => LENGTHS[state.length].turns;
+
+/** Technischer Stand für die Wehrkraft der Städte: Technologien ab der Renaissance zählen doppelt. */
+export const techLevel = (player: Player): number => player.techs.reduce((n, t) => n + (TECHS[t].era >= 3 ? 2 : 1), 0);
 
 /** Bewegungskosten des Feldes zu Fuß und ohne Straße, `null` heißt nicht betretbar. */
 export function moveCost(tile: Tile, civ?: CivId): number | null {

@@ -18,7 +18,7 @@ const at = (row: number, col: number) => row * W + col;
 function world({ sail = true, met = true }: { sail?: boolean; met?: boolean } = {}): GameState {
   const tiles = Array.from({ length: W * 7 }, (_, i) => ({ terrain: i % W >= 10 && i % W <= 13 ? ('coast' as const) : ('grass' as const) }));
   const s: GameState = {
-    version: SAVE_VERSION, difficulty: 'normal', world: 'islands', seed: 0, rng: 5, turn: 30, nextId: 1, units: [], cities: [], routes: [], offers: [], outcome: null,
+    version: SAVE_VERSION, difficulty: 'normal', world: 'islands', length: 'short', seed: 0, rng: 5, turn: 30, nextId: 1, units: [], cities: [], routes: [], offers: [], outcome: null,
     map: { width: W, height: 7, tiles },
     relations: [{ a: 0, b: 1, met, war: false, since: 20, truce: 0 }],
     players: (['rome', 'egypt'] as const).map((civ) => ({

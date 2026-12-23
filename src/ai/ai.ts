@@ -1,3 +1,4 @@
+import { isGoal } from '../data/buildings';
 import { UNITS } from '../data/units';
 import { buyPrice } from '../engine/city';
 import { attackOptions, cityStrength, maxCityHp, openPromotions } from '../engine/combat';
@@ -12,6 +13,7 @@ import { canSail, isAfloat, isShip, isWater } from '../engine/sea';
 import { atWar, relation } from '../engine/state';
 import type { City, GameState, PromotionId, Unit } from '../engine/state';
 import { ROUTE_COST, tradesWith } from '../engine/trade';
+import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
 import { runAuto } from '../engine/worker';
@@ -80,9 +82,9 @@ function diplomacy(state: GameState, me: number, act: Act): void {
     const targets = withinReach(state, me, knownCities(state, me, p));
     if (!targets.length) continue;
     const ratio = mine / Math.max(1, power(state, p));
-    const observatory = targets.some((c) => c.build === 'observatory');
-    // Wer die Sternwarte baut, gewinnt bald. Dagegen zieht man auch mit schwächerem Heer.
-    if (observatory && ratio > 0.6 && gap(state, me, targets) < 22) {
+    const winning = targets.some((c) => isGoal(c.build));
+    // Wer die Sternwarte oder Weltausstellung baut, gewinnt bald. Dagegen zieht man auch mit schwächerem Heer.
+    if (winning && ratio > 0.6 && gap(state, me, targets) < 22) {
       if (act({ type: 'declareWar', on: p })) fighting++;
       continue;
     }
@@ -229,7 +231,7 @@ function approach(state: GameState, u: Unit, tile: number, act: Act): void {
 
 /** Feindliche Stadt, gegen die sich ein Feldzug am ehesten lohnt. */
 function siegeTarget(state: GameState, me: number): City | null {
-  const value = (c: City) => gap(state, me, [c]) + cityStrength(state, c) / 4 - (c.build === 'observatory' ? 25 : 0) - (c.capitalOf !== null ? 3 : 0) - 12 * (1 - c.hp / maxCityHp(c));
+  const value = (c: City) => gap(state, me, [c]) + cityStrength(state, c) / 4 - (isGoal(c.build) ? 25 : 0) - (c.capitalOf !== null ? 3 : 0) - 12 * (1 - c.hp / maxCityHp(c));
   const known = state.cities.filter((c) => atWar(state, me, c.owner) && state.players[me]!.explored[c.pos]);
   return withinReach(state, me, known)
     .sort((a, b) => value(a) - value(b) || a.id - b.id)[0] ?? null;
@@ -272,7 +274,7 @@ function manageCities(state: GameState, me: number, act: Act): void {
   for (const c of citiesOf(state, me)) {
     const threatened = hostilesNear(state, me, c.pos, 4).length > 0;
     // Bedrohte Städte dürfen einen zivilen Auftrag für die Verteidigung unterbrechen.
-    if (!c.build || c.build === 'trade' || (threatened && c.build !== 'observatory')) {
+    if (!c.build || c.build === 'trade' || (threatened && !isGoal(c.build))) {
       const item = suggestBuild(state, c, ambition);
       if (item !== c.build) act({ type: 'setBuild', cityId: c.id, item });
     }
@@ -281,10 +283,20 @@ function manageCities(state: GameState, me: number, act: Act): void {
     const best = state.players[me]!.gold >= ROUTE_COST + 10 ? suggestRoute(state, c) : null;
     if (best) act({ type: 'openRoute', cityId: c.id, to: best.to.id });
   }
+  modernize(state, me, act);
   const { gold } = state.players[me]!;
   const urgent = citiesOf(state, me).sort((a, b) => hostilesNear(state, me, b.pos, 4).length - hostilesNear(state, me, a.pos, 4).length);
   for (const c of urgent) {
     const price = buyPrice(state, c);
     if (price !== null && price <= state.players[me]!.gold - 10 && (price >= 30 || gold > 150)) act({ type: 'buy', cityId: c.id });
   }
+}
+
+/** Rüstet mit übrigem Gold veraltete Truppen um, zuerst dort, wo Feinde stehen. */
+function modernize(state: GameState, me: number, act: Act): void {
+  const reserve = 20;
+  const old = state.units.filter((u) => u.owner === me && !UNITS[u.type].civil && !upgradeObstacle(state, u))
+    .map((u) => ({ u, danger: hostilesNear(state, me, u.pos, 4).length, price: upgradeOption(state, u)!.price }))
+    .sort((a, b) => b.danger - a.danger || a.price - b.price || a.u.id - b.u.id);
+  for (const { u, price } of old) if (price + reserve <= state.players[me]!.gold) act({ type: 'upgrade', unitId: u.id });
 }

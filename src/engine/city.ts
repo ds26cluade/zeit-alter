@@ -1,7 +1,8 @@
 import { DIFFICULTIES } from '../data/difficulty';
-import { BUILDINGS, BUILD_IDS, buildDef, isBuilding, isUnit } from '../data/buildings';
+import { BUILDINGS, BUILD_IDS, buildDef, isBuilding, isGoal, isUnit } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
 import type { Yields } from '../data/terrain';
+import type { ResourceId } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { distance, neighbors, withinRange } from './hex';
 import { isHarborSite, isShip, isWater } from './sea';
@@ -155,18 +156,22 @@ export function playerIncome(state: GameState, player: number): { gold: number; 
   return { gold, science: Math.max(0, science - missing) };
 }
 
+/** Liegt das Vorkommen im Gebiet des Volkes? */
+export const ownsResource = (state: GameState, player: number, resource: ResourceId): boolean =>
+  state.map.tiles.some((t) => t.resource === resource && cityById(state, t.city)?.owner === player);
+
 /** Grund, warum die Stadt etwas nicht bauen kann, oder `null`. */
 export function buildObstacle(state: GameState, city: City, id: BuildId): string | null {
   const player = state.players[city.owner]!;
-  const { tech } = buildDef(id);
+  const { tech, only } = buildDef(id);
+  if (only && only !== state.length) return 'gibt es in dieser Partie nicht';
   if (tech && !player.techs.includes(tech)) return 'Technologie fehlt';
   if ((id === 'harbor' || (isUnit(id) && isShip(id))) && !isHarborSite(state.map, city.pos)) return 'braucht eine Stadt am Meer';
   if (isBuilding(id)) return id === 'palace' || city.buildings.includes(id) ? 'schon vorhanden' : null;
   if (isUnit(id)) {
     if (id === 'settler' && city.pop < 2) return 'braucht 2 Einwohner';
     const need = UNITS[id].resource;
-    const has = !need || state.map.tiles.some((t) => t.resource === need && cityById(state, t.city)?.owner === city.owner);
-    if (!has) return need === 'iron' ? 'braucht Eisen im eigenen Gebiet' : 'braucht Pferde im eigenen Gebiet';
+    if (need && !ownsResource(state, city.owner, need)) return need === 'iron' ? 'braucht Eisen im eigenen Gebiet' : 'braucht Pferde im eigenen Gebiet';
   }
   return null;
 }
@@ -193,7 +198,7 @@ export function turnsToBuild(state: GameState, city: City, id: BuildId): number 
 
 /** Gold, um den laufenden Auftrag sofort zu bezahlen, `null`, wenn das nicht geht. */
 export function buyPrice(state: GameState, city: City): number | null {
-  if (!city.build || city.build === 'observatory') return null;
+  if (!city.build || isGoal(city.build)) return null;
   const missing = buildCost(state, city, city.build) - city.production;
   return Number.isFinite(missing) && missing > 0 ? missing * GOLD_PER_PRODUCTION : null;
 }

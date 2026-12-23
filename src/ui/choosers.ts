@@ -3,6 +3,8 @@ import { BUILDINGS, BUILD_IDS, PROJECTS, buildDef, isBuilding, isUnit } from '..
 import type { BuildId } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import { WORKS } from '../data/improvements';
+import { LENGTHS } from '../data/lengths';
+import type { LengthId } from '../data/lengths';
 import { ERAS, TECHS, TECH_IDS } from '../data/techs';
 import type { TechId } from '../data/techs';
 import { RESOURCES } from '../data/terrain';
@@ -11,6 +13,7 @@ import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine
 import { canResearch, techCost, turnsToResearch } from '../engine/research';
 import type { City, GameState } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
+import { successors } from '../engine/upgrade';
 import type { RouteOption } from '../engine/trade';
 import { $, dialog, el } from './dom';
 import { rounds } from './format';
@@ -57,13 +60,15 @@ function buildDetail(id: BuildId): string {
   if (id === 'settler') return 'Gründet eine Stadt, kostet 1 Einwohner';
   if (id === 'worker') return 'Verbessert Felder und baut Straßen';
   const u = UNITS[id];
-  const bonus = id === 'spearman' ? ', +10 gegen Reiter' : id === 'catapult' ? ', +10 gegen Städte' : '';
+  const bonus = id === 'spearman' ? ', +10 gegen Reiter' : u.siege ? ', +10 gegen Städte' : '';
   return `Stärke ${u.strength}${u.ranged ? `, Fernkampf ${u.ranged}` : ''}, Bewegung ${u.moves}${bonus}`;
 }
 
 export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) => void): void {
   const tip = suggestBuild(state, city);
   const player = state.players[city.owner]!;
+  // Gibt es eine modernere Fassung, fehlt die alte in der Liste.
+  const outdated = (id: BuildId) => isUnit(id) && successors(id).some((s) => !buildObstacle(state, city, s));
   const option = (id: BuildId): Option => {
     const obstacle = buildObstacle(state, city, id);
     const turns = turnsToBuild(state, city, id);
@@ -79,8 +84,8 @@ export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) =>
   };
   // Unerforschtes und Vorhandenes fehlt in der Liste, andere Hindernisse werden erklärt.
   const offered = BUILD_IDS.filter((id) => {
-    const { tech } = buildDef(id);
-    return id !== tip && (!tech || player.techs.includes(tech)) && !(isBuilding(id) && city.buildings.includes(id));
+    const { tech, only } = buildDef(id);
+    return id !== tip && (!only || only === state.length) && (!outdated(id) || id === city.build) && (!tech || player.techs.includes(tech)) && !(isBuilding(id) && city.buildings.includes(id));
   });
   const military = (id: BuildId) => (isUnit(id) ? !UNITS[id].civil && id !== 'scout' : isBuilding(id) && !!BUILDINGS[id].military);
   const peaceful = offered.filter((id) => !military(id));
@@ -120,10 +125,10 @@ export function chooseRoute(state: GameState, city: City, act: { open: (to: numb
 }
 
 /** Was eine Technologie bringt. */
-export function unlocks(tech: TechId): string {
+export function unlocks(tech: TechId, length: LengthId): string {
   const names = [
     ...(tech === 'seefahrt' ? ['Einheiten fahren übers Meer'] : tech === 'navigation' ? ['schnellere Fahrt übers Meer'] : []),
-    ...BUILD_IDS.filter((id) => buildDef(id).tech === tech).map((id) => buildDef(id).name),
+    ...BUILD_IDS.filter((id) => buildDef(id).tech === tech && (buildDef(id).only ?? length) === length).map((id) => buildDef(id).name),
     ...Object.values(WORKS).filter((w) => w.tech === tech).map((w) => w.name),
     ...Object.values(RESOURCES).filter((r) => r.revealedBy === tech).map((r) => `${r.name} sichtbar`),
   ];
@@ -136,13 +141,13 @@ export function chooseResearch(state: GameState, player: number, pick: (tech: Te
   const tip = suggestResearch(state, player);
   const option = (tech: TechId): Option => {
     const done = p.techs.includes(tech);
-    const open = canResearch(p, tech);
+    const open = canResearch(state, player, tech);
     const turns = turnsToResearch(p, tech, science);
     const missing = TECHS[tech].needs.filter((t) => !p.techs.includes(t)).map((t) => TECHS[t].name);
     return {
       name: TECHS[tech].name,
       right: done ? 'erforscht' : open ? (turns === null ? `Kosten ${techCost(p, tech)}` : rounds(turns)) : `braucht ${missing.join(', ')}`,
-      detail: unlocks(tech),
+      detail: unlocks(tech, state.length),
       tip: tech === tip && !p.research,
       current: tech === p.research,
       done,
@@ -150,11 +155,11 @@ export function chooseResearch(state: GameState, player: number, pick: (tech: Te
       pick: () => pick(tech),
     };
   };
-  const rank = (t: TechId) => (p.techs.includes(t) ? 2 : canResearch(p, t) ? 0 : 1);
+  const rank = (t: TechId) => (p.techs.includes(t) ? 2 : canResearch(state, player, t) ? 0 : 1);
   const open = TECH_IDS.filter((t) => rank(t) === 0).sort((a, b) => Number(b === tip) - Number(a === tip));
   show('Forschung', `${science} pro Runde, ${p.science} angesammelt`, [
     { heading: 'Jetzt möglich', options: open.map(option) },
-    ...ERAS.map((era, k) => ({
+    ...ERAS.slice(0, LENGTHS[state.length].eras).map((era, k) => ({
       heading: `Später: ${era}`,
       options: TECH_IDS.filter((t) => TECHS[t].era === k && rank(t) === 1).map(option),
     })),

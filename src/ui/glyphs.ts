@@ -26,6 +26,24 @@ function sword(c: Ctx, angle: number, s = 1): void {
   c.restore();
 }
 
+/** Gewehr mit Lauf nach rechts, um seine Mitte gedreht. */
+function rifle(c: Ctx, angle: number, width: number): void {
+  c.save();
+  c.rotate(angle);
+  lines(c, width, [-6, 0, 13, 0]);
+  poly(c, [-13, -1, -4, -1.6, -4, 1.8, -12, 5], true);
+  c.fill();
+  c.restore();
+}
+
+function wheel(c: Ctx, x: number, y: number, r: number): void {
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(x, y, r, 0, 2 * Math.PI);
+  c.stroke();
+  lines(c, 1.4, [x - r, y, x + r, y], [x, y - r, x, y + r]);
+}
+
 function horseshoe(c: Ctx, y: number, r: number): void {
   c.beginPath();
   c.arc(0, y, r, 0.72 * Math.PI, 2.28 * Math.PI);
@@ -126,6 +144,61 @@ const GLYPHS: Record<UnitTypeId, (c: Ctx) => void> = {
     c.quadraticCurveTo(-3, -5, -7, -10);
     c.fill();
     lines(c, 1.8, [0, -13, 0, 4]);
+  },
+  musketeer: (c) => {
+    // Lange Muskete mit Kolben und Ladestock
+    rifle(c, -Math.PI / 4, 2.4);
+    lines(c, 1.6, [-8, 1, 5, -12]);
+  },
+  dragoon: (c) => {
+    // Hufeisen mit schräg darüberliegendem Gewehr
+    horseshoe(c, -2, 8);
+    rifle(c, -Math.PI / 4, 3);
+  },
+  cannon: (c) => {
+    // Rohr auf Rad
+    poly(c, [-10, -1, 9, -10, 12, -5, -7, 5], true);
+    c.fill();
+    wheel(c, -2, 5, 6);
+  },
+  frigate: (c) => {
+    // Zwei Masten mit geblähten Segeln und Bugspriet
+    poly(c, [-11, 4, 10, 4, 7, 10, -8, 10], true);
+    c.fill();
+    lines(c, 1.6, [-5, -13, -5, 4], [4, -13, 4, 4], [9, 4, 14, 0]);
+    for (const x of [-7, 2]) {
+      c.beginPath();
+      c.moveTo(x, -11);
+      c.quadraticCurveTo(x + 11, -5, x, 1.5);
+      c.quadraticCurveTo(x + 3, -5, x, -11);
+      c.fill();
+    }
+  },
+  rifleman: (c) => {
+    // Gekreuzte Gewehre
+    rifle(c, -Math.PI / 4, 2.4);
+    c.save();
+    c.scale(-1, 1);
+    rifle(c, -Math.PI / 4, 2.4);
+    c.restore();
+  },
+  artillery: (c) => {
+    // Langes, steiles Rohr mit Schild
+    lines(c, 4, [-5, 5, 9, -11]);
+    lines(c, 2.4, [-6, -7, 3, 3], [-3, 6, -12, 11]);
+    wheel(c, 0, 6, 5.5);
+  },
+  ironclad: (c) => {
+    // Flacher Rumpf mit Turm und rauchendem Schornstein
+    poly(c, [-13, 4, 13, 4, 9, 10, -10, 10], true);
+    c.fill();
+    c.fillRect(-7, -2, 7, 5);
+    lines(c, 2.4, [-7, 0, -13, 0]);
+    c.fillRect(3, -7, 4, 10);
+    c.beginPath();
+    c.arc(3, -10, 2.4, 0, 2 * Math.PI);
+    c.arc(-1, -12, 1.7, 0, 2 * Math.PI);
+    c.fill();
   },
 };
 

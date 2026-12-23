@@ -5,6 +5,7 @@ import { openPromotions } from '../engine/combat';
 import { canSail, isShip, isWater } from '../engine/sea';
 import type { Command } from '../engine/commands';
 import { ROUTE_COST } from '../engine/trade';
+import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import type { City, GameState, Unit } from '../engine/state';
 import { getSetting, setSetting } from './settings';
 
@@ -89,7 +90,7 @@ export const HINTS: Hint[] = [
   },
   {
     id: 'schiff',
-    text: 'Galeeren kämpfen nur gegen Ziele auf dem Wasser. Koggen beschießen auch Küsten und Städte. Einnehmen können Städte nur Landeinheiten.',
+    text: 'Galeeren kämpfen nur gegen Ziele auf dem Wasser. Spätere Schiffe beschießen auch Küsten und Städte. Einnehmen können Städte nur Landeinheiten.',
     when: (c) => !!c.unit && isShip(c.unit.type),
   },
   {
@@ -120,7 +121,17 @@ export const HINTS: Hint[] = [
   {
     id: 'sternwarte',
     text: 'Du kannst jetzt die Große Sternwarte bauen. Wer sie zuerst vollendet, gewinnt. Die anderen erfahren davon, also schütze die Stadt gut.',
-    when: (c) => c.game.players[c.player]!.techs.includes('astronomie'),
+    when: (c) => c.game.length === 'short' && c.game.players[c.player]!.techs.includes('astronomie'),
+  },
+  {
+    id: 'weltausstellung',
+    text: 'Du kannst jetzt die Weltausstellung bauen. Wer sie zuerst vollendet, gewinnt. Die anderen erfahren davon, also schütze die Stadt gut.',
+    when: (c) => c.game.players[c.player]!.techs.includes('elektrizitaet'),
+  },
+  {
+    id: 'modernisieren', button: 'Modernisieren', learned: ['upgrade'],
+    text: 'Diese Einheit ist veraltet. Im eigenen Gebiet rüstest du sie gegen Gold um. Tippe dafür auch auf ruhende Einheiten in deinen Städten.',
+    when: (c) => !!c.unit && !upgradeObstacle(c.game, c.unit) && upgradeOption(c.game, c.unit)!.price <= c.game.players[c.player]!.gold,
   },
   {
     id: 'krieg',

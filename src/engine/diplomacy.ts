@@ -1,3 +1,4 @@
+import { isGoal } from '../data/buildings';
 import { UNITS } from '../data/units';
 import type { GameEvent } from './events';
 import { relation } from './state';
@@ -69,7 +70,7 @@ export function wantsPeace(state: GameState, player: number, enemy: number): boo
   const length = state.turn - r.since;
   if (length < MIN_WAR) return false;
   // Wer kurz vor dem Wissenschaftssieg steht, bekommt keine Ruhe.
-  if (state.cities.some((c) => c.owner === enemy && c.build === 'observatory')) return false;
+  if (state.cities.some((c) => c.owner === enemy && isGoal(c.build))) return false;
   const ratio = power(state, player) / Math.max(1, power(state, enemy));
   return ratio < 0.8 || length > 18 + 10 * ratio;
 }
