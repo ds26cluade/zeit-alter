@@ -209,7 +209,82 @@ const GLYPHS: Record<UnitTypeId, (c: Ctx) => void> = {
     c.arc(-1, -12, 1.7, 0, 2 * Math.PI);
     c.fill();
   },
+  infantry: (c) => {
+    // Helm über gekreuztem Gewehr
+    c.beginPath();
+    c.arc(0, -3, 7.5, Math.PI, 0);
+    c.lineTo(10, 0);
+    c.lineTo(-10, 0);
+    c.closePath();
+    c.fill();
+    rifle(c, -0.22, 2.4);
+    c.translate(0, 6);
+    rifle(c, -0.22, 2.4);
+    c.translate(0, -6);
+  },
+  tank: (c) => tracks(c, () => {
+    c.fillRect(-5, -6, 9, 6);
+    lines(c, 2.4, [3, -4, 13, -4]);
+  }),
+  howitzer: (c) => {
+    // Steiles Rohr auf Kreuzlafette
+    lines(c, 4.4, [-3, 4, 6, -12]);
+    lines(c, 2.4, [-11, 10, -1, 3, 10, 10], [-8, -2, 2, 5]);
+  },
+  destroyer: (c) => {
+    // Schlanker Rumpf mit Mast und zwei Geschützen
+    poly(c, [-13, 4, 14, 3, 9, 9, -11, 9], true);
+    c.fill();
+    c.fillRect(-4, -3, 7, 7);
+    lines(c, 1.8, [0, -12, 0, -2], [-4, -9, 4, -9], [6, 1, 12, -3], [-7, 1, -12, -3]);
+  },
+  mechanized: (c) => {
+    // Radpanzer
+    poly(c, [-12, 3, -9, -5, 6, -5, 12, 1, 12, 5, -12, 5], true);
+    c.fill();
+    lines(c, 2.2, [-2, -8, 9, -8], [-2, -8, -2, -4]);
+    for (const x of [-7, 0, 7]) {
+      c.beginPath();
+      c.arc(x, 8, 2.9, 0, 2 * Math.PI);
+      c.fill();
+    }
+  },
+  heavytank: (c) => tracks(c, () => {
+    poly(c, [-8, 0, -6, -7, 5, -7, 8, 0], true);
+    c.fill();
+    lines(c, 3.2, [4, -5, 14, -7]);
+    lines(c, 1.6, [-4, -7, -4, -13]);
+  }),
+  rockets: (c) => {
+    // Drei startende Raketen auf einer Rampe
+    lines(c, 2.4, [-11, 10, 10, 10], [-8, 10, 6, -2]);
+    c.save();
+    c.rotate(Math.PI / 4);
+    for (const x of [-6, 0, 6]) {
+      poly(c, [x, -13, x + 2.2, -8, x + 2.2, 2, x - 2.2, 2, x - 2.2, -8], true);
+      c.fill();
+    }
+    c.restore();
+  },
+  cruiser: (c) => {
+    // Kantiger Rumpf mit Radarmast und aufsteigendem Flugkörper
+    poly(c, [-13, 3, 14, 3, 9, 10, -11, 10], true);
+    c.fill();
+    poly(c, [-8, 3, -6, -5, 1, -5, 3, 3], true);
+    c.fill();
+    lines(c, 1.8, [-3, -12, -3, -4], [-6, -10, 0, -10]);
+    poly(c, [8, -13, 10.4, -8, 10.4, 0, 5.6, 0, 5.6, -8], true);
+    c.fill();
+  },
 };
+
+/** Kettenfahrwerk mit Aufbau. */
+function tracks(c: Ctx, top: () => void): void {
+  poly(c, [-12, 1, 12, 1, 9, 9, -9, 9], true);
+  c.fill();
+  lines(c, 2.2, [-12, 5, -8, 10.5, 8, 10.5, 12, 5]);
+  top();
+}
 
 export function unitGlyph(c: Ctx, type: UnitTypeId): void {
   c.strokeStyle = c.fillStyle = '#fff';

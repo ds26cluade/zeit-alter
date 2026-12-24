@@ -10,10 +10,12 @@ import { attack, autoFire, cityAttack, openPromotions } from './combat';
 import { declareWar, isAlive, makePeace, updateContacts, wantsPeace, warObstacle } from './diplomacy';
 import type { GameEvent } from './events';
 import { withinRange } from './hex';
+import { hasGarrison } from './mood';
 import { findPath } from './path';
 import { canResearch } from './research';
 import { canExplore, runOrders, suggestScouting } from './orders';
 import { nextLink, roadObstacle } from './roads';
+import { needsEscort } from './sea';
 import { callHome, sendSpy } from './spies';
 import { possibleWorks, relation } from './state';
 import type { City, Focus, GameState, PromotionId, Unit } from './state';
@@ -39,6 +41,8 @@ type UnitCommand =
   /** Baut von hier bis zum Ziel eine Straße. */
   | { type: 'buildRoad'; unitId: number; target: number }
   | { type: 'explore'; unitId: number }
+  /** Zieht in eine eigene Stadt und verschanzt sich dort als Besatzung. */
+  | { type: 'station'; unitId: number; target: number }
   /** Greift ein Feld an und zieht vorher in Reichweite. */
   | { type: 'attack'; unitId: number; target: number }
   | { type: 'promote'; unitId: number; promotion: PromotionId }
@@ -202,6 +206,22 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       clearOrders(unit);
       unit.task = { kind: 'road', from: unit.pos, to: cmd.target };
       runOrders(state, unit, events);
+      return null;
+    }
+    case 'station': {
+      const city = state.cities.find((c) => c.pos === cmd.target);
+      if (!needsEscort(unit.type)) return 'Eine Stadt bewachen nur Kampfeinheiten an Land.';
+      if (city?.owner !== unit.owner) return 'Das geht nur in eigenen Städten.';
+      if (unit.pos === cmd.target) {
+        clearOrders(unit);
+        unit.resting = true;
+        return null;
+      }
+      if (!findPath(state, unit, cmd.target)) return hasGarrison(state, city) ? 'Diese Stadt hat schon eine Besatzung.' : 'Dorthin führt kein Weg.';
+      clearOrders(unit);
+      unit.goto = cmd.target;
+      unit.task = { kind: 'station' };
+      march(state, unit, events);
       return null;
     }
     case 'explore':

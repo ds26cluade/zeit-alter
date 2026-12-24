@@ -34,7 +34,7 @@ import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { visibleTiles } from '../engine/visibility';
 import { loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
-import { chooseBuild, chooseResearch, chooseRoute, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
+import { chooseBuild, chooseGuard, chooseResearch, chooseRoute, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed } from './format';
 import { attachGestures } from './gestures';
@@ -58,7 +58,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '12';
+const NEWS = '13';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -313,11 +313,12 @@ export async function startApp(): Promise<void> {
     const road = roadOf(u);
     const left = road ? (openSites(game, u, road.from, road.to)?.length ?? 0) : 0;
     const status = road ? `${u.auto ? 'verbindet deine Städte' : 'baut eine Straße'}, noch ${left === 1 ? '1 Feld' : `${left} Felder`}`
+      : u.task?.kind === 'station' && goal ? `zieht als Besatzung nach ${cityAt(game, u.goto!)?.name ?? ''}, noch ${rounds(roundsUntil(u, goal))}`
       : u.task ? 'erkundet von selbst'
       : u.work ? `${WORKS[u.work.kind].name}, noch ${rounds(u.work.left)}`
       : goal ? `noch ${rounds(roundsUntil(u, goal))} bis zum Ziel`
       : u.auto ? 'arbeitet automatisch'
-      : u.resting ? (UNITS[u.type].civil ? 'schläft' : isWater(game.map.tiles[u.pos]!) ? 'liegt vor Anker' : 'verschanzt')
+      : u.resting ? (UNITS[u.type].civil ? 'schläft' : isWater(game.map.tiles[u.pos]!) ? 'liegt vor Anker' : needsEscort(u.type) && cityAt(game, u.pos) ? 'bewacht die Stadt' : 'verschanzt')
       : u.skipped ? 'setzt diese Runde aus'
       : `Bewegung ${decimal(u.moves)} von ${fullMoves(game, u, u.pos)}`;
     const city = cityAt(game, u.pos);
@@ -411,11 +412,11 @@ export async function startApp(): Promise<void> {
       }));
     }
     if (u.goto !== null || u.work || u.auto || u.task || u.resting) {
-      const label = u.task?.kind === 'road' ? 'Straßenbau abbrechen' : u.task ? 'Selbst steuern' : u.auto && u.type === 'pioneer' ? 'Selbst steuern' : u.work ? 'Arbeit abbrechen' : u.auto ? 'Selbst steuern' : u.goto !== null ? 'Marsch abbrechen' : 'Wecken';
+      const label = u.task?.kind === 'road' ? 'Straßenbau abbrechen' : u.task?.kind === 'station' ? 'Marsch abbrechen' : u.task ? 'Selbst steuern' : u.auto && u.type === 'pioneer' ? 'Selbst steuern' : u.work ? 'Arbeit abbrechen' : u.auto ? 'Selbst steuern' : u.goto !== null ? 'Marsch abbrechen' : 'Wecken';
       out.push(button(label, command('cancelOrder')));
     }
     if (needsOrders(u)) {
-      out.push(button(UNITS[u.type].civil ? 'Schlafen' : isWater(game.map.tiles[u.pos]!) ? 'Ankern' : 'Verschanzen', command('restUnit')));
+      out.push(button(UNITS[u.type].civil ? 'Schlafen' : isWater(game.map.tiles[u.pos]!) ? 'Ankern' : needsEscort(u.type) && cityAt(game, u.pos) ? 'Stationieren' : 'Verschanzen', command('restUnit')));
       // Bei der letzten offenen Einheit übernimmt der große Knopf das Aussetzen.
       if (waitingUnits().length > 1 || pending) out.push(button('Aussetzen', command('skipUnit')));
     }
@@ -437,6 +438,11 @@ export async function startApp(): Promise<void> {
     }
     const value = mood(game, city);
     out.push(button(`Zufriedenheit ${moodValue(value)}`, () => openMood(city), { sub: moodText(value, city.pop) }));
+    const guard = game.units.find((u) => u.pos === city.pos && u.owner === PLAYER && needsEscort(u.type));
+    const coming = game.units.find((u) => u.owner === PLAYER && u.task?.kind === 'station' && u.goto === city.pos);
+    out.push(guard
+      ? button(`Besatzung: ${UNITS[guard.type].name}`, () => select({ unit: guard }), { sub: `Stadtstärke ${cityStrength(game, city)}` })
+      : button('Besatzung', () => (coming ? select({ unit: coming }, true) : openGuard(city)), { sub: coming ? `${UNITS[coming.type].name} ist unterwegs` : `keine · Stärke ${cityStrength(game, city)}` }));
     const route = routeOf(game, city);
     const partner = route && cityById(route.to);
     if (route && partner) {
@@ -529,6 +535,12 @@ export async function startApp(): Promise<void> {
           void execute({ type: 'moveUnit', unitId: m.id, target });
         }, { className: 'wide' }));
         actions.push(...roadAction(m, target));
+        if (needsEscort(m.type) && cityAt(game, target)?.owner === PLAYER) {
+          actions.push(button(`${UNITS[m.type].name} hier stationieren`, () => {
+            select({ unit: m });
+            void execute({ type: 'station', unitId: m.id, target });
+          }, { className: 'wide', sub: 'zieht hin und bewacht die Stadt' }));
+        }
       }
       if (unit) actions.push(...unitActions(unit));
       if (city) actions.push(...cityActions(city));
@@ -908,6 +920,14 @@ export async function startApp(): Promise<void> {
       build: (item) => void execute({ type: 'setBuild', cityId: city.id, item }),
       trade: () => openRoutes(city),
       peoples: openPeoples,
+      guard: () => openGuard(city),
+    });
+  }
+
+  function openGuard(city: City): void {
+    chooseGuard(game, city, {
+      station: (unitId) => void execute({ type: 'station', unitId, target: city.pos }),
+      build: () => openBuild(city),
     });
   }
 
@@ -1145,13 +1165,15 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Pioniere: Mit der neuen Technologie „Straßenbau“ bilden deine Städte Pioniere aus. Tippe auf ein Ziel, und sie bauen die ganze Straße dorthin. Auf Straßen kommen alle doppelt so weit.',
-      'Erkunden: Kundschafter und Pioniere erkunden die Karte auf Wunsch von selbst.',
+      'Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Episch“. Sie führt über Moderne und Raumfahrtzeitalter bis zur Mondlandung.',
+      'Besatzung: In der Stadtansicht wählst du jetzt aus, welche Kampfeinheit die Stadt bewacht.',
+      ...(Number(getSetting('neues')) >= 12 ? [] : ['Pioniere: Mit der neuen Technologie „Straßenbau“ bilden deine Städte Pioniere aus. Tippe auf ein Ziel, und sie bauen die ganze Straße dorthin. Auf Straßen kommen alle doppelt so weit.',
+      'Erkunden: Kundschafter und Pioniere erkunden die Karte auf Wunsch von selbst.']),
       ...(Number(getSetting('neues')) >= 11 ? [] : ['Spione: Mit „Mathematik“ bilden deine Städte Spione aus. In fremden Städten stehlen sie Technologien oder Gold, sabotieren oder stiften Unruhe. Zu Hause schützen sie dein Volk.', 'Auch die Computervölker haben jetzt Spione.']),
       ...(Number(getSetting('neues')) >= 10 ? [] : ['Übersicht: Links oben siehst du jetzt die ganze Welt im Kleinen. Tippe hinein, um dorthin zu springen. Der Knopf daneben blendet sie aus und wieder ein.']),
       ...(Number(getSetting('neues')) >= 9 ? [] : ['Zufriedenheit: Je größer eine Stadt, desto mehr braucht sie. Bei 0 wächst sie nicht weiter. Theater, Tempel, Besatzung und Handel helfen, langer Krieg schadet.', 'Tippe in einer Stadt auf „Zufriedenheit“, dann siehst du alle Gründe und was hilft. Städte deiner laufenden Partie, die dafür schon zu groß sind, bekommen einen Ausgleich.']),
       ...(Number(getSetting('neues')) >= 8 ? [] : ['Geleitpflicht: Kampfeinheiten gehen nur noch aufs Meer, wenn am Ufer ein eigenes Schiff neben dem Wasserfeld liegt. Unterwegs können sie auch allein weiterfahren.']),
-      ...(Number(getSetting('neues')) >= 7 ? [] : ['Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Lang“. Sie führt über Renaissance und Industriezeitalter bis zur Weltausstellung.', 'Modernisieren: Veraltete Einheiten rüstest du im eigenen Gebiet gegen Gold um. Erfahrung und Beförderungen bleiben.', 'Deine laufende Partie bleibt kurz: 150 Runden, Ziel ist die Große Sternwarte.']),
+      ...(Number(getSetting('neues')) >= 7 ? [] : ['Lange Partien: „Lang“ führt über Renaissance und Industriezeitalter bis zur Weltausstellung.', 'Modernisieren: Veraltete Einheiten rüstest du im eigenen Gebiet gegen Gold um. Erfahrung und Beförderungen bleiben.', 'Deine laufende Partie bleibt kurz: 150 Runden, Ziel ist die Große Sternwarte.']),
       ...(Number(getSetting('neues')) >= 6 ? [] : ['Handelswege: Städte mit Markt oder Hafen handeln für jede Runde Gold mit einer Partnerstadt.']),
       ...(Number(getSetting('neues')) >= 5 ? [] : ['Seefahrt: Deine Einheiten können übers Meer. Bei einer neuen Partie wählst du Festland oder Inseln.']),
       ...(game.players.length > 1 ? [] : ['Deine Partie hat keine Gegner. Computervölker gibt es, sobald du eine neue beginnst.']),

@@ -50,8 +50,8 @@ export interface Unit {
   work: { kind: WorkId; left: number } | null;
   /** Arbeiter sucht sich seine Aufträge selbst, ein Pionier verbindet die eigenen Städte. */
   auto: boolean;
-  /** Auftrag über mehrere Runden: eine Straße bauen oder die Karte erkunden. */
-  task?: { kind: 'road'; from: number; to: number } | { kind: 'explore' };
+  /** Auftrag über mehrere Runden: eine Straße bauen, die Karte erkunden oder in eine Stadt ziehen und sie bewachen. */
+  task?: { kind: 'road'; from: number; to: number } | { kind: 'explore' } | { kind: 'station' };
   xp: number;
   promotions: PromotionId[];
   /** Runden in Verschanzung, höchstens 2. */

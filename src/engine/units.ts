@@ -44,6 +44,16 @@ export function hostilesNear(state: GameState, player: number, tile: number, ran
  * Feind in der Nähe auf, hält die Einheit an und wartet auf eine Entscheidung.
  */
 export function march(state: GameState, unit: Unit, events: GameEvent[]): void {
+  const stationed = unit.task?.kind === 'station';
+  const target = unit.goto;
+  advance(state, unit, events);
+  if (!stationed || unit.goto !== null) return;
+  // Angekommen verschanzt sich die Einheit, aufgehalten fragt sie nach neuen Befehlen.
+  delete unit.task;
+  unit.resting = unit.pos === target;
+}
+
+function advance(state: GameState, unit: Unit, events: GameEvent[]): void {
   const known = new Set(hostilesNear(state, unit.owner, unit.pos, 4).map((u) => u.id));
   while (unit.goto !== null) {
     const path = findPath(state, unit, unit.goto);

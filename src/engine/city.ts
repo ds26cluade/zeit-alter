@@ -168,7 +168,7 @@ export const ownsResource = (state: GameState, player: number, resource: Resourc
 export function buildObstacle(state: GameState, city: City, id: BuildId): string | null {
   const player = state.players[city.owner]!;
   const { tech, only } = buildDef(id);
-  if (only && only !== state.length) return 'gibt es in dieser Partie nicht';
+  if (only && !only.includes(state.length)) return 'gibt es in dieser Partie nicht';
   if (tech && !player.techs.includes(tech)) return 'Technologie fehlt';
   if ((id === 'harbor' || (isUnit(id) && isShip(id))) && !isHarborSite(state.map, city.pos)) return 'braucht eine Stadt am Meer';
   if (id === 'spy') return spiesOf(state, city.owner).length >= spyLimit(state, city.owner) ? 'im nächsten Zeitalter wieder' : null;

@@ -3,13 +3,15 @@ export type TechId =
   | 'mauerwerk' | 'reiten' | 'eisen' | 'waehrung' | 'philosophie' | 'mathematik'
   | 'ingenieurwesen' | 'rittertum' | 'mechanik' | 'navigation' | 'bildung' | 'astronomie'
   | 'buchdruck' | 'schiesspulver' | 'bankwesen' | 'metallguss' | 'hochseefahrt'
-  | 'dampfkraft' | 'medizin' | 'eisenbahn' | 'waffentechnik' | 'stahl' | 'elektrizitaet';
+  | 'dampfkraft' | 'medizin' | 'eisenbahn' | 'waffentechnik' | 'stahl' | 'elektrizitaet'
+  | 'massenproduktion' | 'chemie' | 'rundfunk' | 'antibiotika' | 'verbrennungsmotor' | 'luftfahrt'
+  | 'elektronik' | 'computer' | 'kernkraft' | 'raketentechnik' | 'verbundstoffe' | 'satelliten' | 'raumfahrt';
 
-export const ERAS = ['Antike', 'Klassik', 'Mittelalter', 'Renaissance', 'Industriezeitalter'] as const;
+export const ERAS = ['Antike', 'Klassik', 'Mittelalter', 'Renaissance', 'Industriezeitalter', 'Moderne', 'Raumfahrtzeitalter'] as const;
 
 export interface TechDef {
   name: string;
-  era: 0 | 1 | 2 | 3 | 4;
+  era: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   cost: number;
   needs: TechId[];
 }
@@ -47,6 +49,19 @@ export const TECHS: Record<TechId, TechDef> = {
   waffentechnik: { name: 'Waffentechnik', era: 4, cost: 2400, needs: ['dampfkraft'] },
   stahl: { name: 'Stahl', era: 4, cost: 2600, needs: ['waffentechnik'] },
   elektrizitaet: { name: 'Elektrizität', era: 4, cost: 3200, needs: ['medizin', 'eisenbahn'] },
+  massenproduktion: { name: 'Massenproduktion', era: 5, cost: 3600, needs: ['elektrizitaet', 'stahl'] },
+  chemie: { name: 'Chemie', era: 5, cost: 3600, needs: ['elektrizitaet'] },
+  rundfunk: { name: 'Rundfunk', era: 5, cost: 3600, needs: ['elektrizitaet'] },
+  antibiotika: { name: 'Antibiotika', era: 5, cost: 3800, needs: ['chemie'] },
+  verbrennungsmotor: { name: 'Verbrennungsmotor', era: 5, cost: 3800, needs: ['stahl', 'elektrizitaet'] },
+  luftfahrt: { name: 'Luftfahrt', era: 5, cost: 4400, needs: ['verbrennungsmotor', 'rundfunk'] },
+  elektronik: { name: 'Elektronik', era: 6, cost: 5000, needs: ['rundfunk', 'massenproduktion'] },
+  computer: { name: 'Computer', era: 6, cost: 5400, needs: ['elektronik'] },
+  kernkraft: { name: 'Kernkraft', era: 6, cost: 5400, needs: ['massenproduktion', 'chemie'] },
+  raketentechnik: { name: 'Raketentechnik', era: 6, cost: 5400, needs: ['luftfahrt', 'chemie'] },
+  verbundstoffe: { name: 'Verbundstoffe', era: 6, cost: 5400, needs: ['elektronik', 'verbrennungsmotor'] },
+  satelliten: { name: 'Satelliten', era: 6, cost: 6000, needs: ['raketentechnik', 'computer'] },
+  raumfahrt: { name: 'Raumfahrt', era: 6, cost: 6800, needs: ['satelliten', 'kernkraft'] },
 };
 
 export const TECH_IDS = Object.keys(TECHS) as TechId[];

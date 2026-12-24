@@ -1,8 +1,9 @@
 import type { GameEvent } from './events';
 import { neighbors } from './hex';
-import { findPath, reachEver } from './path';
+import { findPath, reachEver, roundsUntil } from './path';
 import { nextLink, openSites } from './roads';
-import type { GameState, Unit } from './state';
+import { needsEscort } from './sea';
+import type { City, GameState, Unit } from './state';
 import { march } from './units';
 import { flee, runWorker, startWork } from './worker';
 
@@ -21,6 +22,17 @@ export function suggestScouting(state: GameState, unit: Unit): number | null {
     bestCost = cost;
   }
   return best;
+}
+
+/** Eigene Kampfeinheiten, die in die Stadt ziehen können, die nächste zuerst. Besatzungen anderer Städte bleiben, wo sie sind. */
+export function guards(state: GameState, city: City): { unit: Unit; rounds: number }[] {
+  return state.units
+    .filter((u) => u.owner === city.owner && needsEscort(u.type) && !state.cities.some((c) => c.pos === u.pos))
+    .flatMap((unit) => {
+      const path = findPath(state, unit, city.pos);
+      return path ? [{ unit, rounds: roundsUntil(unit, path.at(-1)!) }] : [];
+    })
+    .sort((a, b) => a.rounds - b.rounds || a.unit.id - b.unit.id);
 }
 
 /** Setzt laufende Aufträge fort: automatische Arbeiter, Straßenbau und Erkundung. */

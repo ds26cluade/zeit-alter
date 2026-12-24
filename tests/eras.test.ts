@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { suggestBuild, suggestResearch } from '../src/ai/advisor';
 import { BUILD_IDS, buildDef } from '../src/data/buildings';
 import { ERAS, TECHS, TECH_IDS } from '../src/data/techs';
+import { LENGTHS } from '../src/data/lengths';
+import type { LengthId } from '../src/data/lengths';
 import type { TechId } from '../src/data/techs';
 import { UNITS } from '../src/data/units';
 import type { UnitTypeId } from '../src/data/units';
@@ -24,7 +26,7 @@ const run = (s: GameState, cmd: Command, player = 0): { state: GameState; events
   return r;
 };
 /** Partie mit gegründeter Hauptstadt und den genannten Technologien. */
-function founded(length: 'short' | 'long', techs: TechId[], rivals = 0): GameState {
+function founded(length: LengthId, techs: TechId[], rivals = 0): GameState {
   const s = newGame(9, { civ: 'greece', rivals, length });
   const settler = s.units.find((u) => u.owner === 0 && u.type === 'settler')!;
   const { state } = run(s, { type: 'foundCity', unitId: settler.id });
@@ -48,22 +50,50 @@ test('jede Technologie ist erreichbar, jede bringt etwas, und Voraussetzungen st
   expect(new Set(TECH_IDS.map((t) => TECHS[t].era)).size).toBe(ERAS.length);
 });
 
-test('kurze Partien enden im Mittelalter, lange führen weiter', () => {
+const industrial = TECH_IDS.filter((t) => TECHS[t].era < 5);
+
+test('kurze Partien enden im Mittelalter, lange und epische führen weiter', () => {
   const [short, long] = [founded('short', early), founded('long', early)];
   expect(researchOptions(short, 0)).toEqual([]);
   expect(canResearch(short, 0, 'buchdruck')).toBe(false);
   expect(suggestResearch(short, 0)).toBeNull();
   expect(researchOptions(long, 0)).toEqual(['buchdruck', 'schiesspulver', 'bankwesen', 'hochseefahrt']);
   expect(suggestResearch(long, 0)).toBe('buchdruck');
-  expect([lastTurn(short), lastTurn(long)]).toEqual([150, 220]);
+  expect(researchOptions(founded('long', industrial), 0)).toEqual([]);
+  const epic = founded('epic', industrial);
+  expect(researchOptions(epic, 0)).toEqual(['massenproduktion', 'chemie', 'rundfunk', 'verbrennungsmotor']);
+  expect(suggestResearch(epic, 0)).toBe('massenproduktion');
+  expect([short, long, epic].map(lastTurn)).toEqual([150, 220, 300]);
 });
 
 test('jede Länge hat ihr eigenes Ziel', () => {
-  const [short, long] = [founded('short', TECH_IDS), founded('long', TECH_IDS)];
-  const possible = (s: GameState) => (['observatory', 'exhibition', 'academy'] as const).filter((id) => buildObstacle(s, s.cities[0]!, id) === null);
+  const [short, long, epic] = [founded('short', TECH_IDS), founded('long', TECH_IDS), founded('epic', TECH_IDS)];
+  const possible = (s: GameState) => (['observatory', 'exhibition', 'moonlanding', 'academy', 'powerplant'] as const).filter((id) => buildObstacle(s, s.cities[0]!, id) === null);
   expect(possible(short)).toEqual(['observatory']);
   expect(possible(long)).toEqual(['exhibition', 'academy']);
+  expect(possible(epic)).toEqual(['moonlanding', 'academy', 'powerplant']);
   expect(suggestBuild(long, long.cities[0]!)).toBe('exhibition');
+  expect(suggestBuild(epic, epic.cities[0]!)).toBe('moonlanding');
+});
+
+test('die Mondlandung gewinnt eine epische Partie', () => {
+  const s = founded('epic', TECH_IDS, 1);
+  const { state } = run(s, { type: 'setBuild', cityId: s.cities[0]!.id, item: 'moonlanding' });
+  state.cities[0]!.production = 9000;
+  expect(run(state, { type: 'endTurn' }).state.outcome).toEqual({ reason: 'science', player: 0 });
+});
+
+test('Satelliten decken die ganze Karte auf', () => {
+  const s = founded('epic', TECH_IDS.filter((t) => !['satelliten', 'raumfahrt'].includes(t)));
+  Object.assign(s.players[0]!, { research: 'satelliten', science: 99999 });
+  expect(s.players[0]!.explored).toContain(0);
+  expect(run(s, { type: 'endTurn' }).state.players[0]!.explored).not.toContain(0);
+});
+
+test('in jeder Partielänge bringt jede erreichbare spätere Technologie etwas', () => {
+  for (const length of ['long', 'epic'] as const) for (const t of TECH_IDS.filter((x) => TECHS[x].era >= 3 && TECHS[x].era < LENGTHS[length].eras)) {
+    expect(BUILD_IDS.some((b) => buildDef(b).tech === t && (buildDef(b).only?.includes(length) ?? true)), `${length} ${t}`).toBe(true);
+  }
 });
 
 test('die Weltausstellung wird angekündigt und gewinnt die Partie', () => {

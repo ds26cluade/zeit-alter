@@ -20,8 +20,8 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 
 ## 2. Umfang der ersten Version
 
-**Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3 oder 5 Zeitalter,
-32 Technologien, 21 Einheiten, 18 Gebäude, 3 Siegwege, automatisches Speichern.
+**Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3, 5 oder 7 Zeitalter,
+45 Technologien, 29 Einheiten, 28 Gebäude, 3 Siegwege, automatisches Speichern.
 
 **Bewusst noch nicht enthalten:** Religion, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
 
@@ -84,6 +84,8 @@ Die allererste Partie spielt auf dem Festland.
 - **Verteidigung:** 200 Lebenspunkte und ein eigener Fernangriff je Runde mit Reichweite 2. Wer ihn nicht nutzt,
   schießt am Rundenende von selbst. Die Stadtstärke beträgt 13, plus 1 je Technologie (ab der Renaissance 2), plus ein
   Fünftel der Stärke der Besatzung. Eine angegriffene Stadt heilt in dieser Runde nicht.
+- **Besatzung:** In jeder Stadt kann eine Kampfeinheit stehen. In der Stadtansicht wählt man sie aus, sie zieht dann von
+  selbst hin und verschanzt sich. Solange die Stadt hält, ist sie dort geschützt. Fällt die Stadt, ist sie verloren.
 - **Eroberung:** Einnehmen können Städte nur Nahkampfeinheiten. Dabei geht die Hälfte der Einwohner verloren,
   Stadtmauer und Kaserne werden zerstört.
 
@@ -100,13 +102,23 @@ Die allererste Partie spielt auf dem Festland.
 | Theater | 75 | +3 Zufriedenheit | Mauerwerk |
 | Werkstatt | 90 | +2 Produktion, +15 % Produktion | Ingenieurwesen |
 | Universität | 110 | +50 % Forschung | Bildung |
-| Akademie | 130 | +2 Forschung, +25 % Forschung; nur in langen Partien | Astronomie |
+| Akademie | 130 | +2 Forschung, +25 % Forschung; nicht in kurzen Partien | Astronomie |
 | Druckerei | 140 | +3 Forschung, +25 % Forschung | Buchdruck |
 | Bank | 140 | +3 Gold, +25 % Gold | Bankwesen |
 | Fabrik | 200 | +4 Produktion, +25 % Produktion | Dampfkraft |
 | Krankenhaus | 160 | +4 Nahrung | Medizin |
 | Stadtpark | 160 | +4 Zufriedenheit | Medizin |
 | Bahnhof | 180 | +3 Produktion, +3 Gold, +15 % auf beides | Eisenbahn |
+| Kraftwerk | 220 | +4 Produktion, +20 % Produktion; nur in epischen Partien | Elektrizität |
+| Montagewerk | 260 | +5 Produktion, +20 % Produktion | Massenproduktion |
+| Forschungslabor | 260 | +5 Forschung, +25 % Forschung | Chemie |
+| Rundfunkhaus | 220 | +4 Zufriedenheit, +4 Gold | Rundfunk |
+| Klinik | 240 | +6 Nahrung | Antibiotika |
+| Flughafen | 280 | +6 Gold, +25 % Gold | Luftfahrt |
+| Fernsehstudio | 300 | +5 Zufriedenheit, +5 Gold | Elektronik |
+| Rechenzentrum | 340 | +8 Forschung, +30 % Forschung | Computer |
+| Kernkraftwerk | 340 | +8 Produktion, +25 % Produktion | Kernkraft |
+| Bodenstation | 300 | +5 Forschung, +5 Gold | Satelliten |
 
 ### 3.4 Einheiten
 
@@ -135,6 +147,14 @@ Pro Feld stehen höchstens eine Kampf- und eine zivile Einheit.
 | Schütze | 140 | 74 | – | 2 | Waffentechnik |
 | Artillerie | 160 | 50 | 72, +10 gegen Städte | 2 | Stahl |
 | Panzerschiff | 170 | 72 | 74 | 6 | Stahl, Stadt am Meer |
+| Infanterie | 200 | 92 | – | 2 | Massenproduktion |
+| Panzer | 240 | 98 | – | 4 | Verbrennungsmotor |
+| Haubitze | 230 | 64 | 90, +10 gegen Städte | 2 | Chemie |
+| Zerstörer | 240 | 90 | 92 | 7 | Verbrennungsmotor, Stadt am Meer |
+| Panzergrenadier | 290 | 114 | – | 3 | Verbundstoffe |
+| Kampfpanzer | 340 | 122 | – | 4 | Verbundstoffe |
+| Raketenwerfer | 320 | 78 | 112, +10 gegen Städte | 3 | Raketentechnik |
+| Lenkwaffenkreuzer | 340 | 110 | 114 | 7 | Raketentechnik, Stadt am Meer |
 
 Fernkampf hat Reichweite 2. Nach 15 und weiteren 30 Erfahrungspunkten gibt es eine Beförderung
 (Angriff, Verteidigung oder Heilung).
@@ -143,11 +163,11 @@ Fernkampf hat Reichweite 2. Nach 15 und weiteren 30 Erfahrungspunkten gibt es ei
 die beste verfügbare Fassung umrüsten. Das kostet 10 Gold und 2 Gold je Produktion Unterschied. Leben, Erfahrung und
 Beförderungen bleiben, danach ist die Runde für sie vorbei.
 
-- Krieger → Schwertkämpfer → Musketier → Schütze
+- Krieger → Schwertkämpfer → Musketier → Schütze → Infanterie → Panzergrenadier
 - Speerkämpfer → Musketier, Bogenschütze → Armbrustschütze → Musketier
-- Reiter → Ritter → Dragoner
-- Katapult → Kanone → Artillerie
-- Galeere → Kogge → Fregatte → Panzerschiff
+- Reiter → Ritter → Dragoner → Panzer → Kampfpanzer
+- Katapult → Kanone → Artillerie → Haubitze → Raketenwerfer
+- Galeere → Kogge → Fregatte → Panzerschiff → Zerstörer → Lenkwaffenkreuzer
 
 ### 3.5 Kampf
 
@@ -226,7 +246,7 @@ nach denselben Regeln. Straßen darf jeder benutzen, auch ein Angreifer.
 | | Mechanik | Mathematik, Eisen | 560 | Armbrustschütze |
 | | Navigation | Mathematik, Seefahrt | 560 | Kogge, schnellere Fahrt übers Meer |
 | | Bildung | Philosophie, Währung | 780 | Universität |
-| | Astronomie | Bildung, Ingenieurwesen | 1400 | kurz: Projekt „Große Sternwarte“, lang: Akademie |
+| | Astronomie | Bildung, Ingenieurwesen | 1400 | kurz: Projekt „Große Sternwarte“, sonst: Akademie |
 | Renaissance | Buchdruck | Bildung | 1500 | Druckerei |
 | | Schießpulver | Mechanik, Ingenieurwesen | 1500 | Musketier |
 | | Bankwesen | Bildung | 1500 | Bank |
@@ -237,10 +257,24 @@ nach denselben Regeln. Straßen darf jeder benutzen, auch ein Angreifer.
 | | Eisenbahn | Dampfkraft, Bankwesen | 2600 | Bahnhof |
 | | Waffentechnik | Dampfkraft | 2400 | Schütze |
 | | Stahl | Waffentechnik | 2600 | Artillerie, Panzerschiff |
-| | Elektrizität | Medizin, Eisenbahn | 3200 | Projekt „Weltausstellung“ |
+| | Elektrizität | Medizin, Eisenbahn | 3200 | lang: Projekt „Weltausstellung“, episch: Kraftwerk |
+| Moderne | Massenproduktion | Elektrizität, Stahl | 3600 | Infanterie, Montagewerk |
+| | Chemie | Elektrizität | 3600 | Haubitze, Forschungslabor |
+| | Rundfunk | Elektrizität | 3600 | Rundfunkhaus |
+| | Antibiotika | Chemie | 3800 | Klinik |
+| | Verbrennungsmotor | Stahl, Elektrizität | 3800 | Panzer, Zerstörer |
+| | Luftfahrt | Verbrennungsmotor, Rundfunk | 4400 | Flughafen |
+| Raumfahrtzeitalter | Elektronik | Rundfunk, Massenproduktion | 5000 | Fernsehstudio |
+| | Computer | Elektronik | 5400 | Rechenzentrum |
+| | Kernkraft | Massenproduktion, Chemie | 5400 | Kernkraftwerk |
+| | Raketentechnik | Luftfahrt, Chemie | 5400 | Raketenwerfer, Lenkwaffenkreuzer |
+| | Verbundstoffe | Elektronik, Verbrennungsmotor | 5400 | Panzergrenadier, Kampfpanzer |
+| | Satelliten | Raketentechnik, Computer | 6000 | Bodenstation, deckt die ganze Karte auf |
+| | Raumfahrt | Satelliten, Kernkraft | 6800 | Projekt „Mondlandung“ |
 
-**Partielänge:** Kurze Partien enden mit dem Mittelalter und haben 150 Runden, lange umfassen alle fünf Zeitalter und
-220 Runden. Die Länge wählt man bei einer neuen Partie, die allererste ist immer kurz.
+**Partielänge:** Kurze Partien enden mit dem Mittelalter und haben 150 Runden, lange reichen bis zum
+Industriezeitalter und haben 220 Runden, epische umfassen alle sieben Zeitalter und 300 Runden. Die Länge wählt man bei
+einer neuen Partie, die allererste ist immer kurz.
 
 In simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte auf Festland und Inseln, gewannen:
 
@@ -248,8 +282,11 @@ In simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte 
 |---|---|---|---|---|---|---|
 | Kurz | 224 | 27 % | 27 % | 23 % | 24 % | Runde 136 |
 | Lang | 128 | 30 % | 28 % | 23 % | 19 % | Runde 192 |
+| Episch | 16 | 2 | 7 | 4 | 3 | Runde 267 |
 
-Fast alle endeten durch das wissenschaftliche Ziel. Die Tabelle stammt aus der Zeit vor Geleitpflicht und Zufriedenheit.
+Fast alle endeten durch das wissenschaftliche Ziel. Bei „Episch“ stehen wegen der kleinen Zahl die Siege selbst; ob Rom
+dort wirklich stärker ist, zeigt erst eine größere Messung. Die Moderne begann im Schnitt in Runde 188, das
+Raumfahrtzeitalter in Runde 215. Die Zeilen „Kurz“ und „Lang“ stammen aus der Zeit vor Geleitpflicht und Zufriedenheit.
 Mit beiden waren es in 160 kurzen Partien 33 % für Ägypten, 28 % für Griechenland, 21 % für die Kelten und 19 % für Rom,
 mit dem Ende im Schnitt in Runde 134. Spione verlängern kurze Partien im Schnitt um etwa fünf Runden.
 
@@ -257,9 +294,9 @@ mit dem Ende im Schnitt in Runde 134. Spione verlängern kurze Partien im Schnit
 
 - **Eroberung:** Du hältst die ursprünglichen Hauptstädte aller Gegner.
   Umgekehrt ist die Partie verloren, sobald dir keine Stadt und kein Siedler bleibt.
-- **Wissenschaft:** Du vollendest die Große Sternwarte (600 Produktion), in langen Partien die Weltausstellung (1100). Alle Gegner werden beim
-  Baubeginn gewarnt und können die Stadt angreifen.
-- **Punkte:** Nach Runde 150, in langen Partien nach Runde 220, gewinnt, wer aus Einwohnern, Städten, Technologien und Gebieten
+- **Wissenschaft:** Du vollendest die Große Sternwarte (600 Produktion), in langen Partien die Weltausstellung (1100), in
+  epischen die Mondlandung (2400). Alle Gegner werden beim Baubeginn gewarnt und können die Stadt angreifen.
+- **Punkte:** Nach Runde 150, in langen Partien nach Runde 220, in epischen nach Runde 300, gewinnt, wer aus Einwohnern, Städten, Technologien und Gebieten
   die meisten Punkte hat.
 
 ### 3.9 Völker
@@ -282,12 +319,13 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 
 - Der Computer spielt nach denselben Regeln und sieht nur, was er aufgedeckt hat. Einzige Ausnahme: Vor einer
   Kriegserklärung oder einem Frieden kennt er die ungefähre Stärke der Heere.
-- Baut ein Volk die Große Sternwarte oder die Weltausstellung, erklären ihm die anderen bei ausreichender Stärke den Krieg.
+- Baut ein Volk die Große Sternwarte, die Weltausstellung oder die Mondlandung, erklären ihm die anderen bei ausreichender Stärke den Krieg.
 - **Schwierigkeit:** Leicht (−20 %), Normal (gleiche Bedingungen), Schwer (+15 %). Das betrifft Produktion, Gold und
   Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
   Gegner in der Simulation auf Leicht 22 von 32, auf Normal 10 von 32 und auf Schwer 4 von 32 kurzen Partien, je zur
   Hälfte auf Festland und Inseln. Bei langen Partien waren es 22, 5 und 0 von 24
-  (vor Geleitpflicht, Zufriedenheit und Spionen gemessen).
+  (vor Geleitpflicht, Zufriedenheit und Spionen gemessen). In epischen Partien gewann er auf Leicht 3 von 8 und auf
+  Normal keine von 8, meist wurde er vorher erobert. Wer sie spielt, muss seine Städte also selbst gut verteidigen.
   Der Bonus wird im Spiel offen angezeigt.
 
 ### 3.11 Handel
@@ -441,7 +479,7 @@ wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln, der Handel, zwei weitere Zeitalter, die Zufriedenheit und die Spione.
+**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln, der Handel, vier weitere Zeitalter, die Zufriedenheit und die Spione.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 

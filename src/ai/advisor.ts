@@ -30,20 +30,24 @@ const PEACEFUL: TechId[] = [
   'toepferei', 'bergbau', 'schrift', 'tierzucht', 'bronze', 'waehrung', 'strassenbau', 'philosophie', 'seefahrt', 'bildung', 'mauerwerk',
   'mathematik', 'ingenieurwesen', 'astronomie', 'buchdruck', 'bankwesen', 'reiten', 'eisen', 'bogenschiessen', 'mechanik', 'schiesspulver',
   'metallguss', 'dampfkraft', 'medizin', 'eisenbahn', 'elektrizitaet', 'rittertum', 'navigation', 'waffentechnik', 'hochseefahrt', 'stahl',
+  'massenproduktion', 'chemie', 'rundfunk', 'verbrennungsmotor', 'elektronik', 'computer', 'antibiotika', 'luftfahrt', 'kernkraft', 'raketentechnik',
+  'satelliten', 'raumfahrt', 'verbundstoffe',
 ];
-const MARTIAL: TechId[] = ['bronze', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'reiten', 'mechanik', 'rittertum', 'schiesspulver', 'metallguss', 'waffentechnik', 'stahl'];
+const MODERN_ARMS: TechId[] = ['massenproduktion', 'verbrennungsmotor', 'raketentechnik', 'verbundstoffe'];
+const MARTIAL: TechId[] = ['bronze', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'reiten', 'mechanik', 'rittertum', 'schiesspulver', 'metallguss', 'waffentechnik', 'stahl', ...MODERN_ARMS];
 
 /** In der Inselwelt führt fast jeder Weg übers Meer, deshalb kommen Seefahrt und Navigation früher. */
 const ISLAND: TechId[] = ['toepferei', 'bergbau', 'seefahrt', ...PEACEFUL.filter((t) => !['toepferei', 'bergbau', 'seefahrt'].includes(t))];
 const MARTIAL_ISLAND: TechId[] = ['bronze', 'seefahrt', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'navigation', 'mechanik', 'reiten', 'rittertum',
-  'schiesspulver', 'metallguss', 'hochseefahrt', 'waffentechnik', 'stahl'];
+  'schiesspulver', 'metallguss', 'hochseefahrt', 'waffentechnik', 'stahl', ...MODERN_ARMS];
 
 /** Schiffe, das stärkste zuerst. */
-const SHIPS: UnitTypeId[] = ['ironclad', 'frigate', 'cog', 'galley'];
+const SHIPS: UnitTypeId[] = ['cruiser', 'destroyer', 'ironclad', 'frigate', 'cog', 'galley'];
 /** Gebäude nach der Grundversorgung in der Reihenfolge ihres Nutzens. */
-const LATER: BuildId[] = ['temple', 'university', 'academy', 'press', 'workshop', 'theater', 'factory', 'station', 'park', 'bank', 'hospital'];
+const LATER: BuildId[] = ['temple', 'university', 'academy', 'press', 'workshop', 'theater', 'factory', 'station', 'park', 'bank', 'hospital',
+  'laboratory', 'powerplant', 'assembly', 'datacenter', 'reactor', 'radio', 'groundstation', 'airport', 'television', 'clinic'];
 /** Gebäude für die Zufriedenheit, das günstigste zuerst. */
-export const COMFORT: BuildingId[] = ['temple', 'theater', 'park'];
+export const COMFORT: BuildingId[] = ['temple', 'theater', 'park', 'radio', 'television'];
 
 /** Kampfeinheiten für das Land, ohne Kundschafter und Schiffe. */
 export const isFighter = (u: Unit): boolean => needsEscort(u.type);

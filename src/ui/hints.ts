@@ -2,7 +2,8 @@ import { suggestEscort, suggestRoute } from '../ai/advisor';
 import { neighbors } from '../engine/hex';
 import { UNITS } from '../data/units';
 import { buyPrice } from '../engine/city';
-import { mood } from '../engine/mood';
+import { hasGarrison, mood } from '../engine/mood';
+import { guards } from '../engine/orders';
 import { openPromotions } from '../engine/combat';
 import { canSail, isShip, isWater, needsEscort } from '../engine/sea';
 import type { Command } from '../engine/commands';
@@ -133,9 +134,14 @@ export const HINTS: Hint[] = [
     when: (c) => ready(c.unit) && c.unit.type === 'scout' && !c.pending && c.game.turn >= 3,
   },
   {
+    id: 'stationieren', button: 'Stationieren', learned: ['restUnit', 'station'],
+    text: '„Stationieren“ lässt die Einheit als Besatzung hier. Sie macht die Stadt stärker und zufriedener und fragt nicht mehr nach Befehlen.',
+    when: (c) => ready(c.unit) && needsEscort(c.unit.type) && c.game.turn >= 4 && own(c).some((x) => x.pos === c.unit!.pos),
+  },
+  {
     id: 'verschanzen', button: 'Verschanzen', learned: ['restUnit'],
     text: '„Verschanzen“ lässt die Einheit stehen. Sie verteidigt sich besser, heilt und fragt nicht mehr nach Befehlen.',
-    when: (c) => ready(c.unit) && c.unit.type !== 'scout' && !UNITS[c.unit.type].civil && !isWater(c.game.map.tiles[c.unit.pos]!) && c.game.turn >= 4,
+    when: (c) => ready(c.unit) && c.unit.type !== 'scout' && !UNITS[c.unit.type].civil && !isWater(c.game.map.tiles[c.unit.pos]!) && c.game.turn >= 4 && !own(c).some((x) => x.pos === c.unit!.pos),
   },
   {
     id: 'sternwarte',
@@ -145,7 +151,17 @@ export const HINTS: Hint[] = [
   {
     id: 'weltausstellung',
     text: 'Du kannst jetzt die Weltausstellung bauen. Wer sie zuerst vollendet, gewinnt. Die anderen erfahren davon, also schütze die Stadt gut.',
-    when: (c) => c.game.players[c.player]!.techs.includes('elektrizitaet'),
+    when: (c) => c.game.length === 'long' && c.game.players[c.player]!.techs.includes('elektrizitaet'),
+  },
+  {
+    id: 'mondlandung',
+    text: 'Du kannst jetzt die Mondlandung vorbereiten. Wer sie zuerst vollendet, gewinnt. Die anderen erfahren davon, also schütze die Stadt gut.',
+    when: (c) => c.game.length === 'epic' && c.game.players[c.player]!.techs.includes('raumfahrt'),
+  },
+  {
+    id: 'besatzung', button: 'Besatzung', learned: ['station'],
+    text: 'Diese Stadt hat keine Besatzung. Tippe auf „Besatzung“ und wähle eine Kampfeinheit, die sie bewachen soll.',
+    when: (c) => !!c.city && c.game.players.length > 1 && c.game.turn >= 8 && !hasGarrison(c.game, c.city) && guards(c.game, c.city).length > 0,
   },
   {
     id: 'modernisieren', button: 'Modernisieren', learned: ['upgrade'],

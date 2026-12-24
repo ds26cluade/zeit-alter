@@ -30,6 +30,8 @@ export function learnTech(state: GameState, player: number, tech: TechId, events
   const p = state.players[player]!;
   p.techs.push(tech);
   if (p.research === tech) p.research = null;
+  // Aus der Umlaufbahn bleibt nichts verborgen.
+  if (tech === 'satelliten') p.explored.fill(1);
   // Handel ist nur ein Lückenfüller: Nach neuem Wissen fragt die Stadt wieder nach einem Auftrag.
   for (const c of state.cities) if (c.owner === player && c.build === 'trade') c.build = null;
   events.push({ type: 'techDone', player, tech });

@@ -10,6 +10,8 @@ import type { TechId } from '../data/techs';
 import { RESOURCES } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
+import { guards } from '../engine/orders';
+import { needsEscort } from '../engine/sea';
 import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
 import type { MoodReason } from '../engine/mood';
 import { canResearch, techCost, turnsToResearch } from '../engine/research';
@@ -91,7 +93,7 @@ export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) =>
   // Unerforschtes und Vorhandenes fehlt in der Liste, andere Hindernisse werden erklärt.
   const offered = BUILD_IDS.filter((id) => {
     const { tech, only } = buildDef(id);
-    return id !== tip && (!only || only === state.length) && (!outdated(id) || id === city.build) && (!tech || player.techs.includes(tech)) && !(isBuilding(id) && city.buildings.includes(id));
+    return id !== tip && (!only || only.includes(state.length)) && (!outdated(id) || id === city.build) && (!tech || player.techs.includes(tech)) && !(isBuilding(id) && city.buildings.includes(id));
   });
   const military = (id: BuildId) => (isUnit(id) ? !UNITS[id].civil && id !== 'scout' : isBuilding(id) && !!BUILDINGS[id].military);
   const peaceful = offered.filter((id) => !military(id));
@@ -154,7 +156,7 @@ export function moodText(value: number, pop: number): string {
 }
 
 /** Gründe für die Zufriedenheit und alles, was sie jetzt heben würde. */
-export function showMood(state: GameState, city: City, act: { build: (id: BuildId) => void; trade: () => void; peoples: () => void }): void {
+export function showMood(state: GameState, city: City, act: { build: (id: BuildId) => void; trade: () => void; peoples: () => void; guard: () => void }): void {
   const value = mood(state, city);
   const parts = moodParts(state, city);
   const has = (reason: MoodReason) => parts.some(([r]) => r === reason);
@@ -169,7 +171,7 @@ export function showMood(state: GameState, city: City, act: { build: (id: BuildI
       pick: () => act.build(id),
     }];
   });
-  if (!hasGarrison(state, city)) helps.push({ name: 'Besatzung', right: '+1', detail: 'Stelle eine Kampfeinheit in die Stadt', disabled: true, pick: () => undefined });
+  if (!hasGarrison(state, city)) helps.push({ name: 'Besatzung', right: '+1', detail: 'Kampfeinheit in die Stadt holen', pick: act.guard });
   if (!has('trade')) {
     const ready = canTrade(city) && routeOptions(state, city).length > 0;
     helps.push({
@@ -183,11 +185,31 @@ export function showMood(state: GameState, city: City, act: { build: (id: BuildI
     : `Die Stadt kann wachsen. Ab ${signed(FEAST_MOOD)} und ${FEAST_POP} Einwohnern bringt sie ${FEAST_PERCENT} % mehr.`, [{ heading: 'Was hilft', options: helps }], parts.map(([r, n]) => [MOOD_REASONS[r], signed(n)]));
 }
 
+/** Einheiten, die eine Stadt ohne Besatzung bewachen könnten. */
+export function chooseGuard(state: GameState, city: City, act: { station: (unitId: number) => void; build: () => void }): void {
+  const options = guards(state, city).slice(0, 8).map(({ unit, rounds: n }, k): Option => ({
+    name: UNITS[unit.type].name,
+    right: rounds(n),
+    detail: `Stärke ${UNITS[unit.type].strength}, Leben ${unit.hp}`,
+    tip: k === 0,
+    pick: () => act.station(unit.id),
+  }));
+  // Kundschafter und Schiffe zählen nicht als Besatzung, belegen aber den Platz.
+  const blocker = state.units.find((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !needsEscort(u.type));
+  const note = blocker
+    ? `Hier steht schon: ${UNITS[blocker.type].name}. Diese Einheit zählt nicht als Besatzung. Zieh sie erst aus der Stadt, dann ist Platz für eine Kampfeinheit.`
+    : 'Eine Kampfeinheit in der Stadt macht sie stärker und hebt die Zufriedenheit um 1. Sie zieht selbst hin und verschanzt sich.';
+  show(`Besatzung für ${city.name}`, note, [
+    { options },
+    { options: [{ name: 'Neue Einheit ausbilden', right: '', detail: options.length || blocker ? 'Bauauftrag ändern' : 'Zurzeit ist keine Kampfeinheit frei', pick: act.build }] },
+  ]);
+}
+
 /** Was eine Technologie bringt. */
 export function unlocks(tech: TechId, length: LengthId): string {
   const names = [
-    ...(tech === 'seefahrt' ? ['Fahrt übers Meer, für Kampfeinheiten mit Geleitschiff'] : tech === 'navigation' ? ['schnellere Fahrt übers Meer'] : []),
-    ...BUILD_IDS.filter((id) => buildDef(id).tech === tech && (buildDef(id).only ?? length) === length).map((id) => buildDef(id).name),
+    ...(tech === 'seefahrt' ? ['Fahrt übers Meer, für Kampfeinheiten mit Geleitschiff'] : tech === 'navigation' ? ['schnellere Fahrt übers Meer'] : tech === 'satelliten' ? ['deckt die ganze Karte auf'] : []),
+    ...BUILD_IDS.filter((id) => buildDef(id).tech === tech && (buildDef(id).only?.includes(length) ?? true)).map((id) => buildDef(id).name),
     ...Object.values(WORKS).filter((w) => w.tech === tech).map((w) => w.name),
     ...Object.values(RESOURCES).filter((r) => r.revealedBy === tech).map((r) => `${r.name} sichtbar`),
   ];

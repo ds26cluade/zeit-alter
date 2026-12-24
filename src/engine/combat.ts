@@ -133,6 +133,7 @@ export function attack(state: GameState, unit: Unit, tile: number, events: GameE
   unit.goto = null;
   unit.work = null;
   unit.resting = unit.skipped = unit.auto = false;
+  delete unit.task;
   if (plan.from !== unit.pos) {
     unit.goto = plan.from;
     march(state, unit, events);
