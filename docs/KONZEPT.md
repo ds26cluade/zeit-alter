@@ -216,7 +216,10 @@ Spielstand fest: Neu laden ändert den Zufall nicht.
 - **An Bord:** Eine Einheit geht an Bord, indem sie auf das Wasserfeld eines eigenen Schiffs zieht. Dort wartet sie still.
   Fährt das Schiff, kommen alle auf seinem Feld mit, bis zu drei Kampf- und drei zivile Einheiten. Wer selbst zu einem Ziel
   unterwegs ist, bleibt davon ausgenommen. Im Hafen steigen alle aus.
-- **An Land:** Bei gewähltem Schiff genügt ein Tipp auf ein Landfeld daneben, dann gehen alle zusammen an Land.
+- **An Land:** Liegt das Schiff am Ufer, setzt „Alle an Land“ mit einem Tipp alle Truppen ab. Pfeile zeigen vorher, wo. Passen
+  nicht alle auf ein Feld, verteilen sie sich auf die Felder daneben, wer keinen Platz findet, bleibt an Bord. Bevorzugt wird
+  die eigene Stadt, dann ein Feld ohne Feinde daneben, dann Hügel oder Wald. Wer ein anderes Feld möchte, tippt es an. Eine
+  Landung lässt sich zurücknehmen, solange sie nichts Neues aufgedeckt hat.
 - Sinkt das Schiff, bleiben die Truppen auf dem Wasser und fahren selbst weiter.
 
 - Mit der Seefahrt fahren Landeinheiten auch selbst übers Wasser, 3 Felder je Runde, mit Navigation 4.

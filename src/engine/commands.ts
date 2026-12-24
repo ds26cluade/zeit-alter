@@ -25,7 +25,7 @@ import type { City, Focus, GameState, PromotionId, Unit } from './state';
 import { openRoute, routeOf } from './trade';
 import { settleTurn } from './turn';
 import { upgradeUnit } from './upgrade';
-import { landingObstacle, landingParty, march } from './units';
+import { landingObstacle, landingPlan, march } from './units';
 import { markExplored, reveal } from './visibility';
 import { openWorks, startWork } from './worker';
 
@@ -34,7 +34,7 @@ export type { GameEvent } from './events';
 type UnitCommand =
   | { type: 'moveUnit'; unitId: number; target: number }
   /** Setzt alle Einheiten an Bord des Schiffs auf ein Landfeld daneben. */
-  | { type: 'land'; unitId: number; target: number }
+  | { type: 'land'; unitId: number; target?: number }
   | { type: 'skipUnit'; unitId: number }
   | { type: 'restUnit'; unitId: number }
   /** Hebt Marsch, Ruhe, Arbeit und Automatik auf. */
@@ -175,12 +175,14 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       march(state, unit, events);
       return null;
     case 'land': {
-      const obstacle = landingObstacle(state, unit, cmd.target);
+      const obstacle = cmd.target === undefined ? null : landingObstacle(state, unit, cmd.target);
       if (obstacle) return obstacle;
-      for (const u of landingParty(state, unit)) {
-        // Unterwegs Entdecktes ändert daran nichts, das Feld liegt direkt am Schiff.
+      const plan = landingPlan(state, unit, cmd.target);
+      if (!plan.length) return 'Hier kann niemand an Land gehen.';
+      for (const { tile, units } of plan) for (const u of units) {
+        // Unterwegs Entdecktes ändert daran nichts, die Felder liegen direkt am Schiff.
         clearOrders(u);
-        u.goto = cmd.target;
+        u.goto = tile;
         march(state, u, events);
         u.goto = null;
       }

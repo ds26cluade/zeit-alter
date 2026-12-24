@@ -53,10 +53,49 @@ export function landingObstacle(state: GameState, ship: Unit, tile: number): str
   const target = state.map.tiles[tile];
   if (!target || isWater(target) || moveCost(target) === null) return 'Hier kann niemand an Land gehen.';
   if (distance(state.map, ship.pos, tile) !== 1) return 'Fahre das Schiff zuerst direkt neben dieses Feld.';
-  const party = landingParty(state, ship);
-  if (!party.length) return 'Die Einheiten an Bord können erst in der nächsten Runde an Land.';
-  if (!hasRoom(state, ship.owner, tile, party)) return 'Dort ist nicht genug Platz für alle.';
-  return party.every((u) => findPath(state, u, tile)?.length === 1) ? null : 'Dieses Feld ist gesperrt.';
+  if (!landingParty(state, ship).length) return 'Die Einheiten an Bord können erst in der nächsten Runde an Land.';
+  return landingPlan(state, ship, tile)[0]?.tile === tile ? null : 'Dort ist kein Platz, oder das Feld ist gesperrt.';
+}
+
+/** Feld neben dem Schiff und wer dort an Land geht. */
+export interface Landing {
+  tile: number;
+  units: Unit[];
+}
+
+/**
+ * Verteilt alle an Bord auf die Landfelder neben dem Schiff, auf möglichst wenige. Ist ein Feld gewünscht, wird es zuerst
+ * gefüllt. Unter gleich guten gewinnt die eigene Stadt, dann das Feld mit weniger Feinden daneben, dann Deckung.
+ */
+export function landingPlan(state: GameState, ship: Unit, wish?: number): Landing[] {
+  const { map, cities } = state;
+  let left = landingParty(state, ship);
+  if (!left.length) return [];
+  const spots = neighbors(map, ship.pos).filter((i) => !isWater(map.tiles[i]!) && moveCost(map.tiles[i]!) !== null);
+  const visible = spots.length ? visibleTiles(state, ship.owner) : undefined;
+  // Je Feld zählt für gleiche Einheiten dieselbe Antwort.
+  const free = new Map<string, boolean>();
+  const canGo = (u: Unit, tile: number): boolean => {
+    const key = `${u.type} ${tile}`;
+    if (!free.has(key)) free.set(key, findPath(state, u, tile)?.length === 1);
+    return free.get(key)!;
+  };
+  const worth = new Map(spots.map((i) => [i, (cities.some((c) => c.pos === i && c.owner === ship.owner) ? 50 : 0)
+    - 5 * hostilesNear(state, ship.owner, i, 1, visible).length + (map.tiles[i]!.forest || map.tiles[i]!.terrain === 'hill' ? 1 : 0)]));
+  const plan: Landing[] = [];
+  while (left.length) {
+    const options = spots.filter((i) => !plan.some((l) => l.tile === i)).map((tile) => {
+      const going: Unit[] = [];
+      for (const u of left) if (hasRoom(state, ship.owner, tile, [...going, u]) && canGo(u, tile)) going.push(u);
+      return { tile, units: going };
+    }).filter((l) => l.units.length);
+    const rank = (l: Landing) => (l.tile === wish ? 1e6 : 0) + 100 * l.units.length + worth.get(l.tile)!;
+    const best = options.sort((a, b) => rank(b) - rank(a) || a.tile - b.tile)[0];
+    if (!best) break;
+    plan.push(best);
+    left = left.filter((u) => !best.units.includes(u));
+  }
+  return plan;
 }
 
 /**

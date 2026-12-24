@@ -7,7 +7,8 @@ import { findPath } from '../src/engine/path';
 import { cargoOf } from '../src/engine/sea';
 import { SAVE_VERSION } from '../src/engine/state';
 import type { GameState } from '../src/engine/state';
-import { addUnit, freeSpot } from '../src/engine/units';
+import { neighbors } from '../src/engine/hex';
+import { addUnit, freeSpot, landingPlan } from '../src/engine/units';
 
 const W = 14;
 /** Zwei Inseln: Spalten 1 bis 4 und 9 bis 12, dazwischen vier Felder Meer. */
@@ -126,6 +127,64 @@ describe('Truppentransport', () => {
     expect(troops.map((u) => find(s, u.id))).toEqual(troops.map(() => expect.objectContaining({ pos: at(3, 9), moves: 0, resting: false, goto: null })));
     expect(find(s, ship.id).pos).toBe(at(3, 8));
     expect(why(s, { type: 'land', unitId: ship.id, target: at(3, 9) })).toBe('Auf diesem Schiff ist niemand.');
+  });
+
+  test('alle auf einmal an Land, ohne ein Feld zu wählen', () => {
+    let s = islands();
+    const ship = put(s, 'galley', 0, at(3, 8));
+    const crew = (['warrior', 'archer', 'spearman', 'settler', 'worker'] as const).map((t) => put(s, t, 0, at(3, 8)));
+    s = run(s, { type: 'land', unitId: ship.id });
+    const spots = new Set(crew.map((u) => find(s, u.id).pos));
+    expect(spots.size).toBe(1);
+    expect(s.map.tiles[[...spots][0]!]!.terrain).toBe('grass');
+    expect(cargoOf(s, find(s, ship.id))).toEqual([]);
+    expect(why(s, { type: 'land', unitId: ship.id })).toBe('Hier kann niemand an Land gehen.');
+  });
+
+  test('reicht ein Feld nicht, verteilen sie sich, und wer keinen Platz hat, bleibt an Bord', () => {
+    const s = islands();
+    const ship = put(s, 'galley', 0, at(3, 8));
+    const crew = (['warrior', 'archer', 'spearman'] as const).map((t) => put(s, t, 0, at(3, 8)));
+    const shore = neighbors(s.map, at(3, 8)).filter((i) => s.map.tiles[i]!.terrain === 'grass');
+    expect(shore.length).toBeGreaterThan(1);
+    for (const i of shore) for (let n = 0; n < 2; n++) put(s, 'warrior', 0, i);
+    const wish = shore.at(-1)!;
+    expect(landingPlan(s, ship, wish)[0]!.tile).toBe(wish);
+    const after = run(s, { type: 'land', unitId: ship.id, target: wish });
+    const landed = crew.filter((u) => find(after, u.id).pos !== at(3, 8));
+    expect(landed).toHaveLength(Math.min(3, shore.length));
+    expect(new Set(landed.map((u) => find(after, u.id).pos)).size).toBe(landed.length);
+    expect(cargoOf(after, find(after, ship.id))).toHaveLength(3 - landed.length);
+    for (const i of shore) expect(after.units.filter((u) => u.pos === i).length).toBeLessThanOrEqual(3);
+  });
+
+  test('die eigene Stadt geht vor, Felder neben Feinden kommen zuletzt', () => {
+    const s = islands();
+    const ship = put(s, 'galley', 0, at(3, 8));
+    put(s, 'warrior', 0, at(3, 8));
+    const shore = neighbors(s.map, at(3, 8)).filter((i) => s.map.tiles[i]!.terrain === 'grass');
+    const first = landingPlan(s, ship)[0]!.tile;
+    // Ein Feind, der nur an das bisher beste Feld grenzt.
+    const foe = neighbors(s.map, first).find((i) => s.map.tiles[i]!.terrain === 'grass' && !shore.includes(i) && shore.some((o) => o !== first && !neighbors(s.map, o).includes(i)))!;
+    put(s, 'warrior', 1, foe);
+    const second = landingPlan(s, ship)[0]!.tile;
+    expect(second).not.toBe(first);
+    const city = found(s, 0, first);
+    expect(landingPlan(s, find(s, ship.id))[0]!.tile).toBe(city.pos);
+  });
+
+  test('im Frieden landet niemand in fremdem Gebiet', () => {
+    const s = islands();
+    const ship = put(s, 'galley', 0, at(3, 8));
+    put(s, 'warrior', 0, at(3, 8));
+    const city = found(s, 1, at(3, 10));
+    // Das ganze Ufer ist fremd, das Schiff liegt davor.
+    for (const i of neighbors(s.map, at(3, 8))) if (s.map.tiles[i]!.terrain === 'grass') s.map.tiles[i]!.city = city.id;
+    delete s.map.tiles[at(3, 8)]!.city;
+    expect(landingPlan(s, ship)).toHaveLength(1);
+    s.relations[0]!.war = false;
+    expect(landingPlan(s, ship)).toEqual([]);
+    expect(why(s, { type: 'land', unitId: ship.id })).toBe('Hier kann niemand an Land gehen.');
   });
 
   test('das Schiff fährt nur, wohin auch die Ladung passt, und im Hafen steigt sie aus', () => {

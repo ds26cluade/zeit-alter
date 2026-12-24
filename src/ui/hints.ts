@@ -7,6 +7,7 @@ import { hasGarrison, mood } from '../engine/mood';
 import { guards } from '../engine/orders';
 import { openPromotions } from '../engine/combat';
 import { canSail, cargoOf, isShip, isWater, needsEscort } from '../engine/sea';
+import { landingPlan } from '../engine/units';
 import type { Command } from '../engine/commands';
 import { ROUTE_COST } from '../engine/trade';
 import { voyageObstacle } from '../engine/voyage';
@@ -101,8 +102,13 @@ export const HINTS: Hint[] = [
     when: (c) => ready(c.unit) && needsEscort(c.unit.type) && canSail(c.game, c.player) && nearWater(c.game, c.unit.pos),
   },
   {
+    id: 'landen', button: 'Alle an Land', learned: ['land'],
+    text: '„Alle an Land“ setzt alle Truppen auf einmal ab, dort, wohin die Pfeile zeigen. Willst du ein anderes Feld, tippe es an.',
+    when: (c) => !!c.unit && !c.pending && landingPlan(c.game, c.unit).length > 0,
+  },
+  {
     id: 'anbord',
-    text: 'Das Schiff nimmt alle an Bord mit. Fahre an die Küste und tippe dann auf ein Landfeld daneben: Alle gehen zusammen an Land.',
+    text: 'Das Schiff nimmt alle an Bord mit. Fahre an die Küste, dort setzt „Alle an Land“ sie auf einmal ab.',
     when: (c) => !!c.unit && cargoOf(c.game, c.unit).length > 0,
   },
   {

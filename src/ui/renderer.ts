@@ -29,6 +29,8 @@ export interface Scene {
   city: { city: City; workable: number[]; worked: Set<number> } | null;
   /** Empfohlener Platz für die nächste Stadt. */
   site: number | null;
+  /** Felder, auf denen „Alle an Land“ die Truppen des gewählten Schiffs absetzt. */
+  landing: number[];
   /** Zwischenposition einer gerade ziehenden Einheit. */
   moving: { unitId: number; cargo: number[]; x: number; y: number } | null;
   /** Felder, die sich gerade angreifen lassen, und das vorgemerkte Ziel. */
@@ -270,6 +272,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
     if (!seen(city.pos)) continue;
     drawCityLabel(c, city, at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42, colorOf(state, city.owner), city.owner === player && !city.build, city.owner === player && mood(state, city) < 0, state.spies.some((s) => s.owner === player && s.arrived && s.city === city.id));
   }
+  if (scene.selected) for (const tile of scene.landing) drawLanding(c, at(scene.selected.pos), at(tile, at(scene.selected.pos).x), markScale);
   for (const i of scene.targets) drawTarget(c, at(i).x, at(i).y, i === scene.aim);
   for (const h of scene.hits) drawHit(c, h.text, at(h.tile).x, at(h.tile).y, scene.hitProgress, markScale);
 }
@@ -633,6 +636,27 @@ function drawReach(c: Ctx, scene: Scene, at: Place): void {
   c.strokeStyle = SIGNAL;
   c.lineWidth = 2.6;
   c.stroke();
+}
+
+/** Pfeil vom Schiff auf das Feld, auf dem die Truppen an Land gehen. */
+function drawLanding(c: Ctx, from: { x: number; y: number }, to: { x: number; y: number }, scale: number): void {
+  c.save();
+  // Die Spitze liegt kurz hinter dem Ufer, damit Schiff und Einheiten an Land zu erkennen bleiben.
+  c.translate(from.x + (to.x - from.x) * 0.72, from.y + (to.y - from.y) * 0.72);
+  c.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+  const back = Math.hypot(to.x - from.x, to.y - from.y) * 0.34;
+  for (const [color, extra] of [['#fff', 5], [SIGNAL, 0]] as const) {
+    c.beginPath();
+    c.moveTo(-back, 0);
+    c.lineTo(0, 0);
+    c.moveTo(-9 * scale, -9 * scale);
+    c.lineTo(0, 0);
+    c.lineTo(-9 * scale, 9 * scale);
+    c.strokeStyle = color;
+    c.lineWidth = (4 + extra) * scale;
+    c.stroke();
+  }
+  c.restore();
 }
 
 function drawPath(c: Ctx, scene: Scene, at: Place, scale: number): void {
