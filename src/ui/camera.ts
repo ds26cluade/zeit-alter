@@ -1,4 +1,4 @@
-import { toPixel } from '../engine/hex';
+import { nearX, ringWidth, toPixel } from '../engine/hex';
 import type { Grid } from '../engine/hex';
 
 /** Abstand Feldmitte–Ecke in Kartenkoordinaten. Bei Zoom 1 ist ein Feld rund 55 Punkt breit. */
@@ -11,7 +11,7 @@ export interface Insets {
   left: number;
 }
 
-/** Bildausschnitt: `x`/`y` ist der Kartenpunkt in der linken oberen Bildschirmecke. */
+/** Bildausschnitt: `x`/`y` ist der Kartenpunkt in der linken oberen Bildschirmecke. Seitlich läuft die Welt endlos um. */
 export class Camera {
   x = 0;
   y = 0;
@@ -37,11 +37,18 @@ export class Camera {
   }
 
   get minZoom(): number {
-    const f = this.free;
-    return Math.min(0.5, f.width / (this.world.width + 3 * HEX), f.height / (this.world.height + 3 * HEX));
+    // Kein Ort ist zweimal zu sehen. Ein Feld weniger als die ganze Runde, damit auch an den Seiten nichts fehlt.
+    return this.width / (ringWidth(this.grid, HEX) - Math.sqrt(3) * HEX);
   }
 
-  readonly maxZoom = 2;
+  get maxZoom(): number {
+    return Math.max(2, this.minZoom);
+  }
+
+  /** Lage des Kartenpunkts, die der Bildmitte am nächsten ist. */
+  near(p: { x: number; y: number }): { x: number; y: number } {
+    return { x: nearX(this.grid, HEX, p.x, this.x + this.width / 2 / this.zoom), y: p.y };
+  }
 
   toWorld(sx: number, sy: number) {
     return { x: this.x + sx / this.zoom, y: this.y + sy / this.zoom };
@@ -62,9 +69,10 @@ export class Camera {
     this.clamp();
   }
 
-  /** Position, bei der der Kartenpunkt mittig im freien Bereich liegt. */
-  centered(p: { x: number; y: number }) {
+  /** Position, bei der der Kartenpunkt mittig im freien Bereich liegt, auf dem kürzeren Weg um die Welt. */
+  centered(to: { x: number; y: number }) {
     const f = this.free;
+    const p = this.near(to);
     return { x: p.x - (f.x + f.width / 2) / this.zoom, y: p.y - (f.y + f.height / 2) / this.zoom };
   }
 
@@ -74,13 +82,16 @@ export class Camera {
   }
 
   showAll(): void {
+    const f = this.free;
+    const { x } = this.toWorld(f.x + f.width / 2, 0);
     this.zoom = this.minZoom;
-    this.centerOn({ x: this.world.width / 2, y: this.world.height / 2 });
+    this.centerOn({ x, y: this.world.height / 2 });
   }
 
   /** Liegt der Kartenpunkt bequem im freien Bereich? */
-  comfortable(p: { x: number; y: number }): boolean {
+  comfortable(point: { x: number; y: number }): boolean {
     const f = this.free;
+    const p = this.near(point);
     const sx = (p.x - this.x) * this.zoom;
     const sy = (p.y - this.y) * this.zoom;
     if (sx < this.cover.x && sy < this.cover.y) return false;
@@ -88,11 +99,12 @@ export class Camera {
     return sx > f.x + m && sx < f.x + f.width - m && sy > f.y + m && sy < f.y + f.height - m;
   }
 
-  /** Die Mitte des freien Bereichs bleibt immer auf der Karte. */
+  /** Die Mitte des freien Bereichs bleibt zwischen den Polen. Seitlich gibt es kein Ende, nur eine neue Runde. */
   clamp(): void {
     const f = this.free;
     const c = this.toWorld(f.x + f.width / 2, f.y + f.height / 2);
-    this.x += Math.min(this.world.width, Math.max(0, c.x)) - c.x;
+    const ring = ringWidth(this.grid, HEX);
+    this.x -= ring * Math.floor(c.x / ring);
     this.y += Math.min(this.world.height, Math.max(0, c.y)) - c.y;
   }
 }

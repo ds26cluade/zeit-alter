@@ -14,9 +14,9 @@ import { parseSave } from '../src/engine/validate';
 const W = 24;
 const at = (row: number, col: number) => row * W + col;
 
-/** Drei Städte in Zeile 3: Rom (Spalte 3) und Zweitstadt (7) an Land, Ägypten (17) jenseits einer Meerenge (Spalten 10 bis 13). */
+/** Drei Städte in Zeile 3: Rom (Spalte 3) und Zweitstadt (7) an Land, Ägypten (17) jenseits einer Meerenge (Spalten 10 bis 13). Gebirge trennt die Rückseite. */
 function world({ sail = true, met = true }: { sail?: boolean; met?: boolean } = {}): GameState {
-  const tiles = Array.from({ length: W * 7 }, (_, i) => ({ terrain: i % W >= 10 && i % W <= 13 ? ('coast' as const) : ('grass' as const) }));
+  const tiles = Array.from({ length: W * 7 }, (_, i) => ({ terrain: i % W === 0 ? ('mountain' as const) : i % W >= 10 && i % W <= 13 ? ('coast' as const) : ('grass' as const) }));
   const s: GameState = {
     version: SAVE_VERSION, difficulty: 'normal', world: 'islands', length: 'short', seed: 0, rng: 5, turn: 30, nextId: 1, units: [], cities: [], routes: [], spies: [], offers: [], outcome: null,
     map: { width: W, height: 7, tiles },

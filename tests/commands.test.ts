@@ -9,7 +9,7 @@ import { SAVE_VERSION, exploredShare, needsOrders } from '../src/engine/state';
 import type { GameState } from '../src/engine/state';
 import { reveal, visibleFrom } from '../src/engine/visibility';
 
-/** Kleine Karte aus Zeichen: . Grasland, h Hügel, f Wald, M Gebirge, ~ Küste. */
+/** Kleine Karte aus Zeichen: . Grasland, h Hügel, f Wald, M Gebirge, ~ Küste. Rechts schließt wieder die linke Seite an. */
 function world(rows: string[], pos: number, known = false): GameState {
   const terrain: Record<string, TerrainId> = { '.': 'grass', h: 'hill', f: 'grass', M: 'mountain', '~': 'coast' };
   const tiles = rows.join('').split('').map((c) => (c === 'f' ? { terrain: terrain[c]!, forest: true as const } : { terrain: terrain[c]! }));
@@ -37,13 +37,13 @@ describe('Bewegung', () => {
   });
 
   test('mit einem Restpunkt ist auch schwieriges Gelände betretbar', () => {
-    const s = world(['..' + '.h.'], 0, true);
+    const s = world(['...h.M'], 0, true);
     expect([...reachableTiles(s, s.units[0]!)].sort()).toEqual([1, 2, 3]);
     expect(run(s, move(3)).state.units[0]).toMatchObject({ pos: 3, moves: 0 });
   });
 
   test('ferne Ziele werden über mehrere Runden verfolgt', () => {
-    let s = world(['........'], 0, true);
+    let s = world(['........M'], 0, true);
     expect(findPath(s, s.units[0]!, 7)!.map((p) => p.turn)).toEqual([0, 0, 0, 1, 1, 1, 2]);
     s = run(s, move(7)).state;
     expect(s.units[0]).toMatchObject({ pos: 3, goto: 7 });
@@ -65,7 +65,7 @@ describe('Bewegung', () => {
   });
 
   test('verdecktes Hindernis bricht den Marsch ab', () => {
-    let s = world(['.....M'], 0);
+    let s = world(['.....M~~'], 0);
     const first = run(s, move(5));
     s = first.state;
     expect(first.events.at(-1)).toMatchObject({ type: 'orderBlocked' });
@@ -98,7 +98,7 @@ describe('Bewegung', () => {
   });
 
   test('Straßen halbieren die Kosten', () => {
-    const s = world(['.h.....'], 0, true);
+    const s = world(['.h.....M'], 0, true);
     s.map.tiles.forEach((t) => (t.road = true));
     expect(run(s, move(1)).state.units[0]).toMatchObject({ pos: 1, moves: 2 });
     expect(run(s, move(5)).state.units[0]).toMatchObject({ pos: 5, moves: 0 });
@@ -108,8 +108,8 @@ describe('Bewegung', () => {
 
 describe('Sicht', () => {
   test('Gebirge ist sichtbar und verdeckt dahinter', () => {
-    const s = world(['.M..'], 0);
-    expect(visibleFrom(s.map, 0, 2)).toEqual([0, 1]);
+    const s = world(['.M...M'], 0);
+    expect(visibleFrom(s.map, 0, 2)).toEqual([5, 0, 1]);
   });
 
   test('Schritte melden neu entdeckte Felder', () => {

@@ -1,6 +1,6 @@
 import type { TerrainId } from '../data/terrain';
 import type { WorldId } from '../data/worlds';
-import { colOf, distance, neighbors, rowOf, withinRange } from './hex';
+import { colOf, distance, flatDistance, neighbors, rowOf, withinRange } from './hex';
 import { Rng, hash2 } from './rng';
 import { isWater } from './sea';
 import { moveCost, tileYields } from './state';
@@ -227,7 +227,8 @@ export function pickStarts(map: GameMap, rng: Rng, count: number, world: WorldId
     const here = ranked.filter(({ i }) => home.get(i) === k);
     return here.slice(0, Math.max(count, Math.ceil(here.length / 2)));
   }).sort((a, b) => b.score - a.score);
-  const apart = (a: number, b: number, gap: number) => distance(map, a, b) >= gap && (world === 'continent' || home.get(a) !== home.get(b));
+  // Auf dem Festland zählt der Weg über Land. Nur ganz nah dürfen sich zwei Völker auch über die Nahtstelle nicht kommen.
+  const apart = (a: number, b: number, gap: number) => (world === 'continent' ? flatDistance(map, a, b) >= gap && distance(map, a, b) >= Math.min(gap, 8) : distance(map, a, b) >= gap) && (world === 'continent' || home.get(a) !== home.get(b));
   for (let gap = count > 1 ? 20 : 0; gap >= 0; gap--) {
     // Mehrere Anfänge versuchen, sonst verbaut ein zentraler erster Platz den anderen den Raum.
     for (const first of good.slice(0, 40)) {

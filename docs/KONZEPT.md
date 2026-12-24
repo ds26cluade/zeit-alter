@@ -37,6 +37,12 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 
 ### 3.2 Karte
 
+**Die Welt ist rund.** Links und rechts schließt sich die Karte zu einem Ring, oben und unten liegen die Pole. An der
+Nahtstelle ist immer Meer, Schiffe können die Welt also in jeder Partie umrunden. Wege, Sicht, Reichweiten und Handel gehen
+über die Nahtstelle hinweg, und die Karte lässt sich endlos seitwärts schieben. Ganz herausgezoomt ist jeder Ort nur einmal zu
+sehen. Startplätze auf dem Festland werden nach der Entfernung über Land verteilt, zur Grenze führt nur eine Straße, die von
+der Hauptstadt höchstens 24 Felder lang ist.
+
 Sechseckfelder. Unbekanntes ist verdeckt, bereits Gesehenes ohne Sichtkontakt ist abgedunkelt.
 
 | Gelände | Nahrung | Produktion | Gold | Bewegung | Besonderheit |

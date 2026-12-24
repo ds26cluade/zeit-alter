@@ -2,7 +2,7 @@ import { CIVS } from '../data/civs';
 import type { CivId } from '../data/civs';
 import { SPEED } from '../data/improvements';
 import type { ResourceId, TerrainId } from '../data/terrain';
-import { fromPixel, neighbor, neighbors, toPixel } from '../engine/hex';
+import { fromPixel, indexAt, nearX, neighbor, neighbors, ringWidth, toPixel } from '../engine/hex';
 import { roundsUntil } from '../engine/path';
 import type { PathStep } from '../engine/path';
 import { hash2 } from '../engine/rng';
@@ -63,6 +63,9 @@ const CORNERS = Array.from({ length: 6 }, (_, k) => {
 
 type Ctx = CanvasRenderingContext2D;
 
+/** Lage eines Feldes, wahlweise auf der Seite des Ringes, die `by` am nächsten ist. */
+type Place = (i: number, by?: number) => { x: number; y: number };
+
 function hexPath(c: Ctx, x: number, y: number, size: number): void {
   CORNERS.forEach(([cx, cy], k) => (k ? c.lineTo(x + cx * size, y + cy * size) : c.moveTo(x + cx * size, y + cy * size)));
   c.closePath();
@@ -97,17 +100,22 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   const rowFrom = Math.max(0, Math.floor(cam.y / (1.5 * HEX)) - 1);
   const rowTo = Math.min(map.height - 1, Math.ceil((cam.y + cam.height / cam.zoom) / (1.5 * HEX)) + 1);
   const colW = Math.sqrt(3) * HEX;
-  const colFrom = Math.max(0, Math.floor(cam.x / colW) - 1);
-  const colTo = Math.min(map.width - 1, Math.ceil((cam.x + cam.width / cam.zoom) / colW) + 1);
+  const colFrom = Math.floor(cam.x / colW) - 1;
+  const colTo = Math.min(colFrom + map.width - 1, Math.ceil((cam.x + cam.width / cam.zoom) / colW) + 1);
   const known: number[] = [];
   const blank: number[] = [];
   for (let r = rowFrom; r <= rowTo; r++) {
     for (let col = colFrom; col <= colTo; col++) {
-      const i = r * map.width + col;
+      const i = indexAt(map, col, r);
       (seen(i) ? known : blank).push(i);
     }
   }
-  const at = (i: number) => toPixel(map, i, HEX);
+  // Die Welt ist rund: Gezeichnet wird jedes Feld dort, wo es der Bildmitte am nächsten ist, oder neben einem anderen.
+  const middle = cam.x + cam.width / 2 / cam.zoom;
+  const at: Place = (i, by = middle) => {
+    const p = toPixel(map, i, HEX);
+    return { x: nearX(map, HEX, p.x, by), y: p.y };
+  };
 
   // Unvermessenes Gebiet: leeres Papier mit Passkreuzen.
   c.beginPath();
@@ -216,7 +224,15 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   const markScale = Math.max(1, 0.62 / cam.zoom);
   for (const city of state.cities) if (seen(city.pos)) drawCity(c, city, at(city.pos).x, at(city.pos).y, colorOf(state, city.owner));
   if (scene.site !== null) drawSite(c, at(scene.site).x, at(scene.site).y, markScale);
-  if (scene.selected && scene.path) drawPath(c, scene, at, markScale);
+  if (scene.selected && scene.path) {
+    // Ein weiter Weg kann auf der einen Seite hinaus- und auf der anderen wieder hereinführen.
+    for (const turn of [-1, 0, 1]) {
+      c.save();
+      c.translate(turn * ringWidth(map, HEX), 0);
+      drawPath(c, scene, at, markScale);
+      c.restore();
+    }
+  }
 
   // Die gewählte Einheit zuletzt, damit sie oben liegt.
   const tileUnder = (p: { x: number; y: number }) => fromPixel(map, p.x, p.y, HEX);
@@ -248,7 +264,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   const mover = moving && state.units.find((u) => u.id === moving.unitId);
   if (moving && mover && (mover.owner === player || visible.has(mover.pos))) {
     const afloat = !isShip(mover.type) && !isAir(mover.type) && isWater(map.tiles[tileUnder(moving)] ?? map.tiles[mover.pos]!);
-    drawUnit(c, mover, moving.x, moving.y - (isAir(mover.type) ? 2 : 0), markScale, { ...look(mover), afloat, badge: moving.cargo.length ? `+${moving.cargo.length}` : '' });
+    drawUnit(c, mover, cam.near(moving).x, moving.y - (isAir(mover.type) ? 2 : 0), markScale, { ...look(mover), afloat, badge: moving.cargo.length ? `+${moving.cargo.length}` : '' });
   }
   for (const city of state.cities) {
     if (!seen(city.pos)) continue;
@@ -259,7 +275,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
 }
 
 /** Handelswege als Punktlinie: eigene in Gold, feindliche in Rot, denn dort lässt sich plündern. */
-function drawRoutes(c: Ctx, scene: Scene, seen: (i: number) => boolean, at: (i: number) => { x: number; y: number }, scale: number): void {
+function drawRoutes(c: Ctx, scene: Scene, seen: (i: number) => boolean, at: Place, scale: number): void {
   const { state, player } = scene;
   c.save();
   c.lineCap = 'round';
@@ -272,8 +288,9 @@ function drawRoutes(c: Ctx, scene: Scene, seen: (i: number) => boolean, at: (i: 
     [from.pos, ...r.path].forEach((i, k, all) => {
       if (!k || !seen(i) || !seen(all[k - 1]!)) return;
       const a = at(all[k - 1]!);
+      const b = at(i, a.x);
       c.moveTo(a.x, a.y);
-      c.lineTo(at(i).x, at(i).y);
+      c.lineTo(b.x, b.y);
     });
     for (const [color, width] of [['#fff', 7], [hostile ? SIGNAL : '#c98a00', 4.4]] as const) {
       c.setLineDash([0.1, 11.07 * scale]);
@@ -286,7 +303,7 @@ function drawRoutes(c: Ctx, scene: Scene, seen: (i: number) => boolean, at: (i: 
 }
 
 /** Straßen weiß, Eisenbahnen schwarz-weiß gestreift, Autobahnen orange mit Mittelstreifen. Das langsamere Ende bestimmt das Bild. */
-function drawRoads(c: Ctx, scene: Scene, known: number[], seen: (i: number) => boolean, at: (i: number) => { x: number; y: number }): void {
+function drawRoads(c: Ctx, scene: Scene, known: number[], seen: (i: number) => boolean, at: Place): void {
   const { state } = scene;
   const { map } = state;
   const ways = { road: new Path2D(), rail: new Path2D(), motorway: new Path2D() };
@@ -308,7 +325,7 @@ function drawRoads(c: Ctx, scene: Scene, known: number[], seen: (i: number) => b
       if (d > 2) continue;
       const path = pathFor(Math.min(speed, speedAt(state, n)));
       path.moveTo(x, y);
-      path.lineTo(at(n).x, at(n).y);
+      path.lineTo(at(n, x).x, at(n).y);
     }
     if (!linked && !cityAt(state, i)) {
       const path = pathFor(speed);
@@ -540,7 +557,7 @@ function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, 
 }
 
 /** Stadtansicht: Umland tritt zurück, bearbeitete Felder tragen eine Scheibe mit ihren Erträgen. */
-function drawCityFields(c: Ctx, scene: Scene, known: number[], at: (i: number) => { x: number; y: number }): void {
+function drawCityFields(c: Ctx, scene: Scene, known: number[], at: Place): void {
   const { city, workable, worked } = scene.city!;
   const inside = new Set([city.pos, ...workable]);
   c.beginPath();
@@ -603,7 +620,7 @@ function drawSite(c: Ctx, x: number, y: number, scale: number): void {
   c.restore();
 }
 
-function drawReach(c: Ctx, scene: Scene, at: (i: number) => { x: number; y: number }): void {
+function drawReach(c: Ctx, scene: Scene, at: Place): void {
   const { state, selected, reachable } = scene;
   const inside = (i: number) => reachable!.has(i) || i === selected!.pos;
   c.beginPath();
@@ -618,12 +635,14 @@ function drawReach(c: Ctx, scene: Scene, at: (i: number) => { x: number; y: numb
   c.stroke();
 }
 
-function drawPath(c: Ctx, scene: Scene, at: (i: number) => { x: number; y: number }, scale: number): void {
+function drawPath(c: Ctx, scene: Scene, at: Place, scale: number): void {
   const path = scene.path!;
   const from = at(scene.selected!.pos);
   c.beginPath();
   c.moveTo(from.x, from.y);
-  for (const s of path) c.lineTo(at(s.tile).x, at(s.tile).y);
+  let before = from;
+  const spots = path.map((s) => (before = at(s.tile, before.x)));
+  for (const p of spots) c.lineTo(p.x, p.y);
   c.strokeStyle = 'rgba(255,255,255,.95)';
   c.lineWidth = 9 * scale;
   c.stroke();
@@ -640,7 +659,7 @@ function drawPath(c: Ctx, scene: Scene, at: (i: number) => { x: number; y: numbe
   path.forEach((s, k) => {
     const last = k === path.length - 1;
     if (!last && path[k + 1]!.turn === s.turn) return;
-    const { x, y } = at(s.tile);
+    const { x, y } = spots[k]!;
     c.beginPath();
     c.arc(x, y, (last ? 14 : 11) * scale, 0, 2 * Math.PI);
     c.fillStyle = last ? SIGNAL : '#fff';

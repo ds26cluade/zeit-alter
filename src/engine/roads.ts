@@ -92,6 +92,8 @@ const FRONT_RANGE = 12;
 const FRONT_REACH = 5;
 /** Jedes Feld näher an der fremden Stadt ist so viel Bauaufwand wert. */
 const FRONT_PULL = 14;
+/** Längste Strecke von der Hauptstadt bis dorthin. Nah sein kann eine Stadt auch jenseits des Meeres. */
+const FRONT_LENGTH = 24;
 /** Nachbarstädte bekommen eine eigene Straße, wenn der Umweg über das Netz mindestens so viele Felder ausmacht. */
 const DETOUR = 4;
 const SHORTCUT_RANGE = 8;
@@ -145,7 +147,9 @@ export function frontRoads(state: GameState, player: number, way: WayId = 'road'
         .map((to) => ({ hub, prev, to, value: dist[to]! + FRONT_PULL * distance(state.map, to, city.pos) })));
       const best = spots.sort((a, b) => a.value - b.value || a.to - b.to)[0];
       if (!best) return [];
-      const missing = missingRoads(state, player, trace(best.prev, best.hub.pos, best.to), way);
+      const path = trace(best.prev, best.hub.pos, best.to);
+      if (path.length > FRONT_LENGTH) return [];
+      const missing = missingRoads(state, player, path, way);
       if (!missing.length || missing.some((i) => danger.some((u) => distance(state.map, u.pos, i) <= 3))) return [];
       return [{ kind: 'front', from: best.hub.pos, to: best.to, city, ...(way === 'road' ? {} : { way }) }];
     });

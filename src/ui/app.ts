@@ -16,7 +16,7 @@ import type { CityShot, Forecast } from '../engine/combat';
 import { applyCommand } from '../engine/commands';
 import type { Command, GameEvent } from '../engine/commands';
 import { isAlive } from '../engine/diplomacy';
-import { toPixel, withinRange } from '../engine/hex';
+import { nearX, toPixel, withinRange } from '../engine/hex';
 import { mood } from '../engine/mood';
 import { newGame } from '../engine/newGame';
 import type { GameOptions } from '../engine/newGame';
@@ -65,7 +65,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '18';
+const NEWS = '19';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -131,6 +131,11 @@ export async function startApp(): Promise<void> {
     return game.cities.some((c) => c.owner === PLAYER) && !p.research && researchOptions(game, PLAYER).length > 0;
   };
   const at = (tile: number) => toPixel(game.map, tile, HEX);
+  /** Lage eines Feldes neben einem Nachbarn, auch wenn die Nahtstelle der Karte dazwischenliegt. */
+  const beside = (tile: number, by: { x: number }) => {
+    const p = at(tile);
+    return { x: nearX(game.map, HEX, p.x, by.x), y: p.y };
+  };
   const overview = new Overview($<HTMLCanvasElement>('overview-map'), camera, {
     grab: () => {
       cancelAnimationFrame(cameraFlight);
@@ -840,7 +845,7 @@ export async function startApp(): Promise<void> {
   async function showStep(e: Extract<GameEvent, { type: 'step' }>): Promise<void> {
     const own = e.owner === PLAYER;
     const a = at(e.from);
-    const b = at(e.to);
+    const b = beside(e.to, a);
     if (own && !camera.comfortable(b)) flyTo(e.to);
     if (own) playSound('step');
     // Fremde Einheiten, die ins Blickfeld treten, stehen dafür schon auf dem Zielfeld.
@@ -857,7 +862,7 @@ export async function startApp(): Promise<void> {
     const involved = e.attacker.owner === PLAYER || e.defender.owner === PLAYER;
     if (involved && !camera.comfortable(at(e.to))) flyTo(e.to);
     const a = at(e.from);
-    const b = at(e.to);
+    const b = beside(e.to, a);
     const id = e.attacker.unit;
     hits = [{ tile: e.to, text: `−${e.dealt}` }, ...(e.taken ? [{ tile: e.from, text: `−${e.taken}` }] : [])];
     const ranged = id === undefined || UNITS[show.units.find((x) => x.id === id)!.type].ranged !== undefined;
@@ -1165,7 +1170,7 @@ export async function startApp(): Promise<void> {
     offeredTrade.clear();
     offeredSpies.clear();
     cancelAnimationFrame(cameraFlight);
-    camera.zoom = 1;
+    camera.zoom = Math.max(1, camera.minZoom);
     persist();
     selectNext();
     const own = [...game.cities, ...game.units].find((x) => x.owner === PLAYER) ?? game.cities[0]!;
@@ -1275,7 +1280,8 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Eisenbahn und Autobahn: In langen und epischen Partien bauen Pioniere ab „Eisenbahn“ Schienen, auf denen alle dreimal so weit kommen. In epischen Partien folgt ab „Verbrennungsmotor“ die Autobahn mit vierfachem Tempo.',
+      'Die Welt ist rund: Links und rechts hört die Karte nicht mehr auf. Du kannst endlos weiterschieben, und deine Schiffe können die Welt umrunden. Das gilt auch in deiner laufenden Partie.',
+      ...(Number(getSetting('neues')) >= 18 ? [] : ['Eisenbahn und Autobahn: In langen und epischen Partien bauen Pioniere ab „Eisenbahn“ Schienen, auf denen alle dreimal so weit kommen. In epischen Partien folgt ab „Verbrennungsmotor“ die Autobahn mit vierfachem Tempo.']),
       ...(Number(getSetting('neues')) >= 17 ? [] : ['Straßen für Truppen: Pioniere verbinden nicht nur Städte, sie bauen auch Straßen bis an die Grenzen und Abkürzungen. „Straßenplan“ zeigt ihre Vorschläge.',
       'Schnellere Wege: Einheiten nehmen jetzt immer den Weg mit der frühesten Ankunft, auch wenn er über eine Straße etwas weiter ist.']),
       ...(Number(getSetting('neues')) >= 16 ? [] : ['Mehrere Einheiten auf einem Feld: Platz ist jetzt für drei Kampfeinheiten, drei zivile und ein Schiff, auch in Städten.',

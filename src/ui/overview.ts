@@ -1,5 +1,5 @@
 import { CIVS } from '../data/civs';
-import { toPixel } from '../engine/hex';
+import { colOf, ringWidth, rowOf, toPixel } from '../engine/hex';
 import { atWar } from '../engine/state';
 import type { GameState } from '../engine/state';
 import { HEX } from './camera';
@@ -11,9 +11,9 @@ const HALF = (Math.sqrt(3) / 2) * HEX;
 const INK = '#22333b';
 const SIGNAL = '#d1232a';
 
-/** Kartengröße in Kartenkoordinaten, einschließlich der halben Felder am Rand. */
+/** Kartengröße in Kartenkoordinaten: eine Runde um die Welt, oben und unten einschließlich der halben Felder. */
 export function worldSize(map: GameState['map']): { width: number; height: number } {
-  return { width: (2 * map.width + 1) * HALF, height: (1.5 * (map.height - 1) + 2) * HEX };
+  return { width: ringWidth(map, HEX), height: (1.5 * (map.height - 1) + 2) * HEX };
 }
 
 /** Kartenpunkt unter einem Punkt der Übersicht, `scale` ist deren Maßstab. */
@@ -80,16 +80,16 @@ export class Overview {
     const a = camera.toWorld(left, top);
     const b = camera.toWorld(camera.width - right, camera.height - bottom);
     const line = 1.5 * dpr;
-    const x0 = Math.max(line / 2, (a.x + HALF) * k);
     const y0 = Math.max(line / 2, (a.y + HEX) * k);
-    const x1 = Math.min(w - line / 2, (b.x + HALF) * k);
     const y1 = Math.min(h - line / 2, (b.y + HEX) * k);
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 2.4 * line;
-    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.strokeStyle = SIGNAL;
-    ctx.lineWidth = line;
-    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    const whole = b.x - a.x > this.world.width - 4 * HALF;
+    // Reicht der Ausschnitt über die Nahtstelle, erscheint der Rahmen geteilt an beiden Seiten.
+    for (const [color, width] of [['#fff', 2.4 * line], [SIGNAL, line]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      if (whole) ctx.strokeRect(line / 2, y0, w - line, y1 - y0);
+      else for (const turn of [-1, 0, 1]) ctx.strokeRect((a.x + HALF) * k + turn * w, y0, (b.x - a.x) * k, y1 - y0);
+    }
   }
 }
 
@@ -109,7 +109,9 @@ function paint(c: CanvasRenderingContext2D, scene: Scene, k: number): void {
   map.tiles.forEach((t, i) => {
     if (!explored[i]) return;
     const { x, y } = at(i);
-    const rect = () => c.fillRect(Math.floor(x - w / 2), Math.floor(y - h / 2), Math.ceil(w) + 1, Math.ceil(h) + 1);
+    // Das letzte Feld jeder zweiten Zeile ragt zur Hälfte über die Nahtstelle.
+    const places = rowOf(map, i) & 1 && colOf(map, i) === map.width - 1 ? [x, x - c.canvas.width] : [x];
+    const rect = () => places.forEach((px) => c.fillRect(Math.floor(px - w / 2), Math.floor(y - h / 2), Math.ceil(w) + 1, Math.ceil(h) + 1));
     c.fillStyle = t.terrain === 'coast' ? DEEP : t.terrain === 'mountain' ? '#9aa3ab' : FILL[t.terrain];
     rect();
     const color = t.city === undefined ? undefined : colors.get(t.city);

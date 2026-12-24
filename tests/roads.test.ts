@@ -83,7 +83,7 @@ describe('Straßenbau', () => {
     expect(ok(s, at(31))).toBe(false);
     expect(ok(s, at(12), w.id)).toBe(false);
     const wet = structuredClone(s);
-    for (let y = 0; y < 26; y++) wet.map.tiles[at(20, y)] = { terrain: 'coast' };
+    for (let y = 0; y < 26; y++) for (const x of [20, 39]) wet.map.tiles[at(x, y)] = { terrain: 'coast' };
     expect(ok(wet, at(22))).toBe(false);
     const naive = structuredClone(s);
     naive.players[0]!.techs = ['ackerbau'];
@@ -116,7 +116,7 @@ describe('Straßenbau', () => {
 
   test('Städte jenseits des Wassers gelten nicht als Lücke', () => {
     const s = land();
-    for (let y = 0; y < 26; y++) s.map.tiles[at(11, y)] = { terrain: 'coast' };
+    for (let y = 0; y < 26; y++) for (const x of [11, 39]) s.map.tiles[at(x, y)] = { terrain: 'coast' };
     expect(nextLink(s, 0)).toBeNull();
   });
 
