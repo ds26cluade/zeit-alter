@@ -26,6 +26,26 @@ export function boardingTiles(state: GameState, player: number): Set<number> {
   return out;
 }
 
+/** Eigenes Schiff auf demselben Wasserfeld. */
+export const shipUnder = (state: GameState, u: Unit): Unit | undefined =>
+  isAfloat(state.map, u) ? state.units.find((s) => s.pos === u.pos && s.owner === u.owner && isShip(s.type)) : undefined;
+
+/** Einheiten, die das Schiff mitnimmt: alle auf seinem Wasserfeld, die nicht selbst zu einem Ziel unterwegs sind. */
+export const cargoOf = (state: GameState, ship: Unit): Unit[] => (isShip(ship.type) && isWater(state.map.tiles[ship.pos]!)
+  ? state.units.filter((u) => u.pos === ship.pos && u.owner === ship.owner && !isShip(u.type) && u.goto === null && !u.auto && !u.task)
+  : []);
+
+/** Bringt die Ladung zum neuen Feld des Schiffs. Im Hafen steigt sie aus und wartet auf Befehle. */
+export function carry(state: GameState, cargo: Unit[], to: number): number[] {
+  const ashore = !isWater(state.map.tiles[to]!);
+  for (const u of cargo) {
+    u.pos = to;
+    u.acted = true;
+    if (ashore) Object.assign(u, { moves: 0, resting: false });
+  }
+  return cargo.map((u) => u.id);
+}
+
 /** Landeinheit, die gerade auf dem Wasser ist. */
 export const isAfloat = (map: GameMap, u: Unit): boolean => isWater(map.tiles[u.pos]!) && !isShip(u.type);
 

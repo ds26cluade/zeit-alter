@@ -83,9 +83,9 @@ Die allererste Partie spielt auf dem Festland.
   Nach der nächsten Technologie fragt sie wieder nach einem Auftrag.
 - **Verteidigung:** 200 Lebenspunkte und ein eigener Fernangriff je Runde mit Reichweite 2. Wer ihn nicht nutzt,
   schießt am Rundenende von selbst. Die Stadtstärke beträgt 13, plus 1 je Technologie (ab der Renaissance 2), plus ein
-  Fünftel der Stärke der Besatzung. Eine angegriffene Stadt heilt in dieser Runde nicht.
-- **Besatzung:** In jeder Stadt kann eine Kampfeinheit stehen. In der Stadtansicht wählt man sie aus, sie zieht dann von
-  selbst hin und verschanzt sich. Solange die Stadt hält, ist sie dort geschützt. Fällt die Stadt, ist sie verloren.
+  Fünftel der Stärke der stärksten Einheit darin und 2 für jede weitere. Eine angegriffene Stadt heilt in dieser Runde nicht.
+- **Besatzung:** In jeder Stadt können drei Kampfeinheiten stehen. In der Stadtansicht wählt man sie aus, sie ziehen dann von
+  selbst hin und verschanzen sich. Solange die Stadt hält, sind sie dort geschützt. Fällt die Stadt, sind sie verloren.
 - **Flugzeuge:** Sie stehen in Städten mit Flughafen, höchstens zwei je Stadt, und nehmen der Besatzung keinen Platz weg.
   Einmal je Runde greifen sie ein sichtbares Ziel oder eine bekannte Stadt in Reichweite an, über Berge und Meer hinweg,
   und kehren zurück. Oder man verlegt sie in eine andere eigene Stadt, bis zur doppelten Reichweite. Einnehmen können sie
@@ -129,7 +129,9 @@ Die allererste Partie spielt auf dem Festland.
 
 ### 3.4 Einheiten
 
-Pro Feld stehen höchstens eine Kampf- und eine zivile Einheit.
+Auf jedem Feld ist Platz für drei Kampfeinheiten, drei zivile Einheiten und ein Schiff desselben Volkes, auch in Städten.
+Wird das Feld angegriffen, verteidigt die Einheit, die am längsten durchhält, auf dem Wasser zuerst das Schiff. Jeder Kampf
+trifft nur eine Einheit. Erst wenn keine Kampfeinheit mehr dort steht, rückt der Sieger vor und erbeutet die zivilen.
 
 | Einheit | Kosten | Stärke | Fernkampf | Bewegung | Benötigt |
 |---|---|---|---|---|---|
@@ -196,10 +198,15 @@ Verschanzen gibt +3 pro Runde, höchstens +6.
 **Vor jedem Angriff siehst du die Schadensspanne für beide Seiten.** Das Ergebnis steht mit dem
 Spielstand fest: Neu laden ändert den Zufall nicht.
 
-**Auf dem Meer:** Einheiten werden nicht auf Schiffe verladen, das spart auf dem iPhone viele Tipper.
-Für ein Heer braucht man trotzdem eine Flotte.
+**Auf dem Meer:** Schiffe befördern Truppen, ohne dass man sie einzeln steuern muss.
 
-- Mit der Seefahrt fahren Landeinheiten selbst übers Wasser, 3 Felder je Runde, mit Navigation 4.
+- **An Bord:** Eine Einheit geht an Bord, indem sie auf das Wasserfeld eines eigenen Schiffs zieht. Dort wartet sie still.
+  Fährt das Schiff, kommen alle auf seinem Feld mit, bis zu drei Kampf- und drei zivile Einheiten. Wer selbst zu einem Ziel
+  unterwegs ist, bleibt davon ausgenommen. Im Hafen steigen alle aus.
+- **An Land:** Bei gewähltem Schiff genügt ein Tipp auf ein Landfeld daneben, dann gehen alle zusammen an Land.
+- Sinkt das Schiff, bleiben die Truppen auf dem Wasser und fahren selbst weiter.
+
+- Mit der Seefahrt fahren Landeinheiten auch selbst übers Wasser, 3 Felder je Runde, mit Navigation 4.
 - **Geleitpflicht:** Kampfeinheiten gehen vom Land nur auf Wasserfelder, neben denen ein eigenes Schiff liegt, auch eines
   in einer Hafenstadt. Das gilt für jede Fahrt neu, also auch für die Rückkehr. Auf dem Wasser fahren sie danach auch
   allein weiter und dürfen überall landen. Siedler, Arbeiter und Kundschafter brauchen kein Geleit.

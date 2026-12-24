@@ -29,7 +29,7 @@ export class Overview {
     this.ctx = canvas.getContext('2d')!;
     const jump = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
-      camera.centerOn(overviewPoint(e.clientX - r.left, e.clientY - r.top, this.scale));
+      camera.centerOn(overviewPoint(e.clientX - r.left - canvas.clientLeft, e.clientY - r.top - canvas.clientTop, this.scale));
       on.change();
     };
     let active: number | null = null;

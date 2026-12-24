@@ -12,11 +12,11 @@ import { UNITS } from '../data/units';
 import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
 import { HANGAR, isAir, planesAt, rebaseOptions } from '../engine/air';
 import { distance } from '../engine/hex';
-import { guards } from '../engine/orders';
-import { needsEscort } from '../engine/sea';
+import { garrisonOf, guards } from '../engine/orders';
 import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
 import type { MoodReason } from '../engine/mood';
 import { canResearch, techCost, turnsToResearch } from '../engine/research';
+import { SLOTS, hasRoom } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
 import { successors } from '../engine/upgrade';
@@ -189,22 +189,25 @@ export function showMood(state: GameState, city: City, act: { build: (id: BuildI
 }
 
 /** Einheiten, die eine Stadt ohne Besatzung bewachen könnten. */
-export function chooseGuard(state: GameState, city: City, act: { station: (unitId: number) => void; build: () => void }): void {
+export function chooseGuard(state: GameState, city: City, act: { station: (unitId: number) => void; select: (unitId: number) => void; build: () => void }): void {
+  const strength = (u: Unit) => `Stärke ${UNITS[u.type].strength}, Leben ${u.hp}`;
+  const present = garrisonOf(state, city).map((u): Option => ({ name: UNITS[u.type].name, right: 'auswählen', detail: strength(u), pick: () => act.select(u.id) }));
   const options = guards(state, city).slice(0, 8).map(({ unit, rounds: n }, k): Option => ({
     name: UNITS[unit.type].name,
     right: rounds(n),
-    detail: `Stärke ${UNITS[unit.type].strength}, Leben ${unit.hp}`,
-    tip: k === 0,
+    detail: strength(unit),
+    tip: k === 0 && !present.length,
     pick: () => act.station(unit.id),
   }));
-  // Kundschafter und Schiffe zählen nicht als Besatzung, belegen aber den Platz.
-  const blocker = state.units.find((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !isAir(u.type) && !needsEscort(u.type));
-  const note = blocker
-    ? `Hier steht schon: ${UNITS[blocker.type].name}. Diese Einheit zählt nicht als Besatzung. Zieh sie erst aus der Stadt, dann ist Platz für eine Kampfeinheit.`
-    : 'Eine Kampfeinheit in der Stadt macht sie stärker und hebt die Zufriedenheit um 1. Sie zieht selbst hin und verschanzt sich.';
+  const full = !hasRoom(state, city.owner, city.pos, [{ type: 'warrior' }]);
+  // Kundschafter zählen nicht als Besatzung, belegen aber einen Platz.
+  const note = full
+    ? 'Die Stadt ist voll. Zieh erst eine Kampfeinheit oder einen Kundschafter heraus, wenn du tauschen möchtest.'
+    : `Kampfeinheiten machen die Stadt stärker, die erste hebt auch die Zufriedenheit um 1. Platz ist für ${SLOTS.fighter}. Sie ziehen selbst hin und verschanzen sich.`;
   show(`Besatzung für ${city.name}`, note, [
-    { options },
-    { options: [{ name: 'Neue Einheit ausbilden', right: '', detail: options.length || blocker ? 'Bauauftrag ändern' : 'Zurzeit ist keine Kampfeinheit frei', pick: act.build }] },
+    ...(present.length ? [{ heading: 'In der Stadt', options: present }] : []),
+    ...(options.length ? [{ heading: present.length ? 'Verstärkung holen' : 'Einheit holen', options }] : []),
+    { options: [{ name: 'Neue Einheit ausbilden', right: '', detail: options.length || full ? 'Bauauftrag ändern' : 'Zurzeit ist keine andere Kampfeinheit frei', pick: act.build }] },
   ]);
 }
 
@@ -248,7 +251,7 @@ export function chooseHangar(state: GameState, city: City, act: { select: (unitI
 /** Was eine Technologie bringt. */
 export function unlocks(tech: TechId, length: LengthId): string {
   const names = [
-    ...(tech === 'seefahrt' ? ['Fahrt übers Meer, für Kampfeinheiten mit Geleitschiff'] : tech === 'navigation' ? ['schnellere Fahrt übers Meer'] : tech === 'satelliten' ? ['deckt die ganze Karte auf'] : []),
+    ...(tech === 'seefahrt' ? ['Fahrt übers Meer, für Kampfeinheiten mit Schiff'] : tech === 'navigation' ? ['schnellere Fahrt übers Meer'] : tech === 'satelliten' ? ['deckt die ganze Karte auf'] : []),
     ...BUILD_IDS.filter((id) => buildDef(id).tech === tech && (buildDef(id).only?.includes(length) ?? true)).map((id) => buildDef(id).name),
     ...Object.values(WORKS).filter((w) => w.tech === tech).map((w) => w.name),
     ...Object.values(RESOURCES).filter((r) => r.revealedBy === tech).map((r) => `${r.name} sichtbar`),

@@ -53,7 +53,7 @@ describe('Stationieren', () => {
     expect(unit(must(s, { type: 'station', unitId: u.id, target: at(8) }), u.id).resting).toBe(true);
   });
 
-  test('nur Kampfeinheiten, nur eigene Städte, nur eine je Stadt', () => {
+  test('nur Kampfeinheiten, nur eigene Städte, höchstens drei je Stadt', () => {
     const s = land();
     const [a, b, worker] = [addUnit(s, 'warrior', 0, at(8)), addUnit(s, 'warrior', 0, at(10)), addUnit(s, 'worker', 0, at(11))];
     const send = (id: number, target: number) => applyCommand(s, 0, { type: 'station', unitId: id, target });
@@ -63,8 +63,10 @@ describe('Stationieren', () => {
     expect(send(addUnit(s, 'scout', 0, at(12, 16)).id, at(16)).ok).toBe(false);
     expect(send(a.id, at(34)).ok).toBe(false);
     expect(send(a.id, at(12)).ok).toBe(false);
+    expect(send(b.id, at(8)).ok).toBe(true);
+    for (let k = 0; k < 2; k++) addUnit(s, 'warrior', 0, at(8));
     const full = send(b.id, at(8));
-    expect(!full.ok && full.reason).toMatch(/schon eine Besatzung/);
+    expect(!full.ok && full.reason).toMatch(/kein Platz mehr/);
   });
 
   test('ein Feind unterwegs hält sie an, dann entscheidet der Spieler', () => {

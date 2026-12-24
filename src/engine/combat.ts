@@ -5,9 +5,9 @@ import type { GameEvent } from './events';
 import { distance } from './hex';
 import { movesLeftAt } from './path';
 import { Rng } from './rng';
-import { SEA_PENALTY, isAfloat, isShip, isWater } from './sea';
+import { SEA_PENALTY, cargoOf, carry, isAfloat, isShip, isWater } from './sea';
 import { callHome } from './spies';
-import { atWar, cityAt, techLevel } from './state';
+import { atWar, cityAt, hasRoom, techLevel } from './state';
 import type { City, GameState, PromotionId, Unit } from './state';
 import { march } from './units';
 import { closeRoutes } from './trade';
@@ -33,14 +33,19 @@ export function openPromotions(u: Unit): number {
 
 export const maxCityHp = (city: City): number => (city.buildings.includes('walls') ? 300 : 200);
 
-const garrison = (state: GameState, city: City): Unit | undefined =>
-  state.units.find((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !isAir(u.type));
+/** Jede weitere Einheit in der Stadt erhöht ihre Stärke um so viel. */
+const RESERVE = 2;
 
-/** Verteidigungsstärke: Grundwert, Technologien, Mauer und ein Fünftel der Besatzung. */
+/** Kampfeinheiten in der Stadt, die stärkste zuerst. */
+const garrison = (state: GameState, city: City): Unit[] =>
+  state.units.filter((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !isAir(u.type))
+    .sort((a, b) => UNITS[b.type].strength - UNITS[a.type].strength);
+
+/** Verteidigungsstärke: Grundwert, Technologien, Mauer ein Fünftel der stärksten Einheit darin und 2 für jede weitere. */
 export function cityStrength(state: GameState, city: City): number {
-  const guard = garrison(state, city);
+  const [guard, ...others] = garrison(state, city);
   return 13 + techLevel(state.players[city.owner]!) + (city.buildings.includes('walls') ? 8 : 0)
-    + (guard ? Math.round(UNITS[guard.type].strength / 5) : 0);
+    + (guard ? Math.round(UNITS[guard.type].strength / 5) + RESERVE * others.length : 0);
 }
 
 const cityFire = (state: GameState, city: City): number => 10 + techLevel(state.players[city.owner]!);
@@ -55,13 +60,13 @@ function attackStrength(state: GameState, u: Unit, against: Unit | City, from: n
   return s;
 }
 
-function defenseStrength(state: GameState, u: Unit, against: Unit | City): number {
+function defenseStrength(state: GameState, u: Unit, against?: Unit | City): number {
   const t = state.map.tiles[u.pos]!;
   let s = UNITS[u.type].strength + 3 * u.dug - (isAfloat(state.map, u) ? SEA_PENALTY : 0);
   if (isAir(u.type)) return airStrength(u);
   if (t.forest || t.terrain === 'hill') s += 3;
   if (u.promotions.includes('defense')) s += PROMOTION_BONUS;
-  if (u.type === 'spearman' && 'type' in against && UNITS[against.type].mounted) s += 10;
+  if (u.type === 'spearman' && against && 'type' in against && UNITS[against.type].mounted) s += 10;
   return s;
 }
 
@@ -70,13 +75,18 @@ const airStrength = (u: Unit): number => UNITS[u.type].strength + (u.promotions.
 
 const baseDamage = (own: number, other: number): number => 30 * Math.exp(0.04 * (own - other));
 
-/** Was auf einem Feld angegriffen wird: zuerst die Stadt, dann die Kampfeinheit, dann Zivilisten. */
-export function targetAt(state: GameState, player: number, tile: number): Unit | City | null {
+/** Wer ein Feld verteidigt: auf dem Wasser das Schiff, sonst die Kampfeinheit, die am längsten durchhält, zuletzt ein Zivilist. */
+export function defenderOf(state: GameState, units: Unit[], against?: Unit | City): Unit | null {
+  const staying = (u: Unit) => (isShip(u.type) && isWater(state.map.tiles[u.pos]!) ? Infinity : UNITS[u.type].civil ? 0 : u.hp / baseDamage(0, defenseStrength(state, u, against)));
+  return units.reduce<Unit | null>((best, u) => (best && staying(best) >= staying(u) ? best : u), null);
+}
+
+/** Was auf einem Feld angegriffen wird: zuerst die Stadt, dann der beste Verteidiger, zuletzt Zivilisten. */
+export function targetAt(state: GameState, player: number, tile: number, against?: Unit | City): Unit | City | null {
   const hostile = (x: { owner: number }) => x.owner !== player && atWar(state, player, x.owner);
   const city = cityAt(state, tile);
   if (city) return hostile(city) ? city : null;
-  const units = state.units.filter((u) => u.pos === tile && hostile(u));
-  return units.find((u) => !UNITS[u.type].civil) ?? units[0] ?? null;
+  return defenderOf(state, state.units.filter((u) => u.pos === tile && hostile(u)), against);
 }
 
 export interface Forecast {
@@ -110,7 +120,7 @@ export function attackOptions(state: GameState, unit: Unit, visible = visibleTil
   const reach = [...movesLeftAt(state, unit)].filter(([i, left]) => left > 0 && !(def.ranged && wet(i)))
     .sort((a, b) => Number(wet(a[0])) - Number(wet(b[0])) || b[1] - a[1] || a[0] - b[0]);
   for (const tile of targets) {
-    const target = targetAt(state, unit.owner, tile)!;
+    const target = targetAt(state, unit.owner, tile, unit)!;
     const capture = 'type' in target && !!UNITS[target.type].civil;
     // Fernkämpfer erbeuten nichts, dafür treffen sie über zwei Felder.
     if (capture && def.ranged) continue;
@@ -224,6 +234,8 @@ function dogfight(state: GameState, unit: Unit, defender: number, tile: number, 
 }
 
 function removeUnit(state: GameState, unit: Unit, by: number, events: GameEvent[]): void {
+  // Ohne ihr Schiff müssen die Truppen selbst entscheiden, wie es weitergeht.
+  for (const u of cargoOf(state, unit)) u.resting = false;
   state.units = state.units.filter((u) => u.id !== unit.id);
   events.push({ type: 'unitLost', unitId: unit.id, unit: unit.type, owner: unit.owner, by });
   checkElimination(state, unit.owner, by, events);
@@ -234,8 +246,11 @@ function enter(state: GameState, unit: Unit, tile: number, events: GameEvent[]):
   const from = unit.pos;
   const others = state.units.filter((u) => u.pos === tile && u.owner !== unit.owner);
   if (others.some((u) => !UNITS[u.type].civil)) return;
+  // Erbeutete Zivilisten bleiben auf dem Feld. Reicht der Platz nicht auch für die Ladung, bleibt sie zurück.
+  const load = cargoOf(state, unit);
+  const cargo = load.length && hasRoom({ ...state, units: others }, others[0]?.owner ?? unit.owner, tile, load) ? carry(state, load, tile) : [];
   unit.pos = tile;
-  events.push({ type: 'step', unitId: unit.id, owner: unit.owner, from, to: tile, revealed: reveal(state, unit.owner, tile, UNITS[unit.type].sight) });
+  events.push({ type: 'step', unitId: unit.id, owner: unit.owner, from, to: tile, revealed: reveal(state, unit.owner, tile, UNITS[unit.type].sight), ...(cargo.length ? { cargo } : {}) });
   for (const u of others) {
     const loser = u.owner;
     events.push({ type: 'unitCaptured', unitId: u.id, unit: u.type, from: loser, by: unit.owner });
@@ -311,7 +326,7 @@ export function cityTargets(state: GameState, city: City, visible = visibleTiles
   for (const u of state.units) {
     if (u.owner === city.owner || !atWar(state, city.owner, u.owner) || !visible.has(u.pos) || distance(state.map, city.pos, u.pos) > RANGE) continue;
     // In einer feindlichen Stadt ist die Besatzung geschützt.
-    const target = targetAt(state, city.owner, u.pos);
+    const target = targetAt(state, city.owner, u.pos, city);
     if (!target || 'pop' in target) continue;
     out.set(u.pos, { target, dealt: baseDamage(cityFire(state, city), defenseStrength(state, target, city)) });
   }

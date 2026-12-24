@@ -19,6 +19,7 @@ export function applyEvent(stage: GameState, player: number, e: GameEvent): void
   if (e.type === 'step') {
     const u = unit(e.unitId);
     if (u) u.pos = e.to;
+    for (const id of e.cargo ?? []) Object.assign(unit(id) ?? {}, { pos: e.to });
     if (e.owner === player) for (const i of e.revealed) stage.players[player]!.explored[i] = 1;
   } else if (e.type === 'combat') {
     for (const side of [e.attacker, e.defender]) {

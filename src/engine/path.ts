@@ -1,7 +1,7 @@
 import { UNITS } from '../data/units';
 import { neighbors } from './hex';
-import { boardingTiles, crossesShore, fullMoves, isWater, needsEscort } from './sea';
-import { atWar, sharesSlot, stepCost, tileOwner } from './state';
+import { boardingTiles, cargoOf, crossesShore, fullMoves, isWater, needsEscort } from './sea';
+import { SLOTS, atWar, slotOf, stepCost, tileOwner } from './state';
 import type { GameState, Unit } from './state';
 import { visibleTiles } from './visibility';
 
@@ -14,9 +14,20 @@ function knownCosts(state: GameState, unit: Unit, onlyKnown = false, escorted = 
   const { explored } = state.players[unit.owner]!;
   const visible = visibleTiles(state, unit.owner);
   const blocked = new Set<number>();
+  // Ein Schiff braucht auch für seine Ladung Platz.
+  const coming = { civil: 0, fighter: 0, ship: 0 };
+  for (const u of [unit, ...cargoOf(state, unit)]) coming[slotOf(u.type) ?? 'fighter']++;
+  const taken = { civil: new Map<number, number>(), fighter: new Map<number, number>(), ship: new Map<number, number>() };
   for (const o of state.units) {
-    if (o.id === unit.id) continue;
-    if (o.owner === unit.owner ? sharesSlot(o.type, unit.type) : visible.has(o.pos)) blocked.add(o.pos);
+    if (o.owner !== unit.owner) {
+      if (visible.has(o.pos)) blocked.add(o.pos);
+      continue;
+    }
+    const slot = slotOf(o.type);
+    if (!slot || !coming[slot] || o.pos === unit.pos) continue;
+    const n = (taken[slot].get(o.pos) ?? 0) + 1;
+    taken[slot].set(o.pos, n);
+    if (n + coming[slot] > SLOTS[slot]) blocked.add(o.pos);
   }
   // Fremdes Gebiet ist im Frieden gesperrt. Wer schon darin steht, darf hinauslaufen.
   const here = tileOwner(state, unit.pos);

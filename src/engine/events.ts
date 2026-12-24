@@ -6,8 +6,8 @@ import type { UnitTypeId } from '../data/units';
 
 /** Was ein Befehl bewirkt hat. Dient der Anzeige, der Spielstand enthält alles Nötige bereits. */
 export type GameEvent =
-  /** Ein Schritt auf ein Nachbarfeld samt den dabei entdeckten Feldern. */
-  | { type: 'step'; unitId: number; owner: number; from: number; to: number; revealed: number[] }
+  /** Ein Schritt auf ein Nachbarfeld samt den dabei entdeckten Feldern. Schiffe nehmen ihre Ladung mit. */
+  | { type: 'step'; unitId: number; owner: number; from: number; to: number; revealed: number[]; cargo?: number[] }
   | { type: 'arrived'; unitId: number }
   | { type: 'orderBlocked'; unitId: number; owner: number; reason: 'terrain' | 'enemy' }
   | { type: 'turnStarted'; turn: number }

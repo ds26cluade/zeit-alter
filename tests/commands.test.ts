@@ -83,9 +83,11 @@ describe('Bewegung', () => {
     expect(s).toEqual(before);
   });
 
-  test('eigene Einheiten teilen sich kein Feld', () => {
+  test('drei eigene Kampfeinheiten versperren ein Feld', () => {
     const s = world(['....'], 0, true);
-    s.units.push({ ...s.units[0]!, id: 2, pos: 1 });
+    for (const id of [2, 3]) s.units.push({ ...s.units[0]!, id, pos: 1 });
+    expect(findPath(s, s.units[0]!, 1)).not.toBeNull();
+    s.units.push({ ...s.units[0]!, id: 4, pos: 1 });
     expect(findPath(s, s.units[0]!, 1)).toBeNull();
   });
 

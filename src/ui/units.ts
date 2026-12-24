@@ -32,6 +32,16 @@ export function whereabouts(state: GameState, unit: Unit): string {
   return n === 0 ? `in ${city.name}` : `${n === 1 ? '1 Feld' : `${n} Felder`} von ${city.name}`;
 }
 
+/** Alle eigenen Einheiten auf einem Feld, zum Umschalten. */
+export function showStack(state: GameState, player: number, tile: number, selected: number | null, status: (u: Unit) => string, pick: (u: Unit) => void): void {
+  const units = unitGroups(state, player).flatMap((g) => g.units).filter((u) => u.pos === tile && !isAir(u.type));
+  show('Einheiten auf diesem Feld', 'Platz ist für drei Kampfeinheiten, drei zivile und ein Schiff.', [{
+    options: units.map((u) => ({
+      name: UNITS[u.type].name, right: u.hp < 100 ? `${u.hp} Leben` : '', detail: status(u), current: u.id === selected, pick: () => pick(u),
+    })),
+  }]);
+}
+
 /** Liste aller eigenen Einheiten. Die gewählte ist umrandet, ein Tipp springt zu ihr. */
 export function showUnits(state: GameState, player: number, selected: number | null, status: (u: Unit) => string, pick: (u: Unit) => void): void {
   const groups = unitGroups(state, player);

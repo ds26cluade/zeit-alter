@@ -6,13 +6,17 @@ import { HANGAR, isAir, planesAt } from '../src/engine/air';
 import { playAutomatically } from '../src/engine/commands';
 import { newGame } from '../src/engine/newGame';
 import { canSail, isShip, isWater } from '../src/engine/sea';
-import { lastTurn, moveCost, sharesSlot } from '../src/engine/state';
+import { SLOTS, lastTurn, moveCost, slotOf } from '../src/engine/state';
 import type { GameState } from '../src/engine/state';
 import { parseSave } from '../src/engine/validate';
 
 /** Jede Einheit steht dort, wo sie stehen darf. */
 export function checkPlaces(s: GameState): void {
   for (const u of s.units) {
+    const slot = slotOf(u.type);
+    const together = s.units.filter((o) => o.pos === u.pos);
+    expect(together.every((o) => o.owner === u.owner)).toBe(true);
+    if (slot) expect(together.filter((o) => slotOf(o.type) === slot).length).toBeLessThanOrEqual(SLOTS[slot]);
     if (isAir(u.type)) {
       const base = s.cities.find((c) => c.pos === u.pos);
       expect(base?.owner === u.owner && base.buildings.includes('airport')).toBe(true);
@@ -28,12 +32,9 @@ export function checkPlaces(s: GameState): void {
 
 function check(s: GameState): void {
   checkPlaces(s);
-  s.units.forEach((u, k) => {
+  s.units.forEach((u) => {
     expect(u.hp).toBeGreaterThan(0);
     expect(u.hp).toBeLessThanOrEqual(100);
-    for (const o of s.units.slice(k + 1)) {
-      if (o.pos === u.pos) expect(o.owner === u.owner && !sharesSlot(o.type, u.type)).toBe(true);
-    }
     const here = s.cities.find((c) => c.pos === u.pos);
     if (here) expect(here.owner).toBe(u.owner);
   });

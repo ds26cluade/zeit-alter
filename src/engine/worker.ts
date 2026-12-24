@@ -17,6 +17,12 @@ export function startWork(unit: Unit, kind: WorkId): void {
   unit.resting = false;
 }
 
+/** Arbeiten, die die Einheit hier beginnen kann, ohne jemandem auf demselben Feld in die Quere zu kommen. */
+export function openWorks(state: GameState, unit: Unit): WorkId[] {
+  const others = state.units.filter((u) => u.id !== unit.id && u.pos === unit.pos && u.work).map((u) => u.work!.kind);
+  return possibleWorks(state, unit.owner, unit.pos).filter((k) => !others.some((o) => o === k || (o !== 'road' && k !== 'road')));
+}
+
 /** Eine Runde Arbeit. */
 export function advanceWork(state: GameState, unit: Unit, events: GameEvent[]): void {
   if (!unit.work || --unit.work.left > 0) return;

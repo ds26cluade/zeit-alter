@@ -4,8 +4,8 @@ import { hangarObstacle, isAir } from './air';
 import type { GameEvent } from './events';
 import { distance, neighbors } from './hex';
 import { findPath } from './path';
-import { crossesShore, fullMoves, isShip, openSea } from './sea';
-import { atWar, moveCost, sharesSlot, stepCost } from './state';
+import { cargoOf, carry, crossesShore, fullMoves, isShip, isWater, openSea, shipUnder } from './sea';
+import { atWar, hasRoom, moveCost, stepCost } from './state';
 import type { GameState, Unit } from './state';
 import { reveal, visibleTiles } from './visibility';
 
@@ -27,7 +27,7 @@ export function freeSpot(state: GameState, type: UnitTypeId, owner: number, tile
     const city = state.cities.find((c) => c.pos === tile);
     return city && !hangarObstacle(state, city) ? tile : null;
   }
-  const taken = (i: number) => state.units.some((u) => u.pos === i && (u.owner !== owner || sharesSlot(u.type, type)));
+  const taken = (i: number) => state.units.some((u) => u.pos === i && u.owner !== owner) || !hasRoom(state, owner, i, [{ type }]);
   const around = neighbors(state.map, tile);
   if (isShip(type)) return [...around.filter((i) => openSea(state.map).has(i)), tile].find((i) => !taken(i)) ?? null;
   return [tile, ...around].find((i) => moveCost(state.map.tiles[i]!) !== null && !taken(i)) ?? null;
@@ -41,6 +41,21 @@ export function hostilesNear(state: GameState, player: number, tile: number, ran
   if (!near.length) return near;
   const seen = visible ?? visibleTiles(state, player);
   return near.filter((u) => seen.has(u.pos));
+}
+
+/** Wer vom Schiff aus jetzt an Land gehen kann. */
+export const landingParty = (state: GameState, ship: Unit): Unit[] => cargoOf(state, ship).filter((u) => u.moves > 0);
+
+/** Grund, warum die Einheiten an Bord nicht auf das Feld gehen können, oder `null`. */
+export function landingObstacle(state: GameState, ship: Unit, tile: number): string | null {
+  if (!cargoOf(state, ship).length) return 'Auf diesem Schiff ist niemand.';
+  const target = state.map.tiles[tile];
+  if (!target || isWater(target) || moveCost(target) === null) return 'Hier kann niemand an Land gehen.';
+  if (distance(state.map, ship.pos, tile) !== 1) return 'Fahre das Schiff zuerst direkt neben dieses Feld.';
+  const party = landingParty(state, ship);
+  if (!party.length) return 'Die Einheiten an Bord können erst in der nächsten Runde an Land.';
+  if (!hasRoom(state, ship.owner, tile, party)) return 'Dort ist nicht genug Platz für alle.';
+  return party.every((u) => findPath(state, u, tile)?.length === 1) ? null : 'Dieses Feld ist gesperrt.';
 }
 
 /**
@@ -72,13 +87,16 @@ function advance(state: GameState, unit: Unit, events: GameEvent[]): void {
     const to = path[0]!.tile;
     const from = unit.pos;
     unit.moves = crossesShore(state.map, unit.type, from, to) ? 0 : Math.max(0, unit.moves - stepCost(state, unit, from, to)!);
+    const cargo = carry(state, cargoOf(state, unit), to);
     unit.pos = to;
     unit.acted = true;
     unit.dug = 0;
     const revealed = reveal(state, unit.owner, to, UNITS[unit.type].sight);
-    events.push({ type: 'step', unitId: unit.id, owner: unit.owner, from, to, revealed });
+    events.push({ type: 'step', unitId: unit.id, owner: unit.owner, from, to, revealed, ...(cargo.length ? { cargo } : {}) });
     if (to === unit.goto) {
       unit.goto = null;
+      // An Bord wartet die Einheit still, bis das Schiff am Ziel ist.
+      if (shipUnder(state, unit)) unit.resting = true;
       events.push({ type: 'arrived', unitId: unit.id });
     } else if (hostilesNear(state, unit.owner, to, 3).some((u) => !known.has(u.id))) {
       unit.goto = null;

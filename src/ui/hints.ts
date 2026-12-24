@@ -6,7 +6,7 @@ import { buyPrice } from '../engine/city';
 import { hasGarrison, mood } from '../engine/mood';
 import { guards } from '../engine/orders';
 import { openPromotions } from '../engine/combat';
-import { canSail, isShip, isWater, needsEscort } from '../engine/sea';
+import { canSail, cargoOf, isShip, isWater, needsEscort } from '../engine/sea';
 import type { Command } from '../engine/commands';
 import { ROUTE_COST } from '../engine/trade';
 import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
@@ -96,8 +96,13 @@ export const HINTS: Hint[] = [
   },
   {
     id: 'geleitpflicht',
-    text: 'Kampfeinheiten gehen nur neben einem eigenen Schiff aufs Meer. Baue in einer Küstenstadt eine Galeere und lege sie ans Ufer.',
+    text: 'Übers Meer brauchen Kampfeinheiten ein Schiff. Lege eine Galeere ans Ufer, tippe sie mit gewählter Einheit an und bringe sie an Bord.',
     when: (c) => ready(c.unit) && needsEscort(c.unit.type) && canSail(c.game, c.player) && nearWater(c.game, c.unit.pos),
+  },
+  {
+    id: 'anbord',
+    text: 'Das Schiff nimmt alle an Bord mit. Fahre an die Küste und tippe dann auf ein Landfeld daneben: Alle gehen zusammen an Land.',
+    when: (c) => !!c.unit && cargoOf(c.game, c.unit).length > 0,
   },
   {
     id: 'schiff',

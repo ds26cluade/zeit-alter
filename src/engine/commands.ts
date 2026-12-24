@@ -12,26 +12,27 @@ import { attack, autoFire, cityAttack, openPromotions } from './combat';
 import { declareWar, isAlive, makePeace, updateContacts, wantsPeace, warObstacle } from './diplomacy';
 import type { GameEvent } from './events';
 import { withinRange } from './hex';
-import { hasGarrison } from './mood';
 import { findPath } from './path';
 import { canResearch } from './research';
 import { canExplore, runOrders, suggestScouting } from './orders';
 import { nextLink, roadObstacle } from './roads';
 import { needsEscort } from './sea';
 import { callHome, sendSpy } from './spies';
-import { possibleWorks, relation } from './state';
+import { hasRoom, relation } from './state';
 import type { City, Focus, GameState, PromotionId, Unit } from './state';
 import { openRoute, routeOf } from './trade';
 import { settleTurn } from './turn';
 import { upgradeUnit } from './upgrade';
-import { march } from './units';
+import { landingObstacle, landingParty, march } from './units';
 import { markExplored, reveal } from './visibility';
-import { startWork } from './worker';
+import { openWorks, startWork } from './worker';
 
 export type { GameEvent } from './events';
 
 type UnitCommand =
   | { type: 'moveUnit'; unitId: number; target: number }
+  /** Setzt alle Einheiten an Bord des Schiffs auf ein Landfeld daneben. */
+  | { type: 'land'; unitId: number; target: number }
   | { type: 'skipUnit'; unitId: number }
   | { type: 'restUnit'; unitId: number }
   /** Hebt Marsch, Ruhe, Arbeit und Automatik auf. */
@@ -169,6 +170,18 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       unit.goto = cmd.target;
       march(state, unit, events);
       return null;
+    case 'land': {
+      const obstacle = landingObstacle(state, unit, cmd.target);
+      if (obstacle) return obstacle;
+      for (const u of landingParty(state, unit)) {
+        // Unterwegs Entdecktes ändert daran nichts, das Feld liegt direkt am Schiff.
+        clearOrders(u);
+        u.goto = cmd.target;
+        march(state, u, events);
+        u.goto = null;
+      }
+      return null;
+    }
     case 'skipUnit':
       unit.skipped = true;
       return null;
@@ -192,7 +205,7 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
     case 'work':
       if (unit.type !== 'worker') return 'Das können nur Arbeiter.';
       if (unit.moves <= 0) return 'Der Arbeiter ist für diese Runde erschöpft.';
-      if (!possibleWorks(state, unit.owner, unit.pos).includes(cmd.kind)) return 'Das geht auf diesem Feld nicht.';
+      if (!openWorks(state, unit).includes(cmd.kind)) return 'Das geht auf diesem Feld nicht.';
       clearOrders(unit);
       startWork(unit, cmd.kind);
       return null;
@@ -220,7 +233,7 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
         unit.resting = true;
         return null;
       }
-      if (!findPath(state, unit, cmd.target)) return hasGarrison(state, city) ? 'Diese Stadt hat schon eine Besatzung.' : 'Dorthin führt kein Weg.';
+      if (!findPath(state, unit, cmd.target)) return hasRoom(state, unit.owner, cmd.target, [unit]) ? 'Dorthin führt kein Weg.' : 'In dieser Stadt ist kein Platz mehr.';
       clearOrders(unit);
       unit.goto = cmd.target;
       unit.task = { kind: 'station' };

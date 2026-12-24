@@ -249,9 +249,19 @@ export function needsOrders(u: Unit): boolean {
   return u.moves > 0 && !u.skipped && !u.resting && !u.auto && !u.task && u.goto === null && u.work === null;
 }
 
-/** Auf jedem Feld ist Platz für eine Kampf- und eine zivile Einheit. Flugzeuge stehen auf dem Flughafen und zählen nicht mit. */
-export function sharesSlot(a: UnitTypeId, b: UnitTypeId): boolean {
-  return !isAir(a) && !isAir(b) && !!UNITS[a].civil === !!UNITS[b].civil;
+export type Slot = 'civil' | 'fighter' | 'ship';
+/** So viele eigene Einheiten jeder Art haben auf einem Feld Platz. */
+export const SLOTS: Record<Slot, number> = { civil: 3, fighter: 3, ship: 1 };
+
+/** Platz, den eine Einheit auf dem Feld belegt. Flugzeuge stehen auf dem Flughafen und zählen nicht mit. */
+export const slotOf = (type: UnitTypeId): Slot | null =>
+  isAir(type) ? null : UNITS[type].civil ? 'civil' : UNITS[type].ship ? 'ship' : 'fighter';
+
+/** Haben die Einheiten auf dem Feld neben den eigenen Platz, die dort schon stehen? */
+export function hasRoom(state: GameState, owner: number, tile: number, coming: { type: UnitTypeId }[]): boolean {
+  const there = state.units.filter((u) => u.pos === tile && u.owner === owner);
+  const count = (list: { type: UnitTypeId }[], slot: Slot) => list.filter((u) => slotOf(u.type) === slot).length;
+  return (Object.keys(SLOTS) as Slot[]).every((s) => !count(coming, s) || count(there, s) + count(coming, s) <= SLOTS[s]);
 }
 
 /** Arbeiten, die ein Arbeiter auf dem Feld jetzt beginnen kann. */

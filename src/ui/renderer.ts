@@ -1,16 +1,15 @@
 import { CIVS } from '../data/civs';
 import type { CivId } from '../data/civs';
 import type { ResourceId, TerrainId } from '../data/terrain';
-import { UNITS } from '../data/units';
 import { fromPixel, neighbor, neighbors, toPixel } from '../engine/hex';
 import { roundsUntil } from '../engine/path';
 import type { PathStep } from '../engine/path';
 import { hash2 } from '../engine/rng';
 import { yieldsAt } from '../engine/city';
 import { isAir } from '../engine/air';
-import { maxCityHp, openPromotions } from '../engine/combat';
+import { defenderOf, maxCityHp, openPromotions } from '../engine/combat';
 import { mood } from '../engine/mood';
-import { atWar, cityAt, knownResource } from '../engine/state';
+import { atWar, cityAt, knownResource, needsOrders, slotOf } from '../engine/state';
 import { isShip, isWater } from '../engine/sea';
 import type { City, GameState, Tile, Unit } from '../engine/state';
 import { HEX } from './camera';
@@ -30,7 +29,7 @@ export interface Scene {
   /** Empfohlener Platz für die nächste Stadt. */
   site: number | null;
   /** Zwischenposition einer gerade ziehenden Einheit. */
-  moving: { unitId: number; x: number; y: number } | null;
+  moving: { unitId: number; cargo: number[]; x: number; y: number } | null;
   /** Felder, die sich gerade angreifen lassen, und das vorgemerkte Ziel. */
   targets: Set<number>;
   aim: number | null;
@@ -218,23 +217,37 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   if (scene.site !== null) drawSite(c, at(scene.site).x, at(scene.site).y, markScale);
   if (scene.selected && scene.path) drawPath(c, scene, at, markScale);
 
-  // Die gewählte Einheit zuletzt, damit sie oben liegt. Zwei Einheiten auf einem Feld stehen nebeneinander.
-  const order = [...state.units].sort((a, b) => Number(a.id === scene.selected?.id) - Number(b.id === scene.selected?.id));
+  // Die gewählte Einheit zuletzt, damit sie oben liegt.
   const tileUnder = (p: { x: number; y: number }) => fromPixel(map, p.x, p.y, HEX);
-  for (const u of order) {
-    if (u.owner !== player && !visible.has(u.pos)) continue;
-    const moves = scene.moving?.unitId === u.id;
-    const m = moves ? scene.moving! : at(u.pos);
-    const flying = isAir(u.type);
-    const pair = !moves && !flying && state.units.some((o) => o.id !== u.id && o.pos === u.pos && !isAir(o.type) && scene.moving?.unitId !== o.id);
-    const inCity = !moves && cityAt(state, u.pos) !== undefined;
-    // Flugzeuge stehen klein links und rechts neben der Stadt.
-    const wing = flying && state.units.some((o) => o.id < u.id && o.pos === u.pos && isAir(o.type)) ? -25 : 25;
-    const side = flying && !moves ? wing : pair ? (UNITS[u.type].civil ? 13 : -13) : 0;
-    const scale = markScale * (flying && !moves ? 0.56 : inCity || pair ? 0.74 : 1);
-    drawUnit(c, u, m.x + side, m.y - (flying ? 2 : inCity ? 15 : 0), scale, {
-      civ: state.players[u.owner]!.civ, own: u.owner === player, hostile: atWar(state, player, u.owner), selected: scene.selected?.id === u.id, afloat: !inCity && !isShip(u.type) && !flying && isWater(state.map.tiles[moves ? tileUnder(m) : u.pos] ?? state.map.tiles[u.pos]!),
+  const { moving } = scene;
+  const look = (u: Unit) => ({ civ: state.players[u.owner]!.civ, own: u.owner === player, hostile: atWar(state, player, u.owner), selected: scene.selected?.id === u.id });
+  const tiles = new Map<number, Unit[]>();
+  for (const u of state.units) {
+    if ((u.owner !== player && !visible.has(u.pos)) || u.id === moving?.unitId || moving?.cargo.includes(u.id)) continue;
+    tiles.set(u.pos, [...(tiles.get(u.pos) ?? []), u]);
+  }
+  const drawings: { top: boolean; draw: () => void }[] = [];
+  for (const [tile, units] of tiles) {
+    const { x, y } = at(tile);
+    const inCity = cityAt(state, tile) !== undefined;
+    const figures = figuresOn(state, units.filter((u) => !isAir(u.type)), scene.selected?.id);
+    figures.forEach(({ unit, badge, aboard }, k) => {
+      const side = (k - (figures.length - 1) / 2) * (figures.length > 2 ? 21 : 26);
+      const scale = markScale * (figures.length > 2 ? 0.62 : inCity || figures.length > 1 ? 0.74 : 1);
+      const afloat = !inCity && !aboard && !isShip(unit.type) && isWater(map.tiles[tile]!);
+      drawings.push({ top: unit.id === scene.selected?.id, draw: () => drawUnit(c, unit, x + side, y - (inCity ? 15 : 0), scale, { ...look(unit), afloat, badge }) });
     });
+    // Flugzeuge stehen klein links und rechts neben der Stadt.
+    units.filter((u) => isAir(u.type)).forEach((u, k) => {
+      drawings.push({ top: u.id === scene.selected?.id, draw: () => drawUnit(c, u, x + (k ? -25 : 25), y - 2, markScale * 0.56, { ...look(u), afloat: false, badge: '' }) });
+    });
+  }
+  drawings.sort((a, b) => Number(a.top) - Number(b.top));
+  for (const d of drawings) d.draw();
+  const mover = moving && state.units.find((u) => u.id === moving.unitId);
+  if (moving && mover && (mover.owner === player || visible.has(mover.pos))) {
+    const afloat = !isShip(mover.type) && !isAir(mover.type) && isWater(map.tiles[tileUnder(moving)] ?? map.tiles[mover.pos]!);
+    drawUnit(c, mover, moving.x, moving.y - (isAir(mover.type) ? 2 : 0), markScale, { ...look(mover), afloat, badge: moving.cargo.length ? `+${moving.cargo.length}` : '' });
   }
   for (const city of state.cities) {
     if (!seen(city.pos)) continue;
@@ -779,9 +792,33 @@ interface UnitLook {
   selected: boolean;
   /** Landeinheit auf dem Wasser, sie bekommt ein Boot. */
   afloat: boolean;
+  /** Weitere Einheiten: „×3“ für drei gleicher Art auf dem Feld, „+2“ für zwei an Bord. */
+  badge: string;
 }
 
-function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, { civ, own, hostile, selected, afloat }: UnitLook): void {
+interface Figure {
+  unit: Unit;
+  badge: string;
+  aboard: boolean;
+}
+
+/** Was von den Einheiten eines Feldes zu sehen ist: je Art eine Figur. Ein Schiff steht für seine Ladung mit. */
+function figuresOn(state: GameState, units: Unit[], selected: number | undefined): Figure[] {
+  const ship = units.find((u) => isShip(u.type) && isWater(state.map.tiles[u.pos]!));
+  if (ship) {
+    const chosen = units.find((u) => u !== ship && u.id === selected);
+    const figure = { unit: ship, badge: units.length > 1 ? `+${units.length - 1}` : '', aboard: false };
+    return chosen ? [figure, { unit: chosen, badge: '', aboard: true }] : [figure];
+  }
+  return (['fighter', 'ship', 'civil'] as const).flatMap((slot) => {
+    const group = units.filter((u) => slotOf(u.type) === slot);
+    // Wer auf Befehle wartet, steht vorn, sonst der beste Verteidiger.
+    const unit = group.find((u) => u.id === selected) ?? group.find((u) => u.owner === 0 && needsOrders(u)) ?? defenderOf(state, group);
+    return unit ? [{ unit, badge: group.length > 1 ? `×${group.length}` : '', aboard: false }] : [];
+  });
+}
+
+function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, { civ, own, hostile, selected, afloat, badge: count }: UnitLook): void {
   c.save();
   c.translate(x, y - 2);
   c.scale(scale, scale);
@@ -816,6 +853,21 @@ function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, { civ, o
   c.stroke();
   unitGlyph(c, u.type);
   drawHealth(c, u.hp / 100, 16, 30);
+  if (count) {
+    c.beginPath();
+    c.roundRect(-29, -24, 25, 17, 8.5);
+    c.fillStyle = '#fff';
+    c.fill();
+    c.strokeStyle = INK;
+    c.lineWidth = 1.8;
+    c.stroke();
+    c.font = '800 13px -apple-system, system-ui, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = INK;
+    c.fillText(count, -16.5, -15);
+    c.strokeStyle = '#fff';
+  }
   if (!own) {
     c.restore();
     return;

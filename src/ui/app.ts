@@ -10,7 +10,7 @@ import { UNITS } from '../data/units';
 import {
   assignCitizens, borderCost, buyPrice, cityYields, foundingObstacle, nextClaim, playerIncome, turnsToBuild, turnsToGrow, workableTiles,
 } from '../engine/city';
-import { attackOptions, cityStrength, cityTargets, damageRange, maxCityHp, openPromotions, PROMOTIONS, targetAt } from '../engine/combat';
+import { attackOptions, cityStrength, cityTargets, damageRange, defenderOf, maxCityHp, openPromotions, PROMOTIONS, targetAt } from '../engine/combat';
 import type { CityShot, Forecast } from '../engine/combat';
 import { applyCommand } from '../engine/commands';
 import type { Command, GameEvent } from '../engine/commands';
@@ -21,13 +21,15 @@ import { newGame } from '../engine/newGame';
 import type { GameOptions } from '../engine/newGame';
 import { HANGAR, isAir, planesAt, rebaseObstacle, rebaseOptions } from '../engine/air';
 import { findPath, reachableTiles, roundsUntil } from '../engine/path';
-import { SEA_PENALTY, canSail, crossesShore, fullMoves, isAfloat, isShip, isWater, needsEscort } from '../engine/sea';
+import { SEA_PENALTY, canSail, cargoOf, crossesShore, fullMoves, isAfloat, isShip, isWater, needsEscort, shipUnder } from '../engine/sea';
+import { landingObstacle, landingParty } from '../engine/units';
 import type { PathStep } from '../engine/path';
 import { researchOptions, turnsToResearch } from '../engine/research';
 import {
-  atWar, cityAt, exploredShare, knownResource, lastTurn, moveCost, needsOrders, playerYields, possibleWorks, relation, score, tileOwner,
+  atWar, cityAt, exploredShare, knownResource, lastTurn, moveCost, needsOrders, playerYields, relation, score, tileOwner,
 } from '../engine/state';
 import { MISSIONS } from '../data/missions';
+import { SLOTS, hasRoom } from '../engine/state';
 import type { City, Focus, GameState, PromotionId, Spy, Unit } from '../engine/state';
 import { spiesOf, spyObstacle } from '../engine/spies';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
@@ -46,10 +48,11 @@ import { applyEvent, stageOf, worthShowing } from './playback';
 import { draw, tileAt } from './renderer';
 import type { Scene } from './renderer';
 import { setupSaves } from './saveDialog';
-import { showUnits } from './units';
+import { showStack, showUnits } from './units';
 import { chooseMission, chooseTarget, showSpies, spyStatus } from './spies';
-import { canExplore, suggestScouting } from '../engine/orders';
+import { canExplore, garrisonOf, suggestScouting } from '../engine/orders';
 import { missingRoads, nextLink, openSites, roadObstacle, roadPath } from '../engine/roads';
+import { openWorks } from '../engine/worker';
 import { getSetting, setSetting } from './settings';
 import { play as playSound, setSound, setupSound, soundFor, soundOn } from './sound';
 
@@ -60,7 +63,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '15';
+const NEWS = '16';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -82,9 +85,10 @@ export async function startApp(): Promise<void> {
   let cityId: number | null = null;
   let infoTile: number | null = null;
   /** Vorgemerktes Ziel der gewählten Einheit. */
-  let pending: { target: number; path: PathStep[] } | null = null;
+  /** Mit `land` gehen die Einheiten an Bord des gewählten Schiffs dort an Land. */
+  let pending: { target: number; path: PathStep[]; land?: true } | null = null;
   /** Zuvor gewählte Einheit, die auf das gerade angetippte eigene Feld ziehen könnte. */
-  let mover: { unitId: number; target: number } | null = null;
+  let mover: { unitId: number; target: number; land?: true } | null = null;
   /** Stand vor dem letzten Zug, solange er sich zurücknehmen lässt. */
   let undoState: GameState | null = null;
   /** Vorgemerkter Angriff der gewählten Einheit oder Stadt. */
@@ -324,7 +328,7 @@ export async function startApp(): Promise<void> {
       : goal ? `noch ${rounds(roundsUntil(u, goal))} bis zum Ziel`
       : u.auto ? 'arbeitet automatisch'
       : isAir(u.type) ? (u.moves <= 0 ? 'war in dieser Runde in der Luft' : `${u.resting ? 'in Bereitschaft' : 'startklar'}, Reichweite ${UNITS[u.type].air}`)
-      : u.resting ? (UNITS[u.type].civil ? 'schläft' : isWater(game.map.tiles[u.pos]!) ? 'liegt vor Anker' : needsEscort(u.type) && cityAt(game, u.pos) ? 'bewacht die Stadt' : 'verschanzt')
+      : u.resting ? (shipUnder(game, u) ? 'an Bord' : UNITS[u.type].civil ? 'schläft' : isWater(game.map.tiles[u.pos]!) ? 'liegt vor Anker' : needsEscort(u.type) && cityAt(game, u.pos) ? 'bewacht die Stadt' : 'verschanzt')
       : u.skipped ? 'setzt diese Runde aus'
       : `Bewegung ${decimal(u.moves)} von ${fullMoves(game, u, u.pos)}`;
   }
@@ -356,10 +360,11 @@ export async function startApp(): Promise<void> {
       return { owner: city.owner, title: `${city.name} der ${peopleOf(game, city.owner)}`, text: `Stärke ${cityStrength(game, city)} · Leben ${city.hp} · ${works}${planes ? ` · ${planes === 1 ? '1 Flugzeug' : `${planes} Flugzeuge`}` : ''}` };
     }
     const units = scene.visible.has(tile) ? game.units.filter((u) => u.pos === tile && u.owner !== PLAYER) : [];
-    const u = units.find((x) => !UNITS[x.type].civil) ?? units[0];
+    const u = defenderOf(game, units);
     if (!u) return null;
+    const more = units.length > 1 ? ` · ${units.length - 1} weitere` : '';
     const strength = UNITS[u.type].civil ? 'unbewaffnet' : `Stärke ${UNITS[u.type].strength - (isAfloat(game.map, u) ? SEA_PENALTY : 0)} · Leben ${u.hp}`;
-    return { owner: u.owner, title: `${UNITS[u.type].name} der ${peopleOf(game, u.owner)}`, text: `${strength} · ${relationText(game, PLAYER, u.owner)}` };
+    return { owner: u.owner, title: `${UNITS[u.type].name} der ${peopleOf(game, u.owner)}`, text: `${strength}${more} · ${relationText(game, PLAYER, u.owner)}` };
   }
 
   function describeAttack(a: Attack): { title: string; text: string } {
@@ -372,8 +377,9 @@ export async function startApp(): Promise<void> {
       ? `Eigener Verlust ${range(a.plan.taken)} von ${own!.hp}` : 'Kein Gegenschaden';
     const { interceptor = null, duel = 0 } = a.kind === 'unit' ? a.plan : {};
     if (interceptor && own) return { title: `${name}: ${range(dealt)} von ${target.hp} Leben`, text: `Jäger fängt ab · Verlust ${range(duel + (a.kind === 'unit' ? a.plan.taken : 0))} von ${own.hp}` };
+    const more = 'pop' in target ? 0 : game.units.filter((u) => u.pos === target.pos && u.id !== target.id && !UNITS[u.type].civil).length;
     const landing = own && !isShip(own.type) && isWater(game.map.tiles[(a as Extract<Attack, { kind: 'unit' }>).plan.from]!);
-    return { title: `${name}: ${range(dealt)} von ${target.hp} Leben`, text: landing ? `${back} · vom Wasser aus schwächer` : back };
+    return { title: `${name}: ${range(dealt)} von ${target.hp} Leben`, text: `${back}${more ? ` · dahinter ${more} weitere` : ''}${landing ? ' · vom Wasser aus schwächer' : ''}` };
   }
 
   function unitActions(u: Unit): HTMLElement[] {
@@ -383,6 +389,13 @@ export async function startApp(): Promise<void> {
         if (u.promotions.includes(id as PromotionId)) continue;
         out.push(button(`★ ${p.name}`, () => void execute({ type: 'promote', unitId: u.id, promotion: id as PromotionId }), { sub: p.effect }));
       }
+    }
+    const crew = game.units.filter((o) => o.owner === PLAYER && o.pos === u.pos && o.id !== u.id && !isAir(o.type));
+    if (crew.length && !pending && !isAir(u.type)) {
+      const cargo = cargoOf(game, u);
+      out.push(button(cargo.length ? `An Bord: ${cargo.length}` : `Auf diesem Feld: ${crew.length + 1}`, () => openStack(u.pos), {
+        className: 'wide', sub: cargo.length ? 'zum Landen ein Landfeld daneben antippen' : 'andere Einheit wählen',
+      }));
     }
     const command = (type: 'skipUnit' | 'restUnit' | 'cancelOrder' | 'foundCity' | 'automate' | 'explore') => () => void execute({ type, unitId: u.id });
     if (u.type === 'settler') {
@@ -402,7 +415,7 @@ export async function startApp(): Promise<void> {
       out.push(button('Handelsweg sichern', () => void execute({ type: 'moveUnit', unitId: u.id, target: post }), { className: 'wide', sub: `Geleit bringt ${ESCORT_GOLD} Gold je Runde` }));
     }
     if (u.type === 'worker' && !u.work && !u.auto && u.moves > 0 && u.goto === null) {
-      for (const kind of possibleWorks(game, PLAYER, u.pos)) {
+      for (const kind of openWorks(game, u)) {
         const w = WORKS[kind];
         out.push(button(w.name, () => void execute({ type: 'work', unitId: u.id, kind }), { className: 'strong', sub: `${w.effect}, ${rounds(w.turns)}` }));
       }
@@ -432,7 +445,7 @@ export async function startApp(): Promise<void> {
       out.push(button(label, command('cancelOrder')));
     }
     if (needsOrders(u)) {
-      out.push(button(isAir(u.type) ? 'Bereitschaft' : UNITS[u.type].civil ? 'Schlafen' : isWater(game.map.tiles[u.pos]!) ? 'Ankern' : needsEscort(u.type) && cityAt(game, u.pos) ? 'Stationieren' : 'Verschanzen', command('restUnit')));
+      out.push(button(isAir(u.type) ? 'Bereitschaft' : shipUnder(game, u) ? 'An Bord bleiben' : UNITS[u.type].civil ? 'Schlafen' : isWater(game.map.tiles[u.pos]!) ? 'Ankern' : needsEscort(u.type) && cityAt(game, u.pos) ? 'Stationieren' : 'Verschanzen', command('restUnit')));
       // Bei der letzten offenen Einheit übernimmt der große Knopf das Aussetzen.
       if (waitingUnits().length > 1 || pending) out.push(button('Aussetzen', command('skipUnit')));
     }
@@ -454,10 +467,10 @@ export async function startApp(): Promise<void> {
     }
     const value = mood(game, city);
     out.push(button(`Zufriedenheit ${moodValue(value)}`, () => openMood(city), { sub: moodText(value, city.pop) }));
-    const guard = game.units.find((u) => u.pos === city.pos && u.owner === PLAYER && needsEscort(u.type));
+    const guard = garrisonOf(game, city);
     const coming = game.units.find((u) => u.owner === PLAYER && u.task?.kind === 'station' && u.goto === city.pos);
-    out.push(guard
-      ? button(`Besatzung: ${UNITS[guard.type].name}`, () => select({ unit: guard }), { sub: `Stadtstärke ${cityStrength(game, city)}` })
+    out.push(guard.length
+      ? button(`Besatzung: ${guard.length} von ${SLOTS.fighter}`, () => openGuard(city), { sub: `Stadtstärke ${cityStrength(game, city)}` })
       : button('Besatzung', () => (coming ? select({ unit: coming }, true) : openGuard(city)), { sub: coming ? `${UNITS[coming.type].name} ist unterwegs` : `keine · Stärke ${cityStrength(game, city)}` }));
     if (game.players[PLAYER]!.techs.includes('luftfahrt')) {
       const planes = planesAt(game, city.pos);
@@ -504,7 +517,7 @@ export async function startApp(): Promise<void> {
   function nextLabel(): string {
     if (game.outcome) return 'Ergebnis zeigen';
     if (aim) return aim.kind === 'city' ? 'Schießen' : aim.plan.taken || aim.plan.dealt ? 'Angreifen' : 'Erbeuten';
-    if (pending) return 'Hierher ziehen';
+    if (pending) return pending.land ? 'An Land setzen' : 'Hierher ziehen';
     const units = waitingUnits();
     if (units.some((u) => u.id !== unitId)) return 'Nächste Einheit';
     if (units.length) return 'Einheit aussetzen';
@@ -536,9 +549,10 @@ export async function startApp(): Promise<void> {
       info = describeAttack(aim);
     } else if (pending && unit) {
       info = describeTile(pending.target);
+      const party = pending.land ? landingParty(game, unit) : [];
       const steps = [unit.pos, ...pending.path.map((s) => s.tile)].filter((i) => game.players[PLAYER]!.explored[i]);
       const shore = steps.some((i, k) => k > 0 && crossesShore(game.map, unit.type, steps[k - 1]!, i));
-      info.text = `Ankunft in ${rounds(roundsUntil(unit, pending.path.at(-1)!))}${shore ? ' · setzt über' : ''}`;
+      info.text = pending.land ? `${party.length === 1 ? `${UNITS[party[0]!.type].name} geht` : `${party.length} Einheiten gehen`} hier an Land` : `Ankunft in ${rounds(roundsUntil(unit, pending.path.at(-1)!))}${shore ? ' · setzt über' : ''}`;
     } else if (unit) info = describeUnit(unit);
     else if (city) info = describeCity(city);
     else if (infoTile !== null) info = foreign ?? describeTile(infoTile);
@@ -552,10 +566,12 @@ export async function startApp(): Promise<void> {
       const m = mover && unitById(mover.unitId);
       if (m) {
         const { target } = mover!;
-        actions.push(button(`${UNITS[m.type].name} hierher ${isAir(m.type) ? 'verlegen' : 'ziehen'}`, () => {
+        const { land } = mover!;
+        const aboard = !isShip(m.type) && isWater(game.map.tiles[target]!) && game.units.some((u) => u.owner === PLAYER && u.pos === target && isShip(u.type));
+        actions.push(button(land ? 'Truppen hier an Land setzen' : `${UNITS[m.type].name} ${aboard ? 'an Bord bringen' : isAir(m.type) ? 'hierher verlegen' : 'hierher ziehen'}`, () => {
           select({ unit: m });
-          void execute({ type: 'moveUnit', unitId: m.id, target });
-        }, { className: 'wide' }));
+          void execute({ type: land ? 'land' : 'moveUnit', unitId: m.id, target });
+        }, { className: 'wide strong' }));
         actions.push(...roadAction(m, target));
         if (needsEscort(m.type) && cityAt(game, target)?.owner === PLAYER) {
           actions.push(button(`${UNITS[m.type].name} hier stationieren`, () => {
@@ -816,7 +832,7 @@ export async function startApp(): Promise<void> {
     if (u && !own && !scene.visible.has(u.pos)) u.pos = e.to;
     await tween(own ? STEP_MS : FOREIGN_STEP_MS, (f) => {
       const k = f * f * (3 - 2 * f);
-      moving = { unitId: e.unitId, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+      moving = { unitId: e.unitId, cargo: e.cargo ?? [], x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
     });
     moving = null;
   }
@@ -829,6 +845,8 @@ export async function startApp(): Promise<void> {
     const id = e.attacker.unit;
     hits = [{ tile: e.to, text: `−${e.dealt}` }, ...(e.taken ? [{ tile: e.from, text: `−${e.taken}` }] : [])];
     const ranged = id === undefined || UNITS[show.units.find((x) => x.id === id)!.type].ranged !== undefined;
+    const attacker = id === undefined ? undefined : show.units.find((x) => x.id === id);
+    const cargo = attacker ? cargoOf(show, attacker).map((u) => u.id) : [];
     let struck = false;
     const plane = id !== undefined && UNITS[show.units.find((x) => x.id === id)!.type].air !== undefined;
     const reach = plane ? 0.9 : 0.35;
@@ -836,7 +854,7 @@ export async function startApp(): Promise<void> {
     await tween((involved ? COMBAT_MS : COMBAT_MS / 2) * (plane ? 1.7 : 1), (f) => {
       // Kurzer Vorstoß, dann die Schadenszahlen. Flugzeuge fliegen bis zum Ziel und zurück.
       const lunge = f < 2 * impact ? Math.sin((f / (2 * impact)) * Math.PI) * reach : 0;
-      moving = id !== undefined && lunge ? { unitId: id, x: a.x + (b.x - a.x) * lunge, y: a.y + (b.y - a.y) * lunge } : null;
+      moving = id !== undefined && lunge ? { unitId: id, cargo, x: a.x + (b.x - a.x) * lunge, y: a.y + (b.y - a.y) * lunge } : null;
       if (f >= impact && !struck) {
         struck = true;
         if (!skipping) playSound(ranged ? 'shot' : 'strike');
@@ -871,7 +889,7 @@ export async function startApp(): Promise<void> {
     }
     const unit = unitById(unitId);
     if (unit && pending?.target === tile) {
-      void execute({ type: 'moveUnit', unitId: unit.id, target: tile });
+      go(unit);
       return;
     }
 
@@ -894,8 +912,14 @@ export async function startApp(): Promise<void> {
         return;
       }
       const canJoin = k < 0 && unit && unit.moves > 0 && (isAir(unit.type) ? here !== undefined && !rebaseObstacle(game, unit, here) : findPath(game, unit, tile) !== null);
+      const canLand = k < 0 && unit && landingObstacle(game, unit, tile) === null;
+      const full = k < 0 && unit && !canJoin && !canLand && unit.moves > 0 && !isAir(unit.type) && !hasRoom(game, PLAYER, tile, [unit, ...cargoOf(game, unit)]);
       select(choices[(k + 1) % choices.length]!);
-      if (canJoin) {
+      if (full) toast('Dort ist kein Platz mehr: Auf ein Feld passen drei Kampfeinheiten, drei zivile und ein Schiff.');
+      if (canLand) {
+        mover = { unitId: unit.id, target: tile, land: true };
+        refresh();
+      } else if (canJoin) {
         mover = { unitId: unit.id, target: tile };
         refresh();
       }
@@ -904,8 +928,13 @@ export async function startApp(): Promise<void> {
 
     aim = null;
     const path = unit && !game.outcome ? findPath(game, unit, tile) : null;
+    const cargo = unit && !game.outcome ? cargoOf(game, unit) : [];
+    const noLanding = cargo.length ? landingObstacle(game, unit!, tile) : null;
     if (path) {
       pending = { target: tile, path };
+      refresh();
+    } else if (cargo.length && noLanding === null) {
+      pending = { target: tile, path: [{ tile, turn: 0 }], land: true };
       refresh();
     } else {
       const owner = tileOwner(game, tile);
@@ -916,12 +945,19 @@ export async function startApp(): Promise<void> {
       else if (unit && isAir(unit.type)) toast(enemy ? 'Außerhalb der Reichweite. Verlege das Flugzeug in eine nähere Stadt.' : 'Flugzeuge greifen rot markierte Ziele an. In andere Städte kommen sie mit „Verlegen“.');
       else if (unit && !isShip(unit.type) && !canSail(game, PLAYER) && game.players[PLAYER]!.explored[tile] && isWater(game.map.tiles[tile]!)) {
         toast('Aufs Wasser geht es erst mit der Technologie „Seefahrt“.');
+      } else if (noLanding && game.players[PLAYER]!.explored[tile] && !isWater(game.map.tiles[tile]!)) {
+        toast(noLanding);
       } else if (unit && isShip(unit.type) && game.players[PLAYER]!.explored[tile] && !isWater(game.map.tiles[tile]!)) {
         toast('Schiffe fahren nur auf Wasser und in eigene Städte.');
       } else if (unit && needsEscort(unit.type) && canSail(game, PLAYER) && findPath(game, unit, tile, false)) {
-        toast('Übers Meer geht es für Kampfeinheiten nur mit Geleit: Am Ufer muss ein eigenes Schiff neben dem Wasserfeld liegen.');
+        toast('Übers Meer brauchen Kampfeinheiten ein Schiff. Lege eines ans Ufer und bringe sie an Bord.');
       } else if (enemy && !UNITS[unit.type].civil) toast('Dieses Ziel ist noch zu weit weg. Zieh zuerst näher heran.');
     }
+  }
+
+  /** Führt den vorgemerkten Weg oder Landgang aus. */
+  function go(unit: Unit): void {
+    if (pending) void execute({ type: pending.land ? 'land' : 'moveUnit', unitId: unit.id, target: pending.target });
   }
 
   function strike(a: Attack): void {
@@ -955,8 +991,14 @@ export async function startApp(): Promise<void> {
   function openGuard(city: City): void {
     chooseGuard(game, city, {
       station: (unitId) => void execute({ type: 'station', unitId, target: city.pos }),
+      select: (id) => select({ unit: unitById(id)! }),
       build: () => openBuild(city),
     });
+  }
+
+  /** Alle eigenen Einheiten auf einem Feld. */
+  function openStack(tile: number): void {
+    showStack(game, PLAYER, tile, unitId, unitStatus, (u) => select({ unit: u }));
   }
 
   /** Liste aller Einheiten. Zur gewählten springt die Karte immer, damit man sie sofort sieht. */
@@ -1023,7 +1065,7 @@ export async function startApp(): Promise<void> {
     }
     const unit = unitById(unitId);
     if (unit && pending) {
-      void execute({ type: 'moveUnit', unitId: unit.id, target: pending.target });
+      go(unit);
       return;
     }
     const units = waitingUnits();
@@ -1213,7 +1255,9 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Einheiten finden: Der neue Knopf mit der Liste links oben zeigt alle deine Einheiten. Tippe auf eine, dann springt die Karte zu ihr.',
+      'Mehrere Einheiten auf einem Feld: Platz ist jetzt für drei Kampfeinheiten, drei zivile und ein Schiff, auch in Städten.',
+      'Truppentransport: Tippe mit einer gewählten Einheit auf dein Schiff am Ufer und bringe sie an Bord. Das Schiff nimmt alle mit. Tippe am Ziel auf ein Landfeld daneben, dann gehen sie zusammen an Land.',
+      ...(Number(getSetting('neues')) >= 15 ? [] : ['Einheiten finden: Der Knopf mit der Liste links oben zeigt alle deine Einheiten. Tippe auf eine, dann springt die Karte zu ihr.']),
       ...(Number(getSetting('neues')) >= 14 ? [] : ['Flugzeuge: Mit „Luftfahrt“ baust du in Städten mit Flughafen Jäger und Bomber. Sie greifen über Berge und Meer hinweg an und kehren zurück.',
       'Jäger fangen feindliche Flugzeuge in ihrer Nähe von selbst ab.']),
       ...(Number(getSetting('neues')) >= 13 ? [] : ['Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Episch“. Sie führt über Moderne und Raumfahrtzeitalter bis zur Mondlandung.',

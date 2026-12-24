@@ -24,10 +24,14 @@ export function suggestScouting(state: GameState, unit: Unit): number | null {
   return best;
 }
 
-/** Eigene Kampfeinheiten, die in die Stadt ziehen können, die nächste zuerst. Besatzungen anderer Städte bleiben, wo sie sind. */
+/** Landeinheiten, die in der Stadt stehen. */
+export const garrisonOf = (state: GameState, city: City): Unit[] =>
+  state.units.filter((u) => u.pos === city.pos && u.owner === city.owner && needsEscort(u.type));
+
+/** Eigene Kampfeinheiten, die in die Stadt ziehen können, die nächste zuerst. Die letzte Einheit einer anderen Stadt bleibt dort. */
 export function guards(state: GameState, city: City): { unit: Unit; rounds: number }[] {
   return state.units
-    .filter((u) => u.owner === city.owner && needsEscort(u.type) && !state.cities.some((c) => c.pos === u.pos))
+    .filter((u) => u.owner === city.owner && needsEscort(u.type) && u.pos !== city.pos && !state.cities.some((c) => c.pos === u.pos && garrisonOf(state, c).length < 2))
     .flatMap((unit) => {
       const path = findPath(state, unit, city.pos);
       return path ? [{ unit, rounds: roundsUntil(unit, path.at(-1)!) }] : [];
@@ -76,10 +80,12 @@ function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
     events.push({ type: 'roadDone', unitId: unit.id, owner: unit.owner, tile: road.to });
     return;
   }
-  const site = sites?.find((i) => i === unit.pos || findPath(state, unit, i));
+  // Wo schon jemand an der Straße baut, wird kein Zweiter gebraucht.
+  const busy = new Set(state.units.filter((u) => u.id !== unit.id && u.owner === unit.owner && u.work?.kind === 'road').map((u) => u.pos));
+  const site = sites?.find((i) => !busy.has(i) && (i === unit.pos || findPath(state, unit, i)));
   if (site === undefined) {
     // Automatische Pioniere warten, bis das Feld frei ist, andere fragen nach.
-    if (unit.auto) return;
+    if (unit.auto || sites?.every((i) => busy.has(i))) return;
     delete unit.task;
     events.push({ type: 'orderBlocked', unitId: unit.id, owner: unit.owner, reason: 'terrain' });
     return;
