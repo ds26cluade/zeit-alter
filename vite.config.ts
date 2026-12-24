@@ -29,5 +29,6 @@ export default defineConfig({
   // Relative Pfade, damit dieselbe Ausgabe unter jeder Adresse läuft.
   base: './',
   plugins: [offline()],
-  test: { include: ['tests/**/*.test.ts'] },
+  // Großzügige Zeitgrenze: Der Rechner bei GitHub braucht für die Tests mehr als doppelt so lange.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000 },
 });
