@@ -21,7 +21,7 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 ## 2. Umfang der ersten Version
 
 **Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3, 5 oder 7 Zeitalter,
-45 Technologien, 29 Einheiten, 28 Gebäude, 3 Siegwege, automatisches Speichern.
+45 Technologien, 33 Einheiten, 28 Gebäude, 3 Siegwege, automatisches Speichern.
 
 **Bewusst noch nicht enthalten:** Religion, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
 
@@ -86,6 +86,13 @@ Die allererste Partie spielt auf dem Festland.
   Fünftel der Stärke der Besatzung. Eine angegriffene Stadt heilt in dieser Runde nicht.
 - **Besatzung:** In jeder Stadt kann eine Kampfeinheit stehen. In der Stadtansicht wählt man sie aus, sie zieht dann von
   selbst hin und verschanzt sich. Solange die Stadt hält, ist sie dort geschützt. Fällt die Stadt, ist sie verloren.
+- **Flugzeuge:** Sie stehen in Städten mit Flughafen, höchstens zwei je Stadt, und nehmen der Besatzung keinen Platz weg.
+  Einmal je Runde greifen sie ein sichtbares Ziel oder eine bekannte Stadt in Reichweite an, über Berge und Meer hinweg,
+  und kehren zurück. Oder man verlegt sie in eine andere eigene Stadt, bis zur doppelten Reichweite. Einnehmen können sie
+  keine Stadt. Fällt ihre eigene, sind sie verloren.
+- **Luftabwehr:** Städte, Infanterie, Panzergrenadiere, Zerstörer und Lenkwaffenkreuzer schießen mit halber Wirkung auf
+  Flugzeuge zurück. Jäger ab 50 Leben fangen im Umkreis von 4 Feldern einmal je Runde einen Angriff ab, ohne Befehl. Beide
+  Flugzeuge nehmen dabei Schaden. Übersteht der Angreifer den Luftkampf, greift er sein Ziel noch an.
 - **Eroberung:** Einnehmen können Städte nur Nahkampfeinheiten. Dabei geht die Hälfte der Einwohner verloren,
   Stadtmauer und Kaserne werden zerstört.
 
@@ -114,7 +121,7 @@ Die allererste Partie spielt auf dem Festland.
 | Forschungslabor | 260 | +5 Forschung, +25 % Forschung | Chemie |
 | Rundfunkhaus | 220 | +4 Zufriedenheit, +4 Gold | Rundfunk |
 | Klinik | 240 | +6 Nahrung | Antibiotika |
-| Flughafen | 280 | +6 Gold, +25 % Gold | Luftfahrt |
+| Flughafen | 280 | Platz für 2 Flugzeuge, +6 Gold, +25 % Gold | Luftfahrt |
 | Fernsehstudio | 300 | +5 Zufriedenheit, +5 Gold | Elektronik |
 | Rechenzentrum | 340 | +8 Forschung, +30 % Forschung | Computer |
 | Kernkraftwerk | 340 | +8 Produktion, +25 % Produktion | Kernkraft |
@@ -155,6 +162,10 @@ Pro Feld stehen höchstens eine Kampf- und eine zivile Einheit.
 | Kampfpanzer | 340 | 122 | – | 4 | Verbundstoffe |
 | Raketenwerfer | 320 | 78 | 112, +10 gegen Städte | 3 | Raketentechnik |
 | Lenkwaffenkreuzer | 340 | 110 | 114 | 7 | Raketentechnik, Stadt am Meer |
+| Jagdflugzeug | 240 | 96 im Luftkampf | 80 | Reichweite 6 | Luftfahrt, Flughafen |
+| Bomber | 270 | 78 im Luftkampf | 92, +10 gegen Städte | Reichweite 8 | Luftfahrt, Flughafen |
+| Düsenjäger | 330 | 120 im Luftkampf | 100 | Reichweite 8 | Raketentechnik, Flughafen |
+| Strahlbomber | 360 | 100 im Luftkampf | 114, +10 gegen Städte | Reichweite 11 | Verbundstoffe, Flughafen |
 
 Fernkampf hat Reichweite 2. Nach 15 und weiteren 30 Erfahrungspunkten gibt es eine Beförderung
 (Angriff, Verteidigung oder Heilung).
@@ -168,6 +179,7 @@ Beförderungen bleiben, danach ist die Runde für sie vorbei.
 - Reiter → Ritter → Dragoner → Panzer → Kampfpanzer
 - Katapult → Kanone → Artillerie → Haubitze → Raketenwerfer
 - Galeere → Kogge → Fregatte → Panzerschiff → Zerstörer → Lenkwaffenkreuzer
+- Jagdflugzeug → Düsenjäger, Bomber → Strahlbomber
 
 ### 3.5 Kampf
 
@@ -263,12 +275,12 @@ nach denselben Regeln. Straßen darf jeder benutzen, auch ein Angreifer.
 | | Rundfunk | Elektrizität | 3600 | Rundfunkhaus |
 | | Antibiotika | Chemie | 3800 | Klinik |
 | | Verbrennungsmotor | Stahl, Elektrizität | 3800 | Panzer, Zerstörer |
-| | Luftfahrt | Verbrennungsmotor, Rundfunk | 4400 | Flughafen |
+| | Luftfahrt | Verbrennungsmotor, Rundfunk | 4400 | Flughafen, Jagdflugzeug, Bomber |
 | Raumfahrtzeitalter | Elektronik | Rundfunk, Massenproduktion | 5000 | Fernsehstudio |
 | | Computer | Elektronik | 5400 | Rechenzentrum |
 | | Kernkraft | Massenproduktion, Chemie | 5400 | Kernkraftwerk |
-| | Raketentechnik | Luftfahrt, Chemie | 5400 | Raketenwerfer, Lenkwaffenkreuzer |
-| | Verbundstoffe | Elektronik, Verbrennungsmotor | 5400 | Panzergrenadier, Kampfpanzer |
+| | Raketentechnik | Luftfahrt, Chemie | 5400 | Raketenwerfer, Lenkwaffenkreuzer, Düsenjäger |
+| | Verbundstoffe | Elektronik, Verbrennungsmotor | 5400 | Panzergrenadier, Kampfpanzer, Strahlbomber |
 | | Satelliten | Raketentechnik, Computer | 6000 | Bodenstation, deckt die ganze Karte auf |
 | | Raumfahrt | Satelliten, Kernkraft | 6800 | Projekt „Mondlandung“ |
 
@@ -282,11 +294,11 @@ In simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte 
 |---|---|---|---|---|---|---|
 | Kurz | 224 | 27 % | 27 % | 23 % | 24 % | Runde 136 |
 | Lang | 128 | 30 % | 28 % | 23 % | 19 % | Runde 192 |
-| Episch | 16 | 2 | 7 | 4 | 3 | Runde 267 |
+| Episch | 16 | 4 | 7 | 3 | 2 | Runde 266 |
 
 Fast alle endeten durch das wissenschaftliche Ziel. Bei „Episch“ stehen wegen der kleinen Zahl die Siege selbst; ob Rom
 dort wirklich stärker ist, zeigt erst eine größere Messung. Die Moderne begann im Schnitt in Runde 188, das
-Raumfahrtzeitalter in Runde 215. Die Zeilen „Kurz“ und „Lang“ stammen aus der Zeit vor Geleitpflicht und Zufriedenheit.
+Raumfahrtzeitalter in Runde 215. Flugzeuge verändern die Dauer kaum: Alle vier Völker zusammen bauten rund 20 je Partie. Die Zeilen „Kurz“ und „Lang“ stammen aus der Zeit vor Geleitpflicht und Zufriedenheit.
 Mit beiden waren es in 160 kurzen Partien 33 % für Ägypten, 28 % für Griechenland, 21 % für die Kelten und 19 % für Rom,
 mit dem Ende im Schnitt in Runde 134. Spione verlängern kurze Partien im Schnitt um etwa fünf Runden.
 
@@ -324,8 +336,8 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
   Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
   Gegner in der Simulation auf Leicht 22 von 32, auf Normal 10 von 32 und auf Schwer 4 von 32 kurzen Partien, je zur
   Hälfte auf Festland und Inseln. Bei langen Partien waren es 22, 5 und 0 von 24
-  (vor Geleitpflicht, Zufriedenheit und Spionen gemessen). In epischen Partien gewann er auf Leicht 3 von 8 und auf
-  Normal keine von 8, meist wurde er vorher erobert. Wer sie spielt, muss seine Städte also selbst gut verteidigen.
+  (vor Geleitpflicht, Zufriedenheit und Spionen gemessen). In epischen Partien gewann er auf Leicht 2 von 8 und auf
+  Normal 1 von 8, meist wurde er vorher erobert. Wer sie spielt, muss seine Städte also selbst gut verteidigen.
   Der Bonus wird im Spiel offen angezeigt.
 
 ### 3.11 Handel

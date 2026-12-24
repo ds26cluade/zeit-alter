@@ -1,5 +1,6 @@
 import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
+import { hangarObstacle, isAir } from './air';
 import type { GameEvent } from './events';
 import { distance, neighbors } from './hex';
 import { findPath } from './path';
@@ -22,6 +23,10 @@ export function addUnit(state: GameState, type: UnitTypeId, owner: number, pos: 
 
 /** Freier Platz für eine neue Einheit: das Feld selbst oder ein Nachbar, sonst `null`. Schiffe laufen gleich aus. */
 export function freeSpot(state: GameState, type: UnitTypeId, owner: number, tile: number): number | null {
+  if (isAir(type)) {
+    const city = state.cities.find((c) => c.pos === tile);
+    return city && !hangarObstacle(state, city) ? tile : null;
+  }
   const taken = (i: number) => state.units.some((u) => u.pos === i && (u.owner !== owner || sharesSlot(u.type, type)));
   const around = neighbors(state.map, tile);
   if (isShip(type)) return [...around.filter((i) => openSea(state.map).has(i)), tile].find((i) => !taken(i)) ?? null;
@@ -31,7 +36,7 @@ export function freeSpot(state: GameState, type: UnitTypeId, owner: number, tile
 /** Feindliche Kampfeinheiten, die das Volk gerade sieht, mit höchstens `range` Feldern Abstand. */
 export function hostilesNear(state: GameState, player: number, tile: number, range: number, visible?: Set<number>): Unit[] {
   const near = state.units.filter(
-    (u) => u.owner !== player && !UNITS[u.type].civil && distance(state.map, u.pos, tile) <= range && atWar(state, player, u.owner),
+    (u) => u.owner !== player && !UNITS[u.type].civil && !isAir(u.type) && distance(state.map, u.pos, tile) <= range && atWar(state, player, u.owner),
   );
   if (!near.length) return near;
   const seen = visible ?? visibleTiles(state, player);

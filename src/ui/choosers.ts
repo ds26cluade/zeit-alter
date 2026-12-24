@@ -1,4 +1,4 @@
-import { COMFORT, suggestBuild, suggestResearch, suggestRoute } from '../ai/advisor';
+import { COMFORT, suggestBase, suggestBuild, suggestResearch, suggestRoute } from '../ai/advisor';
 import { BUILDINGS, BUILD_IDS, PROJECTS, buildDef, isBuilding, isUnit } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
 import { CIVS } from '../data/civs';
@@ -10,12 +10,14 @@ import type { TechId } from '../data/techs';
 import { RESOURCES } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
+import { HANGAR, isAir, planesAt, rebaseOptions } from '../engine/air';
+import { distance } from '../engine/hex';
 import { guards } from '../engine/orders';
 import { needsEscort } from '../engine/sea';
 import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
 import type { MoodReason } from '../engine/mood';
 import { canResearch, techCost, turnsToResearch } from '../engine/research';
-import type { City, GameState } from '../engine/state';
+import type { City, GameState, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
 import { successors } from '../engine/upgrade';
 import type { RouteOption } from '../engine/trade';
@@ -69,6 +71,7 @@ function buildDetail(id: BuildId): string {
   if (id === 'pioneer') return 'Baut Straßen über weite Strecken und erkundet';
   const u = UNITS[id];
   const bonus = id === 'spearman' ? ', +10 gegen Reiter' : u.siege ? ', +10 gegen Städte' : '';
+  if (u.air) return `Reichweite ${u.air}, Angriff ${u.ranged}, Luftkampf ${u.strength}${u.intercepts ? ', fängt Flugzeuge ab' : bonus}`;
   return `Stärke ${u.strength}${u.ranged ? `, Fernkampf ${u.ranged}` : ''}, Bewegung ${u.moves}${bonus}`;
 }
 
@@ -195,13 +198,50 @@ export function chooseGuard(state: GameState, city: City, act: { station: (unitI
     pick: () => act.station(unit.id),
   }));
   // Kundschafter und Schiffe zählen nicht als Besatzung, belegen aber den Platz.
-  const blocker = state.units.find((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !needsEscort(u.type));
+  const blocker = state.units.find((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !isAir(u.type) && !needsEscort(u.type));
   const note = blocker
     ? `Hier steht schon: ${UNITS[blocker.type].name}. Diese Einheit zählt nicht als Besatzung. Zieh sie erst aus der Stadt, dann ist Platz für eine Kampfeinheit.`
     : 'Eine Kampfeinheit in der Stadt macht sie stärker und hebt die Zufriedenheit um 1. Sie zieht selbst hin und verschanzt sich.';
   show(`Besatzung für ${city.name}`, note, [
     { options },
     { options: [{ name: 'Neue Einheit ausbilden', right: '', detail: options.length || blocker ? 'Bauauftrag ändern' : 'Zurzeit ist keine Kampfeinheit frei', pick: act.build }] },
+  ]);
+}
+
+/** Städte, in die ein Flugzeug verlegt werden kann, die günstigste zuerst. */
+export function chooseBase(state: GameState, unit: Unit, pick: (target: number) => void): void {
+  const tip = suggestBase(state, unit)?.id;
+  const far = (c: City) => distance(state.map, unit.pos, c.pos);
+  const options = rebaseOptions(state, unit).sort((a, b) => Number(b.id === tip) - Number(a.id === tip) || far(a) - far(b)).map((c): Option => ({
+    name: c.name,
+    right: `${far(c)} Felder`,
+    detail: `Flughafen: ${planesAt(state, c.pos).length} von ${HANGAR} Plätzen belegt`,
+    tip: c.id === tip,
+    pick: () => pick(c.pos),
+  }));
+  show(`${UNITS[unit.type].name} verlegen`, 'Das Flugzeug fliegt sofort hin und ist in der nächsten Runde wieder startklar.', [{ options }]);
+}
+
+/** Flugzeuge einer Stadt und was sie dafür bauen kann. */
+export function chooseHangar(state: GameState, city: City, act: { select: (unitId: number) => void; build: (id: BuildId) => void }): void {
+  const planes = planesAt(state, city.pos).map((u): Option => ({
+    name: UNITS[u.type].name, right: u.moves > 0 ? 'startklar' : 'war in der Luft', detail: `Leben ${u.hp}, Reichweite ${UNITS[u.type].air}`, pick: () => act.select(u.id),
+  }));
+  const { techs } = state.players[city.owner]!;
+  const wanted: BuildId[] = city.buildings.includes('airport')
+    ? BUILD_IDS.filter((id) => isUnit(id) && isAir(id) && techs.includes(UNITS[id].tech!) && !successors(id).some((s) => techs.includes(UNITS[s].tech!)))
+    : ['airport'];
+  const build = wanted.map((id): Option => {
+    const obstacle = buildObstacle(state, city, id);
+    const turns = turnsToBuild(state, city, id);
+    return {
+      name: buildDef(id).name, right: obstacle ?? (turns === null ? '' : rounds(turns)), detail: buildDetail(id),
+      current: id === city.build, disabled: obstacle !== null, pick: () => act.build(id),
+    };
+  });
+  show(`Flugzeuge in ${city.name}`, `Ein Flughafen hat Platz für ${HANGAR} Flugzeuge. Der Besatzung nehmen sie keinen Platz weg. Fällt die Stadt, sind sie verloren.`, [
+    { heading: 'Am Boden', options: planes },
+    { heading: 'Bauen', options: build },
   ]);
 }
 

@@ -276,6 +276,40 @@ const GLYPHS: Record<UnitTypeId, (c: Ctx) => void> = {
     poly(c, [8, -13, 10.4, -8, 10.4, 0, 5.6, 0, 5.6, -8], true);
     c.fill();
   },
+  fighterplane: (c) => {
+    // Propellerflugzeug von oben
+    poly(c, [-1.8, -9, 1.8, -9, 2.2, 0, 1.2, 10, -1.2, 10, -2.2, 0], true);
+    c.fill();
+    poly(c, [-12, -3, 12, -3, 11, 1, -11, 1], true);
+    c.fill();
+    poly(c, [-5, 7, 5, 7, 4, 10, -4, 10], true);
+    c.fill();
+    lines(c, 1.8, [-5, -11, 5, -11]);
+  },
+  bomber: (c) => {
+    // Breite Flügel mit vier Motoren
+    poly(c, [0, -12, 2.6, -8, 2.2, 10, -2.2, 10, -2.6, -8], true);
+    c.fill();
+    poly(c, [-13, -2, 0, -5, 13, -2, 13, 1, -13, 1], true);
+    c.fill();
+    poly(c, [-6, 8, 6, 8, 5, 11, -5, 11], true);
+    c.fill();
+    lines(c, 2.4, [-9, -7, -9, 0], [-5.4, -8, -5.4, 0], [5.4, -8, 5.4, 0], [9, -7, 9, 0]);
+  },
+  jetfighter: (c) => {
+    // Pfeilflügel
+    poly(c, [0, -13, 2.4, -5, 2.4, 9, -2.4, 9, -2.4, -5], true);
+    c.fill();
+    poly(c, [0, -5, 11, 5, 11, 8, 0, 4, -11, 8, -11, 5], true);
+    c.fill();
+    poly(c, [0, 5, 6, 10, 6, 12, 0, 10, -6, 12, -6, 10], true);
+    c.fill();
+  },
+  jetbomber: (c) => {
+    // Nurflügler
+    poly(c, [0, -9, 13, 4, 10, 7, 6, 4, 3, 8, 0, 5, -3, 8, -6, 4, -10, 7, -13, 4], true);
+    c.fill();
+  },
 };
 
 /** Kettenfahrwerk mit Aufbau. */

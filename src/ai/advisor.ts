@@ -17,6 +17,7 @@ import { LENGTHS } from '../data/lengths';
 import { atWar, knownResource, lastTurn, moveCost, playerYields, possibleWorks } from '../engine/state';
 import type { City, GameState, Spy, Unit } from '../engine/state';
 import { nextLink } from '../engine/roads';
+import { hangarObstacle, isAir, rebaseOptions } from '../engine/air';
 import { missionChance, spiesOf, spyObstacle, stealable } from '../engine/spies';
 import { ROUTE_COST, escortOf, isSeaRoute, routeOptions } from '../engine/trade';
 import type { RouteOption } from '../engine/trade';
@@ -33,7 +34,7 @@ const PEACEFUL: TechId[] = [
   'massenproduktion', 'chemie', 'rundfunk', 'verbrennungsmotor', 'elektronik', 'computer', 'antibiotika', 'luftfahrt', 'kernkraft', 'raketentechnik',
   'satelliten', 'raumfahrt', 'verbundstoffe',
 ];
-const MODERN_ARMS: TechId[] = ['massenproduktion', 'verbrennungsmotor', 'raketentechnik', 'verbundstoffe'];
+const MODERN_ARMS: TechId[] = ['massenproduktion', 'verbrennungsmotor', 'luftfahrt', 'raketentechnik', 'verbundstoffe'];
 const MARTIAL: TechId[] = ['bronze', 'bogenschiessen', 'eisen', 'mauerwerk', 'mathematik', 'reiten', 'mechanik', 'rittertum', 'schiesspulver', 'metallguss', 'waffentechnik', 'stahl', ...MODERN_ARMS];
 
 /** In der Inselwelt führt fast jeder Weg übers Meer, deshalb kommen Seefahrt und Navigation früher. */
@@ -43,6 +44,9 @@ const MARTIAL_ISLAND: TechId[] = ['bronze', 'seefahrt', 'bogenschiessen', 'eisen
 
 /** Schiffe, das stärkste zuerst. */
 const SHIPS: UnitTypeId[] = ['cruiser', 'destroyer', 'ironclad', 'frigate', 'cog', 'galley'];
+/** Jäger und Bomber, die stärksten zuerst. */
+const INTERCEPTORS: UnitTypeId[] = ['jetfighter', 'fighterplane'];
+const BOMBERS: UnitTypeId[] = ['jetbomber', 'bomber'];
 /** Gebäude nach der Grundversorgung in der Reihenfolge ihres Nutzens. */
 const LATER: BuildId[] = ['temple', 'university', 'academy', 'press', 'workshop', 'theater', 'factory', 'station', 'park', 'bank', 'hospital',
   'laboratory', 'powerplant', 'assembly', 'datacenter', 'reactor', 'radio', 'groundstation', 'airport', 'television', 'clinic'];
@@ -192,6 +196,9 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
   // Truppen über die Grundsicherung hinaus wechseln sich mit Gebäuden ab.
   if (fighter && fighters < wanted && (wars(state, owner) || city.buildings.length % 2 === 1)) return fighter;
 
+  const plane = suggestPlane(state, city, cities, units, options, ambition);
+  if (plane) return plane;
+
   // Eine kleine Flotte, sobald das Volk über das Meer wächst oder kämpft.
   const ship = SHIPS.find(can);
   // Ein Geleitschiff bringt auch im Frieden Gold.
@@ -219,6 +226,35 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
     if (units.filter((u) => u.type === 'warrior').length + planned((id) => id === 'warrior') < cities.length) return 'warrior';
   }
   return 'trade';
+}
+
+/** Einige Flugzeuge für den Krieg und zur Abwehr, dafür zuerst ein Flughafen. */
+function suggestPlane(state: GameState, city: City, cities: City[], units: Unit[], options: BuildId[], ambition: number): BuildId | null {
+  const { owner } = city;
+  if (state.players.length < 2 || !state.players[owner]!.techs.includes('luftfahrt')) return null;
+  const war = wars(state, owner) > 0;
+  const under = (test: (id: UnitTypeId) => boolean) => cities.filter((c) => c.id !== city.id && c.build && isUnit(c.build) && test(c.build)).length;
+  const planes = units.filter((u) => isAir(u.type));
+  const wanted = war ? 1 + cities.length / 3 : ambition * (cities.length / 4);
+  if (planes.length + under(isAir) >= wanted) return null;
+  // Der erste Flughafen entsteht dort, wo am meisten produziert wird.
+  if (options.includes('airport') && !cities.some((c) => c.build === 'airport' || !hangarObstacle(state, c))) {
+    const output = (c: City) => cityYields(state, { ...c, build: null }).production;
+    return output(city) >= 0.8 * Math.max(...cities.filter((c) => !c.buildings.includes('airport')).map(output)) ? 'airport' : null;
+  }
+  const guards = planes.filter((u) => UNITS[u.type].intercepts).length + under((id) => !!UNITS[id].intercepts);
+  const kinds = guards * 2 <= planes.length + under(isAir) ? INTERCEPTORS : BOMBERS;
+  return kinds.find((id) => options.includes(id)) ?? null;
+}
+
+/** Stadt, von der aus ein Flugzeug im Krieg mehr ausrichtet, oder `null`, wenn es schon richtig steht. */
+export function suggestBase(state: GameState, unit: Unit): City | null {
+  const targets = state.cities.filter((c) => atWar(state, unit.owner, c.owner) && state.players[unit.owner]!.explored[c.pos]);
+  if (!targets.length) return null;
+  const gap = (tile: number) => Math.min(...targets.map((c) => distance(state.map, c.pos, tile)));
+  if (gap(unit.pos) <= UNITS[unit.type].air!) return null;
+  const best = rebaseOptions(state, unit).sort((a, b) => gap(a.pos) - gap(b.pos) || a.id - b.id)[0];
+  return best && gap(best.pos) < gap(unit.pos) ? best : null;
 }
 
 /** In so vielen Runden soll ein Handelsweg seine Kosten einbringen. */

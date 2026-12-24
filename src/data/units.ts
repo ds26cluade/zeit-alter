@@ -6,7 +6,8 @@ export type UnitTypeId =
   | 'horseman' | 'swordsman' | 'catapult' | 'crossbow' | 'knight'
   | 'galley' | 'cog'
   | 'musketeer' | 'dragoon' | 'cannon' | 'frigate' | 'rifleman' | 'artillery' | 'ironclad'
-  | 'infantry' | 'tank' | 'howitzer' | 'destroyer' | 'mechanized' | 'heavytank' | 'rockets' | 'cruiser';
+  | 'infantry' | 'tank' | 'howitzer' | 'destroyer' | 'mechanized' | 'heavytank' | 'rockets' | 'cruiser'
+  | 'fighterplane' | 'bomber' | 'jetfighter' | 'jetbomber';
 
 export interface UnitDef {
   name: string;
@@ -23,7 +24,13 @@ export interface UnitDef {
   resource?: ResourceId;
   /** Reiterei, gegen die Speerkämpfer einen Vorteil haben. */
   mounted?: true;
-  /** Geschütz mit Vorteil gegen Städte. */
+  /** Flugzeug mit dieser Reichweite in Feldern. Es startet und landet in Städten mit Flughafen. */
+  air?: number;
+  /** Fängt feindliche Flugzeuge ab. */
+  intercepts?: true;
+  /** Schießt auf angreifende Flugzeuge zurück. Städte tun das immer. */
+  flak?: true;
+  /** Geschütz oder Bomber mit Vorteil gegen Städte. */
   siege?: true;
   /** Nächste Fassung beim Modernisieren. */
   next?: UnitTypeId;
@@ -51,12 +58,16 @@ export const UNITS: Record<UnitTypeId, UnitDef> = {
   rifleman: { name: 'Schütze', cost: 140, moves: 2, sight: 2, strength: 74, tech: 'waffentechnik', next: 'infantry' },
   artillery: { name: 'Artillerie', cost: 160, moves: 2, sight: 2, strength: 50, ranged: 72, tech: 'stahl', siege: true, next: 'howitzer' },
   ironclad: { name: 'Panzerschiff', cost: 170, moves: 6, sight: 2, ship: true, strength: 72, ranged: 74, tech: 'stahl', next: 'destroyer' },
-  infantry: { name: 'Infanterie', cost: 200, moves: 2, sight: 2, strength: 92, tech: 'massenproduktion', next: 'mechanized' },
+  infantry: { name: 'Infanterie', cost: 200, moves: 2, sight: 2, strength: 92, tech: 'massenproduktion', flak: true, next: 'mechanized' },
   tank: { name: 'Panzer', cost: 240, moves: 4, sight: 2, strength: 98, tech: 'verbrennungsmotor', next: 'heavytank' },
   howitzer: { name: 'Haubitze', cost: 230, moves: 2, sight: 2, strength: 64, ranged: 90, tech: 'chemie', siege: true, next: 'rockets' },
-  destroyer: { name: 'Zerstörer', cost: 240, moves: 7, sight: 2, ship: true, strength: 90, ranged: 92, tech: 'verbrennungsmotor', next: 'cruiser' },
-  mechanized: { name: 'Panzergrenadier', cost: 290, moves: 3, sight: 2, strength: 114, tech: 'verbundstoffe' },
+  destroyer: { name: 'Zerstörer', cost: 240, moves: 7, sight: 2, ship: true, strength: 90, ranged: 92, tech: 'verbrennungsmotor', flak: true, next: 'cruiser' },
+  mechanized: { name: 'Panzergrenadier', cost: 290, moves: 3, sight: 2, strength: 114, tech: 'verbundstoffe', flak: true },
   heavytank: { name: 'Kampfpanzer', cost: 340, moves: 4, sight: 2, strength: 122, tech: 'verbundstoffe' },
   rockets: { name: 'Raketenwerfer', cost: 320, moves: 3, sight: 2, strength: 78, ranged: 112, tech: 'raketentechnik', siege: true },
-  cruiser: { name: 'Lenkwaffenkreuzer', cost: 340, moves: 7, sight: 2, ship: true, strength: 110, ranged: 114, tech: 'raketentechnik' },
+  cruiser: { name: 'Lenkwaffenkreuzer', cost: 340, moves: 7, sight: 2, ship: true, strength: 110, ranged: 114, tech: 'raketentechnik', flak: true },
+  fighterplane: { name: 'Jagdflugzeug', cost: 240, moves: 1, sight: 4, air: 6, intercepts: true, strength: 96, ranged: 80, tech: 'luftfahrt', next: 'jetfighter' },
+  bomber: { name: 'Bomber', cost: 270, moves: 1, sight: 4, air: 8, strength: 78, ranged: 92, tech: 'luftfahrt', siege: true, next: 'jetbomber' },
+  jetfighter: { name: 'Düsenjäger', cost: 330, moves: 1, sight: 4, air: 8, intercepts: true, strength: 120, ranged: 100, tech: 'raketentechnik' },
+  jetbomber: { name: 'Strahlbomber', cost: 360, moves: 1, sight: 4, air: 11, strength: 100, ranged: 114, tech: 'verbundstoffe', siege: true },
 };

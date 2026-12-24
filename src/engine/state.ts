@@ -14,6 +14,7 @@ import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
 import type { WorldId } from '../data/worlds';
 import type { Grid } from './hex';
+import { isAir } from './air';
 import { canSail, isShip, isWater } from './sea';
 
 export const SAVE_VERSION = 10;
@@ -58,6 +59,8 @@ export interface Unit {
   dug: number;
   /** Hat in dieser Runde gezogen oder gekämpft und heilt deshalb nicht. */
   acted: boolean;
+  /** Jäger, der in dieser Runde schon einen Angriff abgefangen hat. */
+  flown?: true;
 }
 
 export type PromotionId = 'attack' | 'defense' | 'healing';
@@ -193,6 +196,8 @@ export function moveCost(tile: Tile, civ?: CivId): number | null {
 /** Kosten eines Schritts der Einheit. Zwischen zwei Straßenfeldern halbieren sie sich. */
 export function stepCost(state: GameState, unit: Pick<Unit, 'type' | 'owner'>, from: number, to: number): number | null {
   const { map } = state;
+  // Flugzeuge ziehen nicht über Land, sie werden verlegt.
+  if (isAir(unit.type)) return null;
   const water = isWater(map.tiles[to]!);
   if (isShip(unit.type)) return water || cityAt(state, to)?.owner === unit.owner ? 1 : null;
   if (water) return canSail(state, unit.owner) ? 1 : null;
@@ -244,9 +249,9 @@ export function needsOrders(u: Unit): boolean {
   return u.moves > 0 && !u.skipped && !u.resting && !u.auto && !u.task && u.goto === null && u.work === null;
 }
 
-/** Auf jedem Feld ist Platz für eine Kampf- und eine zivile Einheit. */
+/** Auf jedem Feld ist Platz für eine Kampf- und eine zivile Einheit. Flugzeuge stehen auf dem Flughafen und zählen nicht mit. */
 export function sharesSlot(a: UnitTypeId, b: UnitTypeId): boolean {
-  return !!UNITS[a].civil === !!UNITS[b].civil;
+  return !isAir(a) && !isAir(b) && !!UNITS[a].civil === !!UNITS[b].civil;
 }
 
 /** Arbeiten, die ein Arbeiter auf dem Feld jetzt beginnen kann. */

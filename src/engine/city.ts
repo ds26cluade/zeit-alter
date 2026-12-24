@@ -4,6 +4,7 @@ import type { BuildId } from '../data/buildings';
 import type { Yields } from '../data/terrain';
 import type { ResourceId } from '../data/terrain';
 import { UNITS } from '../data/units';
+import { hangarObstacle, isAir } from './air';
 import { distance, neighbors, withinRange } from './hex';
 import { canGrow, mood, moodPercent } from './mood';
 import { isHarborSite, isShip, isWater } from './sea';
@@ -171,6 +172,7 @@ export function buildObstacle(state: GameState, city: City, id: BuildId): string
   if (only && !only.includes(state.length)) return 'gibt es in dieser Partie nicht';
   if (tech && !player.techs.includes(tech)) return 'Technologie fehlt';
   if ((id === 'harbor' || (isUnit(id) && isShip(id))) && !isHarborSite(state.map, city.pos)) return 'braucht eine Stadt am Meer';
+  if (isUnit(id) && isAir(id)) return hangarObstacle(state, city);
   if (id === 'spy') return spiesOf(state, city.owner).length >= spyLimit(state, city.owner) ? 'im nächsten Zeitalter wieder' : null;
   if (isBuilding(id)) return id === 'palace' || city.buildings.includes(id) ? 'schon vorhanden' : null;
   if (isUnit(id)) {

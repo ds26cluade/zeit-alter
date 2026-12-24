@@ -1,5 +1,6 @@
 import { UNITS } from '../data/units';
 import type { GameEvent } from './events';
+import { isAir } from './air';
 import { neighbors } from './hex';
 import { canSail, isShip, isWater } from './sea';
 import { atWar, cityAt, cityById, moveCost, relation } from './state';
@@ -39,7 +40,7 @@ function baseYield(path: readonly number[], foreign: boolean): { gold: number; p
 export function raiderOf(state: GameState, r: Route): Unit | undefined {
   if (!state.relations.some((x) => x.war)) return undefined;
   const owner = routeOwner(state, r);
-  const raider = state.units.find((u) => u.owner !== owner && !UNITS[u.type].civil && r.path.includes(u.pos) && atWar(state, owner, u.owner));
+  const raider = state.units.find((u) => u.owner !== owner && !UNITS[u.type].civil && !isAir(u.type) && r.path.includes(u.pos) && atWar(state, owner, u.owner));
   return raider && !escortOf(state, r) ? raider : undefined;
 }
 

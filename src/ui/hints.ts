@@ -1,4 +1,5 @@
 import { suggestEscort, suggestRoute } from '../ai/advisor';
+import { isAir } from '../engine/air';
 import { neighbors } from '../engine/hex';
 import { UNITS } from '../data/units';
 import { buyPrice } from '../engine/city';
@@ -76,7 +77,7 @@ export const HINTS: Hint[] = [
   {
     id: 'ziehen', learned: ['moveUnit'],
     text: 'Diese Einheit kann ziehen. Tippe auf ein Feld innerhalb der roten Linie und dann noch einmal. So deckst du die Karte auf.',
-    when: (c) => ready(c.unit) && !UNITS[c.unit.type].civil && own(c).length > 0,
+    when: (c) => ready(c.unit) && !UNITS[c.unit.type].civil && !isAir(c.unit.type) && own(c).length > 0,
   },
   {
     id: 'forschen', button: 'Forschung', learned: ['setResearch'],
@@ -91,7 +92,7 @@ export const HINTS: Hint[] = [
   {
     id: 'seefahrt',
     text: 'Diese Einheit kann jetzt übers Meer. Tippe einfach auf ein Wasserfeld. Beim Ein- und Aussteigen endet ihre Bewegung.',
-    when: (c) => ready(c.unit) && !isShip(c.unit.type) && !needsEscort(c.unit.type) && canSail(c.game, c.player),
+    when: (c) => ready(c.unit) && !isShip(c.unit.type) && !isAir(c.unit.type) && !needsEscort(c.unit.type) && canSail(c.game, c.player),
   },
   {
     id: 'geleitpflicht',
@@ -152,6 +153,11 @@ export const HINTS: Hint[] = [
     id: 'weltausstellung',
     text: 'Du kannst jetzt die Weltausstellung bauen. Wer sie zuerst vollendet, gewinnt. Die anderen erfahren davon, also schütze die Stadt gut.',
     when: (c) => c.game.length === 'long' && c.game.players[c.player]!.techs.includes('elektrizitaet'),
+  },
+  {
+    id: 'flugzeug', learned: ['restUnit'], button: 'Bereitschaft',
+    text: 'Flugzeuge greifen rot markierte Ziele an und kehren zurück. Jäger in Bereitschaft fangen feindliche Flugzeuge von selbst ab.',
+    when: (c) => ready(c.unit) && isAir(c.unit.type),
   },
   {
     id: 'mondlandung',

@@ -1,4 +1,5 @@
 import { UNITS } from '../data/units';
+import { interceptorFor, isAir } from './air';
 import { isAlive } from './diplomacy';
 import type { GameEvent } from './events';
 import { distance } from './hex';
@@ -16,6 +17,8 @@ import { reveal, visibleTiles } from './visibility';
 const SPREAD = 0.15;
 const RANGE = 2;
 const PROMOTION_BONUS = 5;
+/** Flugabwehr trifft nur halb so gut wie ein Kampf am Boden. */
+const FLAK = 0.5;
 
 export const PROMOTIONS: Record<PromotionId, { name: string; effect: string }> = {
   attack: { name: 'Angriff', effect: '+5 beim Angreifen' },
@@ -31,7 +34,7 @@ export function openPromotions(u: Unit): number {
 export const maxCityHp = (city: City): number => (city.buildings.includes('walls') ? 300 : 200);
 
 const garrison = (state: GameState, city: City): Unit | undefined =>
-  state.units.find((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil);
+  state.units.find((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !isAir(u.type));
 
 /** Verteidigungsstärke: Grundwert, Technologien, Mauer und ein Fünftel der Besatzung. */
 export function cityStrength(state: GameState, city: City): number {
@@ -55,11 +58,15 @@ function attackStrength(state: GameState, u: Unit, against: Unit | City, from: n
 function defenseStrength(state: GameState, u: Unit, against: Unit | City): number {
   const t = state.map.tiles[u.pos]!;
   let s = UNITS[u.type].strength + 3 * u.dug - (isAfloat(state.map, u) ? SEA_PENALTY : 0);
+  if (isAir(u.type)) return airStrength(u);
   if (t.forest || t.terrain === 'hill') s += 3;
   if (u.promotions.includes('defense')) s += PROMOTION_BONUS;
   if (u.type === 'spearman' && 'type' in against && UNITS[against.type].mounted) s += 10;
   return s;
 }
+
+/** Stärke in der Luft, gegen Jäger und Flugabwehr. */
+const airStrength = (u: Unit): number => UNITS[u.type].strength + (u.promotions.includes('defense') ? PROMOTION_BONUS : 0);
 
 const baseDamage = (own: number, other: number): number => 30 * Math.exp(0.04 * (own - other));
 
@@ -81,6 +88,9 @@ export interface Forecast {
   taken: number;
   /** Zivile Einheiten werden kampflos erbeutet. */
   capture: boolean;
+  /** Jäger, der das Flugzeug vorher abfängt, soweit man ihn sieht, und der Schaden durch ihn. */
+  interceptor: Unit | null;
+  duel: number;
 }
 
 /** Alle Angriffe, die der Einheit in dieser Runde offenstehen, nach Zielfeld. */
@@ -88,8 +98,11 @@ export function attackOptions(state: GameState, unit: Unit, visible = visibleTil
   const out = new Map<number, Forecast>();
   const def = UNITS[unit.type];
   if (def.civil || unit.moves <= 0) return out;
+  // Flugzeuge finden auch Städte, die sie gerade nicht sehen, aber schon kennen.
+  const { explored } = state.players[unit.owner]!;
+  const spotted = (x: Unit | City) => visible.has(x.pos) || (!!def.air && 'pop' in x && !!explored[x.pos]);
   const targets = new Set(
-    [...state.units, ...state.cities].filter((x) => x.owner !== unit.owner && atWar(state, unit.owner, x.owner) && visible.has(x.pos)).map((x) => x.pos),
+    [...state.units, ...state.cities].filter((x) => x.owner !== unit.owner && atWar(state, unit.owner, x.owner) && spotted(x)).map((x) => x.pos),
   );
   if (!targets.size) return out;
   // Landeinheiten greifen lieber vom Land aus an. Schießen können sie auf dem Wasser gar nicht.
@@ -103,14 +116,18 @@ export function attackOptions(state: GameState, unit: Unit, visible = visibleTil
     if (capture && def.ranged) continue;
     // Nahkämpfer bleiben in ihrem Element: Schiffe auf dem Wasser, alle anderen an Land.
     if (!def.ranged && isShip(unit.type) !== isWater(state.map.tiles[tile]!)) continue;
-    const spot = reach.find(([i]) => distance(state.map, i, tile) <= (def.ranged ? RANGE : 1));
+    const spot = reach.find(([i]) => distance(state.map, i, tile) <= (def.air ?? (def.ranged ? RANGE : 1)));
     if (!spot) continue;
     const attack = attackStrength(state, unit, target, spot[0]);
     const defense = 'pop' in target ? cityStrength(state, target) : defenseStrength(state, target, unit);
+    const guard = def.air ? interceptorFor(state, target.owner, tile) : null;
+    const interceptor = guard && visible.has(guard.pos) ? guard : null;
+    const flak = def.air && ('pop' in target || UNITS[target.type].flak) ? FLAK * baseDamage(defense, airStrength(unit)) : 0;
     out.set(tile, {
-      from: spot[0], target, capture,
+      from: spot[0], target, capture, interceptor,
+      duel: interceptor ? baseDamage(airStrength(interceptor), airStrength(unit)) : 0,
       dealt: capture ? 0 : baseDamage(attack, defense),
-      taken: capture || def.ranged ? 0 : baseDamage(defense, attack),
+      taken: capture ? 0 : def.ranged ? flak : baseDamage(defense, attack),
     });
   }
   return out;
@@ -150,9 +167,11 @@ export function attack(state: GameState, unit: Unit, tile: number, events: GameE
     return null;
   }
 
+  if (isAir(unit.type) && dogfight(state, unit, target.owner, tile, events)) return null;
+
   const ranged = UNITS[unit.type].ranged !== undefined;
   let dealt = roll(state, plan.dealt);
-  let taken = ranged ? 0 : roll(state, plan.taken);
+  let taken = plan.taken ? roll(state, plan.taken) : 0;
   // Fallen beide, überlebt mit einem Punkt, wer weniger tief ins Minus gerät.
   if (dealt >= target.hp && taken >= unit.hp) {
     if (target.hp - dealt < unit.hp - taken) taken = unit.hp - 1;
@@ -179,6 +198,29 @@ export function attack(state: GameState, unit: Unit, tile: number, events: GameE
     if (!ranged && unit.hp > 0) enter(state, unit, tile, events);
   }
   return null;
+}
+
+/** Ein Jäger stellt das angreifende Flugzeug vor dem Ziel. Liefert, ob es dabei abgeschossen wurde. */
+function dogfight(state: GameState, unit: Unit, defender: number, tile: number, events: GameEvent[]): boolean {
+  const guard = interceptorFor(state, defender, tile);
+  if (!guard) return false;
+  guard.flown = true;
+  guard.acted = true;
+  const taken = Math.min(unit.hp, roll(state, baseDamage(airStrength(guard), airStrength(unit))));
+  // Ein Abschuss gelingt nur einer Seite, der Angreifer fällt zuerst.
+  const dealt = Math.min(taken >= unit.hp ? guard.hp - 1 : guard.hp, roll(state, baseDamage(airStrength(unit), airStrength(guard))));
+  unit.hp -= taken;
+  guard.hp -= dealt;
+  events.push({
+    type: 'combat', from: unit.pos, to: guard.pos, dealt, taken, intercepted: true,
+    attacker: { unit: unit.id, owner: unit.owner, hp: unit.hp },
+    defender: { unit: guard.id, owner: guard.owner, hp: guard.hp },
+  });
+  unit.xp += 3;
+  guard.xp += 5;
+  if (guard.hp <= 0) removeUnit(state, guard, unit.owner, events);
+  if (unit.hp <= 0) removeUnit(state, unit, defender, events);
+  return unit.hp <= 0;
 }
 
 function removeUnit(state: GameState, unit: Unit, by: number, events: GameEvent[]): void {
@@ -312,8 +354,9 @@ export function recover(state: GameState): void {
       const home = state.cities.some((c) => c.id === state.map.tiles[u.pos]!.city && c.owner === u.owner);
       u.hp = Math.min(100, u.hp + (city ? 20 : home ? 15 : 10) + (medic ? 10 : 0));
     }
-    u.dug = u.resting && !u.acted && !UNITS[u.type].civil && !isWater(state.map.tiles[u.pos]!) ? Math.min(2, u.dug + 1) : 0;
+    u.dug = u.resting && !u.acted && !UNITS[u.type].civil && !isAir(u.type) && !isWater(state.map.tiles[u.pos]!) ? Math.min(2, u.dug + 1) : 0;
     u.acted = false;
+    delete u.flown;
   }
   for (const c of state.cities) {
     // Unter Beschuss lässt sich nichts ausbessern.

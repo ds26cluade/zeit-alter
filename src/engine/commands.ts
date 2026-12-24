@@ -5,6 +5,8 @@ import { CIVS } from '../data/civs';
 import type { WorkId } from '../data/improvements';
 import type { MissionId } from '../data/missions';
 import type { TechId } from '../data/techs';
+import { UNITS } from '../data/units';
+import { isAir, rebaseObstacle } from './air';
 import { CITY_SIGHT, buildCost, buildObstacle, buyPrice, foundingObstacle, workableTiles } from './city';
 import { attack, autoFire, cityAttack, openPromotions } from './combat';
 import { declareWar, isAlive, makePeace, updateContacts, wantsPeace, warObstacle } from './diplomacy';
@@ -161,6 +163,7 @@ function perform(state: GameState, player: number, cmd: Exclude<Command, { type:
 function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEvent[]): string | null {
   switch (cmd.type) {
     case 'moveUnit':
+      if (isAir(unit.type)) return rebase(state, unit, cmd.target, events);
       if (!state.map.tiles[cmd.target] || !findPath(state, unit, cmd.target)) return 'Dorthin führt kein Weg.';
       clearOrders(unit);
       unit.goto = cmd.target;
@@ -232,6 +235,19 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       runOrders(state, unit, events);
       return null;
   }
+}
+
+/** Verlegt ein Flugzeug in eine andere eigene Stadt. */
+function rebase(state: GameState, unit: Unit, target: number, events: GameEvent[]): string | null {
+  const obstacle = rebaseObstacle(state, unit, state.cities.find((c) => c.pos === target));
+  if (obstacle) return obstacle;
+  clearOrders(unit);
+  const from = unit.pos;
+  unit.pos = target;
+  unit.moves = 0;
+  unit.acted = true;
+  events.push({ type: 'step', unitId: unit.id, owner: unit.owner, from, to: target, revealed: reveal(state, unit.owner, target, UNITS[unit.type].sight) });
+  return null;
 }
 
 function clearOrders(unit: Unit): void {

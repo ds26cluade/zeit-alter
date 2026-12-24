@@ -1,5 +1,6 @@
 import { isGoal } from '../data/buildings';
 import { UNITS } from '../data/units';
+import { isAir } from '../engine/air';
 import { buyPrice } from '../engine/city';
 import { attackOptions, cityStrength, maxCityHp, openPromotions } from '../engine/combat';
 import type { Forecast } from '../engine/combat';
@@ -19,7 +20,7 @@ import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
 import { runOrders, suggestScouting } from '../engine/orders';
 import { nextLink } from '../engine/roads';
-import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestEscort, suggestMission, suggestRaid, suggestRoute, suggestSite, troopReach } from './advisor';
+import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestBase, suggestEscort, suggestMission, suggestRaid, suggestRoute, suggestSite, troopReach } from './advisor';
 
 type Act = (cmd: Exclude<Command, { type: 'endTurn' }>) => boolean;
 
@@ -143,10 +144,15 @@ function command(state: GameState, me: number, act: Act): void {
   }
   if (state.outcome) return;
 
+  for (const u of mine().filter((x) => isAir(x.type) && x.moves > 0)) {
+    const base = u.hp >= 50 ? suggestBase(state, u) : null;
+    if (!base || !act({ type: 'moveUnit', unitId: u.id, target: base.pos })) hold(u, act);
+  }
+
   // Wasserfelder, an denen Truppen auf ein Schiff warten.
   const waiting: number[] = [];
   // Jede Stadt bekommt eine Besatzung, bedrohte zuerst.
-  const free = new Set(mine().filter((u) => u.moves > 0).map((u) => u.id));
+  const free = new Set(mine().filter((u) => u.moves > 0 && !isAir(u.type)).map((u) => u.id));
   const visible = visibleTiles(state, me);
   const cities = citiesOf(state, me)
     .map((c) => ({ c, threat: hostilesNear(state, me, c.pos, 5, visible).length }))
@@ -287,6 +293,8 @@ function siegeTarget(state: GameState, me: number): City | null {
 
 function bestAttack(state: GameState, u: Unit): number | null {
   const guarding = state.cities.some((c) => c.pos === u.pos && c.owner === u.owner);
+  // Angeschlagene Flugzeuge bleiben am Boden.
+  if (isAir(u.type) && u.hp < 50) return null;
   let best: number | null = null;
   let bestValue = 6;
   for (const [tile, f] of attackOptions(state, u)) {
@@ -304,9 +312,10 @@ function attackValue(state: GameState, u: Unit, f: Forecast, guarding: boolean):
   // Eine Besatzung verlässt ihre Stadt nicht, nur Fernkämpfer schießen von dort.
   if (guarding && (!ranged || f.from !== u.pos)) return -1;
   if (f.capture) return 45;
-  const dies = f.taken >= u.hp;
+  const loss = f.taken + f.duel;
+  const dies = loss >= u.hp;
   const wins = f.dealt >= f.target.hp;
-  let value = Math.min(f.dealt, f.target.hp) - 0.8 * f.taken - (dies ? 45 : 0);
+  let value = Math.min(f.dealt, f.target.hp) - 0.8 * loss - (dies ? 45 : 0);
   if ('pop' in f.target) {
     if (wins) return ranged ? value : 200 - (dies ? 100 : 0);
     const friends = state.units.filter((x) => x.owner === u.owner && isFighter(x) && distance(state.map, x.pos, f.target.pos) <= 2).length;

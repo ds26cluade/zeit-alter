@@ -56,7 +56,7 @@ const isState = shape({
     id: num, type: key(UNITS), owner: index, pos: tile, hp: num, moves: nonNegative, goto: orNull(tile),
     skipped: bool, resting: bool, auto: bool, work: orNull(shape({ kind: key(WORKS), left: num })),
     task: optional((v) => (isObj(v) && v.kind === 'road' ? shape({ kind: key({ road: 1 }), from: tile, to: tile }) : shape({ kind: key({ explore: 1, station: 1 }) }))(v)),
-    xp: nonNegative, dug: nonNegative, acted: bool, promotions: unique(key({ attack: 1, defense: 1, healing: 1 })),
+    xp: nonNegative, dug: nonNegative, acted: bool, flown: optional(bool), promotions: unique(key({ attack: 1, defense: 1, healing: 1 })),
   })),
   cities: list(shape({
     id: num, owner: index, name: text, pos: tile, food: nonNegative, production: nonNegative, border: num, claimed: nonNegative,

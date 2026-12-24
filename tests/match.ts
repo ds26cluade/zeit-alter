@@ -2,6 +2,7 @@ import { expect } from 'vitest';
 import { CIV_IDS } from '../src/data/civs';
 import type { LengthId } from '../src/data/lengths';
 import type { WorldId } from '../src/data/worlds';
+import { HANGAR, isAir, planesAt } from '../src/engine/air';
 import { playAutomatically } from '../src/engine/commands';
 import { newGame } from '../src/engine/newGame';
 import { canSail, isShip, isWater } from '../src/engine/sea';
@@ -12,6 +13,12 @@ import { parseSave } from '../src/engine/validate';
 /** Jede Einheit steht dort, wo sie stehen darf. */
 export function checkPlaces(s: GameState): void {
   for (const u of s.units) {
+    if (isAir(u.type)) {
+      const base = s.cities.find((c) => c.pos === u.pos);
+      expect(base?.owner === u.owner && base.buildings.includes('airport')).toBe(true);
+      expect(planesAt(s, u.pos).length).toBeLessThanOrEqual(HANGAR);
+      continue;
+    }
     const water = isWater(s.map.tiles[u.pos]!);
     if (isShip(u.type)) expect(water || s.cities.some((c) => c.pos === u.pos)).toBe(true);
     else if (water) expect(canSail(s, u.owner)).toBe(true);

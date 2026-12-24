@@ -32,6 +32,8 @@ export type GameEvent =
       attacker: { unit?: number; city?: number; owner: number; hp: number };
       defender: { unit?: number; city?: number; owner: number; hp: number };
       from: number; to: number; dealt: number; taken: number;
+      /** Luftkampf: Ein Jäger (defender) hat das angreifende Flugzeug vor dem Ziel gestellt. */
+      intercepted?: true;
     }
   | { type: 'unitLost'; unitId: number; unit: UnitTypeId; owner: number; by: number }
   | { type: 'unitCaptured'; unitId: number; unit: UnitTypeId; from: number; by: number }

@@ -51,7 +51,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   laboratory: { name: 'Forschungslabor', cost: 260, effect: '+5 Forschung, dann +25 %', tech: 'chemie', flat: { science: 5 }, percent: { science: 25 } },
   radio: { name: 'Rundfunkhaus', cost: 220, effect: '+4 Zufriedenheit, +4 Gold', tech: 'rundfunk', flat: { gold: 4 }, mood: 4 },
   clinic: { name: 'Klinik', cost: 240, effect: '+6 Nahrung', tech: 'antibiotika', flat: { food: 6 } },
-  airport: { name: 'Flughafen', cost: 280, effect: '+6 Gold, dann +25 %', tech: 'luftfahrt', flat: { gold: 6 }, percent: { gold: 25 } },
+  airport: { name: 'Flughafen', cost: 280, effect: 'Platz für 2 Flugzeuge, +6 Gold, dann +25 %', tech: 'luftfahrt', flat: { gold: 6 }, percent: { gold: 25 } },
   television: { name: 'Fernsehstudio', cost: 300, effect: '+5 Zufriedenheit, +5 Gold', tech: 'elektronik', flat: { gold: 5 }, mood: 5 },
   datacenter: { name: 'Rechenzentrum', cost: 340, effect: '+8 Forschung, dann +30 %', tech: 'computer', flat: { science: 8 }, percent: { science: 30 } },
   reactor: { name: 'Kernkraftwerk', cost: 340, effect: '+8 Produktion, dann +25 %', tech: 'kernkraft', flat: { production: 8 }, percent: { production: 25 } },

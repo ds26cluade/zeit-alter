@@ -7,6 +7,7 @@ import { roundsUntil } from '../engine/path';
 import type { PathStep } from '../engine/path';
 import { hash2 } from '../engine/rng';
 import { yieldsAt } from '../engine/city';
+import { isAir } from '../engine/air';
 import { maxCityHp, openPromotions } from '../engine/combat';
 import { mood } from '../engine/mood';
 import { atWar, cityAt, knownResource } from '../engine/state';
@@ -224,12 +225,15 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
     if (u.owner !== player && !visible.has(u.pos)) continue;
     const moves = scene.moving?.unitId === u.id;
     const m = moves ? scene.moving! : at(u.pos);
-    const pair = !moves && state.units.some((o) => o.id !== u.id && o.pos === u.pos && scene.moving?.unitId !== o.id);
+    const flying = isAir(u.type);
+    const pair = !moves && !flying && state.units.some((o) => o.id !== u.id && o.pos === u.pos && !isAir(o.type) && scene.moving?.unitId !== o.id);
     const inCity = !moves && cityAt(state, u.pos) !== undefined;
-    const side = pair ? (UNITS[u.type].civil ? 13 : -13) : 0;
-    const scale = markScale * (inCity || pair ? 0.74 : 1);
-    drawUnit(c, u, m.x + side, m.y - (inCity ? 15 : 0), scale, {
-      civ: state.players[u.owner]!.civ, own: u.owner === player, hostile: atWar(state, player, u.owner), selected: scene.selected?.id === u.id, afloat: !inCity && !isShip(u.type) && isWater(state.map.tiles[moves ? tileUnder(m) : u.pos] ?? state.map.tiles[u.pos]!),
+    // Flugzeuge stehen klein links und rechts neben der Stadt.
+    const wing = flying && state.units.some((o) => o.id < u.id && o.pos === u.pos && isAir(o.type)) ? -25 : 25;
+    const side = flying && !moves ? wing : pair ? (UNITS[u.type].civil ? 13 : -13) : 0;
+    const scale = markScale * (flying && !moves ? 0.56 : inCity || pair ? 0.74 : 1);
+    drawUnit(c, u, m.x + side, m.y - (flying ? 2 : inCity ? 15 : 0), scale, {
+      civ: state.players[u.owner]!.civ, own: u.owner === player, hostile: atWar(state, player, u.owner), selected: scene.selected?.id === u.id, afloat: !inCity && !isShip(u.type) && !flying && isWater(state.map.tiles[moves ? tileUnder(m) : u.pos] ?? state.map.tiles[u.pos]!),
     });
   }
   for (const city of state.cities) {

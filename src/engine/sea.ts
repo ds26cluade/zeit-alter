@@ -1,5 +1,6 @@
 import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
+import { isAir } from './air';
 import { neighbors } from './hex';
 import type { GameMap, GameState, Tile, Unit } from './state';
 
@@ -13,7 +14,7 @@ export const isShip = (type: UnitTypeId): boolean => !!UNITS[type].ship;
 export const canSail = (state: GameState, player: number): boolean => state.players[player]!.techs.includes('seefahrt');
 
 /** Kampfeinheiten zu Land schiffen sich nur neben einem eigenen Schiff ein. Alle anderen fahren allein. */
-export const needsEscort = (type: UnitTypeId): boolean => !UNITS[type].civil && !isShip(type) && type !== 'scout';
+export const needsEscort = (type: UnitTypeId): boolean => !UNITS[type].civil && !isShip(type) && !isAir(type) && type !== 'scout';
 
 /** Wasserfelder auf und neben eigenen Schiffen. Nur dort können Kampfeinheiten an Bord gehen. */
 export function boardingTiles(state: GameState, player: number): Set<number> {
