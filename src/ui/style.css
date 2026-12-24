@@ -120,7 +120,8 @@ select {
   gap: 6px;
   pointer-events: none;
 }
-#overview > * { pointer-events: auto; border: 2px solid var(--ink); border-radius: 8px; }
+#overview > div { display: grid; gap: 6px; }
+#overview button, #overview canvas { pointer-events: auto; border: 2px solid var(--ink); border-radius: 8px; }
 #overview button { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
 #overview button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 #overview svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }

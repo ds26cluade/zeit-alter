@@ -140,6 +140,11 @@ export const HINTS: Hint[] = [
     when: (c) => ready(c.unit) && needsEscort(c.unit.type) && c.game.turn >= 4 && own(c).some((x) => x.pos === c.unit!.pos),
   },
   {
+    id: 'einheiten',
+    text: 'Einheit aus den Augen verloren? Der Knopf mit der Liste links oben zeigt alle und springt zu ihnen.',
+    when: (c) => !c.city && c.game.turn >= 12 && c.game.units.filter((u) => u.owner === c.player && (u.auto || u.task || u.work || u.goto !== null)).length >= 2,
+  },
+  {
     id: 'verschanzen', button: 'Verschanzen', learned: ['restUnit'],
     text: '„Verschanzen“ lässt die Einheit stehen. Sie verteidigt sich besser, heilt und fragt nicht mehr nach Befehlen.',
     when: (c) => ready(c.unit) && c.unit.type !== 'scout' && !UNITS[c.unit.type].civil && !isWater(c.game.map.tiles[c.unit.pos]!) && c.game.turn >= 4 && !own(c).some((x) => x.pos === c.unit!.pos),

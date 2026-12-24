@@ -28,9 +28,14 @@
     </header>
 
     <aside id="overview">
-      <button id="overview-toggle">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5zM9 4v13.5M15 6.5v13.5" /></svg>
-      </button>
+      <div>
+        <button id="overview-toggle">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5zM9 4v13.5M15 6.5v13.5" /></svg>
+        </button>
+        <button id="units-find" aria-label="Einheiten finden" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12" /><circle cx="4" cy="6" r="1.4" /><circle cx="4" cy="12" r="1.4" /><circle cx="4" cy="18" r="1.4" /></svg>
+        </button>
+      </div>
       <canvas id="overview-map" role="img" aria-label="Übersicht der Welt mit dem sichtbaren Ausschnitt"></canvas>
     </aside>
 
@@ -57,6 +62,7 @@
       <h2 tabindex="-1" autofocus id="menu-title">Menü</h2>
       <p id="standing"></p>
       <button id="peoples-open">Völker, Krieg und Frieden</button>
+      <button id="units-open">Einheiten finden</button>
       <button id="spies-open">Spione</button>
       <button id="show-all">Ganze Karte zeigen</button>
       <button id="saves-open">Spielstände</button>
@@ -167,6 +173,7 @@
         <li><b>Pioniere</b> bauen ab „Straßenbau“ Straßen. Tippe auf ein Ziel und dann auf „Straße hierher bauen“, oder lass sie mit „Städte verbinden“ selbst arbeiten. Auf Straßen kommen alle Einheiten doppelt so weit.</li>
         <li><b>Erkunden:</b> Kundschafter und Pioniere decken die Karte auf Wunsch von selbst auf.</li>
         <li><b>Karte:</b> mit einem Finger schieben, mit zwei Fingern zoomen. Die kleine Übersicht links oben zeigt die ganze Welt, tippe hinein, um dorthin zu springen. Der Knopf daneben blendet sie aus und wieder ein.</li>
+        <li><b>Einheiten finden:</b> Der Knopf mit der Liste links oben zeigt alle deine Einheiten, was sie gerade tun und wo sie sind. Tippe auf eine, dann springt die Karte zu ihr. Die Liste steht auch im Menü.</li>
       </ul>
       <p id="solo" hidden>
         <b>Deine laufende Partie</b> stammt aus der vorigen Fassung und geht ohne Gegner weiter. Computervölker gibt es, sobald du im Menü eine neue Partie beginnst.

@@ -46,6 +46,7 @@ import { applyEvent, stageOf, worthShowing } from './playback';
 import { draw, tileAt } from './renderer';
 import type { Scene } from './renderer';
 import { setupSaves } from './saveDialog';
+import { showUnits } from './units';
 import { chooseMission, chooseTarget, showSpies, spyStatus } from './spies';
 import { canExplore, suggestScouting } from '../engine/orders';
 import { missingRoads, nextLink, openSites, roadObstacle, roadPath } from '../engine/roads';
@@ -59,7 +60,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '14';
+const NEWS = '15';
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -311,11 +312,12 @@ export async function startApp(): Promise<void> {
     };
   }
 
-  function describeUnit(u: Unit): { title: string; text: string } {
+  /** Was die Einheit gerade tut. */
+  function unitStatus(u: Unit): string {
     const goal = u.goto !== null ? orderPath(u)?.at(-1) : null;
     const road = roadOf(u);
     const left = road ? (openSites(game, u, road.from, road.to)?.length ?? 0) : 0;
-    const status = road ? `${u.auto ? 'verbindet deine Städte' : 'baut eine Straße'}, noch ${left === 1 ? '1 Feld' : `${left} Felder`}`
+    return road ? `${u.auto ? 'verbindet deine Städte' : 'baut eine Straße'}, noch ${left === 1 ? '1 Feld' : `${left} Felder`}`
       : u.task?.kind === 'station' && goal ? `zieht als Besatzung nach ${cityAt(game, u.goto!)?.name ?? ''}, noch ${rounds(roundsUntil(u, goal))}`
       : u.task ? 'erkundet von selbst'
       : u.work ? `${WORKS[u.work.kind].name}, noch ${rounds(u.work.left)}`
@@ -325,10 +327,13 @@ export async function startApp(): Promise<void> {
       : u.resting ? (UNITS[u.type].civil ? 'schläft' : isWater(game.map.tiles[u.pos]!) ? 'liegt vor Anker' : needsEscort(u.type) && cityAt(game, u.pos) ? 'bewacht die Stadt' : 'verschanzt')
       : u.skipped ? 'setzt diese Runde aus'
       : `Bewegung ${decimal(u.moves)} von ${fullMoves(game, u, u.pos)}`;
+  }
+
+  function describeUnit(u: Unit): { title: string; text: string } {
     const city = cityAt(game, u.pos);
     const lane = game.routes.find((r) => escortOf(game, r)?.id === u.id);
     const place = city ? city.name : lane ? `sichert Handelsweg, +${ESCORT_GOLD} Gold` : describeTile(u.pos).title;
-    return { title: `${UNITS[u.type].name}${u.hp < 100 ? `, ${u.hp} Leben` : ''}`, text: `${status} · ${place}` };
+    return { title: `${UNITS[u.type].name}${u.hp < 100 ? `, ${u.hp} Leben` : ''}`, text: `${unitStatus(u)} · ${place}` };
   }
 
   function describeCity(city: City): { title: string; text: string } {
@@ -954,6 +959,16 @@ export async function startApp(): Promise<void> {
     });
   }
 
+  /** Liste aller Einheiten. Zur gewählten springt die Karte immer, damit man sie sofort sieht. */
+  function openUnits(): void {
+    if (animating) return;
+    hints.finish('einheiten');
+    showUnits(game, PLAYER, unitId, unitStatus, (u) => {
+      select({ unit: u });
+      flyTo(u.pos);
+    });
+  }
+
   function openBases(u: Unit): void {
     chooseBase(game, u, (target) => void execute({ type: 'moveUnit', unitId: u.id, target }));
   }
@@ -1126,6 +1141,7 @@ export async function startApp(): Promise<void> {
     labelToggles();
     refresh();
   });
+  click('units-find', openUnits);
   click('overview-toggle', () => {
     setSetting('uebersicht', getSetting('uebersicht') === 'aus' ? 'an' : 'aus');
     updateInsets();
@@ -1167,6 +1183,7 @@ export async function startApp(): Promise<void> {
     dialog('help').showModal();
   });
   fromMenu('peoples-open', openPeoples);
+  fromMenu('units-open', openUnits);
   fromMenu('spies-open', () => showSpies(game, PLAYER, spyActions));
   fromMenu('new-game', () => {
     if (game.outcome || game.turn === 1) chooseNewGame();
@@ -1196,8 +1213,9 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Flugzeuge: Mit „Luftfahrt“ baust du in Städten mit Flughafen Jäger und Bomber. Sie greifen über Berge und Meer hinweg an und kehren zurück.',
-      'Jäger fangen feindliche Flugzeuge in ihrer Nähe von selbst ab.',
+      'Einheiten finden: Der neue Knopf mit der Liste links oben zeigt alle deine Einheiten. Tippe auf eine, dann springt die Karte zu ihr.',
+      ...(Number(getSetting('neues')) >= 14 ? [] : ['Flugzeuge: Mit „Luftfahrt“ baust du in Städten mit Flughafen Jäger und Bomber. Sie greifen über Berge und Meer hinweg an und kehren zurück.',
+      'Jäger fangen feindliche Flugzeuge in ihrer Nähe von selbst ab.']),
       ...(Number(getSetting('neues')) >= 13 ? [] : ['Zwei neue Zeitalter: Bei einer neuen Partie wählst du „Episch“. Sie führt über Moderne und Raumfahrtzeitalter bis zur Mondlandung.',
       'Besatzung: In der Stadtansicht wählst du jetzt aus, welche Kampfeinheit die Stadt bewacht.']),
       ...(Number(getSetting('neues')) >= 12 ? [] : ['Pioniere: Mit der neuen Technologie „Straßenbau“ bilden deine Städte Pioniere aus. Tippe auf ein Ziel, und sie bauen die ganze Straße dorthin. Auf Straßen kommen alle doppelt so weit.',
