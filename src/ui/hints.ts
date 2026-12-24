@@ -108,7 +108,7 @@ export const HINTS: Hint[] = [
   {
     id: 'umrunden', button: 'Welt umrunden', learned: ['circle'],
     text: 'Die Welt ist rund. Das erste Volk, dessen Schiff sie umrundet, bekommt Gold und schnellere Schiffe. Mit „Welt umrunden“ fährt es von selbst.',
-    when: (c) => ready(c.unit) && isShip(c.unit.type) && !c.pending && !c.targets && !wars(c) && voyageObstacle(c.game, c.unit) === null,
+    when: (c) => ready(c.unit) && isShip(c.unit.type) && !c.pending && !c.targets && !wars(c) && !cargoOf(c.game, c.unit).length && voyageObstacle(c.game, c.unit) === null,
   },
   {
     id: 'schiff',

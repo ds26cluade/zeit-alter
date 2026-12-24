@@ -326,6 +326,11 @@ Rundenende an Bewegung verfällt, deshalb lohnt sich auch ein Umweg über eine S
 Industriezeitalter und haben 220 Runden, epische umfassen alle sieben Zeitalter und 300 Runden. Die Länge wählt man bei
 einer neuen Partie, die allererste ist immer kurz.
 
+**Jahreszahl:** Die Geschichte beginnt 4000 v. Chr. Je Runde vergehen erst 80 Jahre, ab Runde 41 noch 40, ab 71 noch 25, ab
+111 noch 10, ab 141 noch 5 und ab Runde 181 (dem Jahr 1900) eines. Die Stufen folgen den Runden, in denen in Testpartien
+aller Längen die ersten Völker ein neues Zeitalter erreichten. Das Jahr ist reine Anzeige und ändert keine Regel. Es steht
+oben rechts über der Runde, dazu im Menü, bei den Spielständen und am Ende der Partie.
+
 In simulierten Partien mit vier gleich starken Computervölkern, je zur Hälfte auf Festland und Inseln, gewannen:
 
 | Länge | Partien | Ägypten | Rom | Kelten | Griechenland | Ende im Schnitt |
@@ -446,7 +451,7 @@ Jede Stadt hat eine Zufriedenheit. Sie ergibt sich jede Runde neu aus der Lage, 
 
 ```
 ┌─────────────────────────┐
-│ ● 42 (+5)  ⚗ 12  Rd. 37 │  Gold, Forschung, Runde
+│ ● 42 (+5)  ⚗ 12  1400  │  Gold, Forschung, Jahr (darunter die Runde)
 ├─────────────────────────┤
 │                         │
 │                         │

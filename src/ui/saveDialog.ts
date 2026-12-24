@@ -3,6 +3,7 @@ import type { GameState } from '../engine/state';
 import { parseSave } from '../engine/validate';
 import { MANUAL_SLOTS, exportSave, listSaves, saveSlot } from '../storage/saves';
 import { $, ask, button, dialog, el } from './dom';
+import { yearName } from './format';
 
 const MAX_FILE = 5_000_000;
 
@@ -30,7 +31,7 @@ export function setupSaves(game: () => GameState, load: (state: GameState) => vo
         const save = saves.find((s) => s.slot === slot);
         const box = el('div', '', 'slot');
         const when = save && new Date(save.savedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
-        box.append(el('p', save ? `Platz ${slot}: ${CIVS[save.state.players[0]!.civ].name}, Runde ${save.state.turn}, ${when}` : `Platz ${slot}: leer`));
+        box.append(el('p', save ? `Platz ${slot}: ${CIVS[save.state.players[0]!.civ].name}, ${yearName(save.state.turn)}, Runde ${save.state.turn}, ${when}` : `Platz ${slot}: leer`));
         const row = el('div', '', 'pair');
         row.append(
           button('Hier speichern', () => {

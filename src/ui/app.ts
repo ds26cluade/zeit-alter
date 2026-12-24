@@ -41,7 +41,7 @@ import { loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
 import { chooseBase, chooseBuild, chooseGuard, chooseHangar, chooseResearch, chooseRoad, chooseRoute, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
-import { decimal, people, rounds, signed } from './format';
+import { decimal, people, rounds, signed, yearName } from './format';
 import { attachGestures } from './gestures';
 import { Hints } from './hints';
 import { Overview } from './overview';
@@ -68,7 +68,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '21';
+const NEWS = '22';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -472,7 +472,7 @@ export async function startApp(): Promise<void> {
     if (canExplore(u) && free && suggestScouting(game, u) !== null) {
       out.push(button('Erkunden', command('explore'), { className: 'strong', sub: 'zieht selbst los' }));
     }
-    const voyage = isShip(u.type) && free && !game.units.some((x) => x.owner === PLAYER && x.task?.kind === 'circle') ? voyagePath(game, u) : null;
+    const voyage = isShip(u.type) && free && !cargoOf(game, u).length && !game.units.some((x) => x.owner === PLAYER && x.task?.kind === 'circle') ? voyagePath(game, u) : null;
     if (voyage) {
       out.push(button('Welt umrunden', command('circle'), { className: 'wide', sub: `Belohnung ${VOYAGE_GOLD} Gold, noch ${rounds(roundsUntil(u, voyage.at(-1)!))}` }));
     }
@@ -577,6 +577,7 @@ export async function startApp(): Promise<void> {
     const player = game.players[PLAYER]!;
     const income = playerIncome(game, PLAYER);
     $('turn').textContent = String(game.turn);
+    $('year').textContent = yearName(game.turn);
     $('gold').textContent = String(player.gold);
     $('income').textContent = signed(income.gold);
     $('science').textContent = String(income.science);
@@ -1172,15 +1173,17 @@ export async function startApp(): Promise<void> {
     const won = winner === PLAYER;
     const solo = game.players.length === 1;
     const they = `Die ${peopleOf(game, winner)}`;
+    const when = `im Jahr ${yearName(game.turn)} (Runde ${game.turn})`;
+    const end = `im Jahr ${yearName(game.turn)} nach ${lastTurn(game)} Runden`;
     const [title, text] = {
-      science: won ? ['Sieg durch Wissenschaft!', `Du hast die ${goalName()} in Runde ${game.turn} vollendet.`]
-        : ['Niederlage', `${they} haben in Runde ${game.turn} die ${goalName()} vollendet.`],
-      conquest: won ? ['Sieg durch Eroberung!', `In Runde ${game.turn} gehören dir alle Hauptstädte.`]
-        : ['Niederlage', `${they} haben in Runde ${game.turn} alle Hauptstädte erobert.`],
-      eliminated: ['Niederlage', `${they} haben in Runde ${game.turn} deine letzte Stadt erobert.`],
-      time: solo ? ['Die Zeit ist um', `So steht dein Reich nach ${lastTurn(game)} Runden da.`]
-        : won ? ['Sieg nach Punkten!', `Nach ${lastTurn(game)} Runden ist dein Reich das größte.`]
-        : ['Niederlage nach Punkten', `${they} haben nach ${lastTurn(game)} Runden das größte Reich.`],
+      science: won ? ['Sieg durch Wissenschaft!', `Du hast die ${goalName()} ${when} vollendet.`]
+        : ['Niederlage', `${they} haben ${when} die ${goalName()} vollendet.`],
+      conquest: won ? ['Sieg durch Eroberung!', `Im Jahr ${yearName(game.turn)}, in Runde ${game.turn}, gehören dir alle Hauptstädte.`]
+        : ['Niederlage', `${they} haben ${when} alle Hauptstädte erobert.`],
+      eliminated: ['Niederlage', `${they} haben ${when} deine letzte Stadt erobert.`],
+      time: solo ? ['Die Zeit ist um', `So steht dein Reich ${end} da.`]
+        : won ? ['Sieg nach Punkten!', `Dein Reich ist ${end} das größte.`]
+        : ['Niederlage nach Punkten', `${they} haben ${end} das größte Reich.`],
     }[reason] as [string, string];
     $('result-title').textContent = title;
     $('result-text').textContent = text;
@@ -1267,7 +1270,7 @@ export async function startApp(): Promise<void> {
   });
   click('menu-open', () => {
     if (animating) return;
-    $('standing').textContent = `Runde ${game.turn} von ${lastTurn(game)} · ${score(game, PLAYER).total} Punkte · ${WORLDS[game.world].name}, ${LENGTHS[game.length].name.toLowerCase()} · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
+    $('standing').textContent = `${yearName(game.turn)} · Runde ${game.turn} von ${lastTurn(game)} · ${score(game, PLAYER).total} Punkte · ${WORLDS[game.world].name}, ${LENGTHS[game.length].name.toLowerCase()} · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
     labelToggles();
     $('spies-open').hidden = !!game.outcome || !spiesOf(game, PLAYER).length;
     $('seed').textContent = String(game.seed);
@@ -1315,7 +1318,8 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Standort: Neben dem Namen der gewählten Einheit bringt dich ein neuer Knopf auf der Karte direkt zu ihr.',
+      'Jahreszahl: Oben rechts siehst du jetzt, in welchem Jahr dein Reich gerade lebt. Die Geschichte beginnt 4000 v. Chr.',
+      ...(Number(getSetting('neues')) >= 21 ? [] : ['Standort: Neben dem Namen der gewählten Einheit bringt dich ein neuer Knopf auf der Karte direkt zu ihr.']),
       ...(Number(getSetting('neues')) >= 20 ? [] : ['Weltumrundung: Das erste Volk, dessen Schiff einmal ganz herumfährt, bekommt 100 Gold, und alle seine Schiffe ziehen von da an ein Feld weiter. Wähle ein Schiff und tippe auf „Welt umrunden“.']),
       ...(Number(getSetting('neues')) >= 19 ? [] : ['Die Welt ist rund: Links und rechts hört die Karte nicht mehr auf. Du kannst endlos weiterschieben, und deine Schiffe können die Welt umrunden. Das gilt auch in deiner laufenden Partie.']),
       ...(Number(getSetting('neues')) >= 18 ? [] : ['Eisenbahn und Autobahn: In langen und epischen Partien bauen Pioniere ab „Eisenbahn“ Schienen, auf denen alle dreimal so weit kommen. In epischen Partien folgt ab „Verbrennungsmotor“ die Autobahn mit vierfachem Tempo.']),

@@ -36,12 +36,14 @@ body {
   white-space: nowrap;
 }
 #top b { color: #fff; font-variant-numeric: tabular-nums; }
-#top small { font-size: 14px; font-variant-numeric: tabular-nums; }
+#top small { font-size: 12px; font-variant-numeric: tabular-nums; }
 #top .stat { display: flex; align-items: center; gap: 5px; }
 #top button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: inherit; font-weight: 400; }
 #top #research-open { min-width: 0; margin-left: 6px; }
 #research { overflow: hidden; text-overflow: ellipsis; }
-#top .round { align-self: stretch; margin-left: auto; padding: 0 8px; touch-action: manipulation; }
+#top .lines { display: grid; align-content: center; min-width: 0; line-height: 1.2; text-align: left; }
+#top .lines b { font-size: 15px; }
+#top .round { flex: none; gap: 0; align-self: stretch; margin-left: auto; padding: 0 6px; text-align: right; touch-action: manipulation; }
 #top #menu-open { flex: none; display: grid; place-items: center; width: 46px; color: #fff; }
 #top svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #top .stat svg { width: 16px; height: 16px; stroke-width: 1.6; }
@@ -69,6 +71,8 @@ button:focus-visible { outline: 3px solid #1a73c7; outline-offset: 2px; }
   position: fixed;
   inset: auto 0 0;
   display: grid;
+  /* Lange Texte werden gekürzt, statt die Leiste über den Rand zu schieben. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 12px calc(16px + var(--right)) calc(12px + var(--bottom)) calc(16px + var(--left));
   background: var(--paper);
@@ -77,7 +81,7 @@ button:focus-visible { outline: 3px solid #1a73c7; outline-offset: 2px; }
 #info { min-height: 46px; }
 #info h1 { font-size: 17px; line-height: 1.35; }
 #info p { color: var(--muted); font-size: 15px; line-height: 1.35; }
-#info h1, #info p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#info h1, #info p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 #info { flex: 1; min-width: 0; }
 #heading { display: flex; align-items: flex-start; gap: 10px; }
 #locate { display: grid; flex: none; justify-items: center; align-content: center; width: 66px; min-height: 46px; padding: 2px 0; font-size: 13px; font-weight: 600; line-height: 1.1; }
@@ -257,5 +261,8 @@ dialog .fine { color: var(--muted); font-size: 14px; }
   #toast { transition: none; }
 }
 @media (max-width: 350px) {
+  #top { gap: 0; padding-left: calc(10px + var(--left)); }
+  #top #research-open { margin-left: 4px; padding: 0 4px; }
+  #top .round { padding: 0 2px; }
   #setup-civs button { gap: 5px; padding: 6px; font-size: 14px; }
 }
