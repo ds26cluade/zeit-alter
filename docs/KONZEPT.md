@@ -470,6 +470,8 @@ Jede Stadt hat eine Zufriedenheit. Sie ergibt sich jede Runde neu aus der Lage, 
   Wahl bleibt gespeichert. In der Stadtansicht verschwindet sie, damit sie keine Felder verdeckt. Unbekanntes bleibt grau.
 - **Einheiten finden:** Der Listenknopf darunter und ein Menüpunkt öffnen alle eigenen Einheiten, geordnet nach zivilen,
   Kampfeinheiten, Schiffen und Flugzeugen, mit Aufgabe und Ort. Ein Tipp wählt die Einheit aus und springt zu ihr.
+- **Standort:** Neben dem Namen der gewählten Einheit bringt ein Knopf die Karte zu ihr zurück, auch aus der Gesamtansicht
+  und während ein Ziel vorgemerkt ist. Vorgemerkte Befehle bleiben dabei bestehen.
 - Bedienflächen sind mindestens 44 × 44 Punkt groß, Aussparung und Home-Balken bleiben frei.
 - Hochformat ist die Hauptansicht, Querformat funktioniert ebenfalls.
 - Völker unterscheiden sich durch Farbe **und** Symbol, damit Farbsehschwäche kein Hindernis ist.

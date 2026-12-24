@@ -76,6 +76,15 @@ export class Camera {
     return { x: p.x - (f.x + f.width / 2) / this.zoom, y: p.y - (f.y + f.height / 2) / this.zoom };
   }
 
+  /** Wie `centered`, auf kleinen Bildschirmen aber so weit nach unten gerückt, dass die Übersicht nichts verdeckt. */
+  inView(p: { x: number; y: number }) {
+    const f = this.free;
+    const middle = f.y + f.height / 2;
+    const clear = f.x + f.width / 2 < this.cover.x + 30 ? Math.min(this.cover.y + 46, f.y + f.height - 46) : 0;
+    const { x, y } = this.centered(p);
+    return { x, y: y - Math.max(0, clear - middle) / this.zoom };
+  }
+
   centerOn(p: { x: number; y: number }): void {
     Object.assign(this, this.centered(p));
     this.clamp();

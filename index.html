@@ -49,9 +49,15 @@
     </aside>
 
     <section id="panel" aria-label="Auswahl">
-      <div id="info" aria-live="polite">
-        <h1 id="info-title"></h1>
-        <p id="info-text"></p>
+      <div id="heading">
+        <div id="info" aria-live="polite">
+          <h1 id="info-title"></h1>
+          <p id="info-text"></p>
+        </div>
+        <button id="locate" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s-7-6.6-7-12a7 7 0 0 1 14 0c0 5.4-7 12-7 12z" /><circle cx="12" cy="9.5" r="2.4" /></svg>
+          Standort
+        </button>
       </div>
       <dl id="yields" hidden></dl>
       <div id="actions"></div>
@@ -177,7 +183,7 @@
         <li><b>Eisenbahn und Autobahn:</b> In langen und epischen Partien bauen Pioniere ab „Eisenbahn“ Schienen für dreifaches Tempo, in epischen ab „Verbrennungsmotor“ Autobahnen für vierfaches. Eine Autobahn dauert zwei Runden je Feld, alles andere eine. Tippe auf ein Ziel und wähle, oder lass das Netz mit „Straßen bauen“ von selbst umrüsten. Im Gebiet eines Kriegsgegners sind beide nur so schnell wie eine Straße. Auf Straßen kommen alle Einheiten doppelt so weit.</li>
         <li><b>Erkunden:</b> Kundschafter und Pioniere decken die Karte auf Wunsch von selbst auf.</li>
         <li><b>Karte:</b> mit einem Finger schieben, mit zwei Fingern zoomen. Die Welt ist rund: Links und rechts geht es immer weiter, nur an den Polen oben und unten ist Schluss. Die kleine Übersicht links oben zeigt die ganze Welt, tippe hinein, um dorthin zu springen. Der Knopf daneben blendet sie aus und wieder ein.</li>
-        <li><b>Einheiten finden:</b> Der Knopf mit der Liste links oben zeigt alle deine Einheiten, was sie gerade tun und wo sie sind. Tippe auf eine, dann springt die Karte zu ihr. Die Liste steht auch im Menü.</li>
+        <li><b>Einheiten finden:</b> Der Knopf mit der Liste links oben zeigt alle deine Einheiten, was sie gerade tun und wo sie sind. Tippe auf eine, dann springt die Karte zu ihr. Mit „Standort“ neben dem Namen der gewählten Einheit kommst du jederzeit zu ihr zurück. Die Liste steht auch im Menü.</li>
       </ul>
       <p id="solo" hidden>
         <b>Deine laufende Partie</b> stammt aus der vorigen Fassung und geht ohne Gegner weiter. Computervölker gibt es, sobald du im Menü eine neue Partie beginnst.

@@ -61,3 +61,16 @@ test('ganz herausgezoomt ist kein Ort doppelt zu sehen', () => {
     expect(camera.zoom).toBeLessThanOrEqual(camera.maxZoom);
   }
 });
+
+test('springt die Karte zu einer Einheit, liegt sie nie unter der Übersicht', () => {
+  const p = toPixel(map, 13 * 40 + 20, HEX);
+  for (const [height, bottom] of [[568, 340], [844, 440]] as const) {
+    const camera = new Camera(map);
+    Object.assign(camera, { width: 320, height, insets: { top: 44, right: 0, bottom, left: 0 }, cover: { x: 180, y: 122 } });
+    Object.assign(camera, camera.inView(p));
+    const y = p.y - camera.y;
+    expect(p.x - camera.x).toBeCloseTo(160, 3);
+    expect(y).toBeGreaterThanOrEqual(122 + 46);
+    expect(y).toBeLessThanOrEqual(height - bottom - 46);
+  }
+});

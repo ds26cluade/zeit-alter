@@ -64,9 +64,11 @@ const STEP_MS = 170;
 /** Fremde Schritte laufen schneller, damit die Züge der Gegner nicht aufhalten. */
 const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
+/** Unter diesem Maßstab sind einzelne Felder zu klein, um dort Befehle zu geben. */
+const CLOSE = 0.6;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '20';
+const NEWS = '21';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -270,12 +272,13 @@ export async function startApp(): Promise<void> {
   function flyTo(tile: number): void {
     cancelAnimationFrame(cameraFlight);
     if (reducedMotion.matches) {
-      camera.centerOn(at(tile));
+      Object.assign(camera, camera.inView(at(tile)));
+      camera.clamp();
       redraw();
       return;
     }
     const from = { x: camera.x, y: camera.y };
-    const to = camera.centered(at(tile));
+    const to = camera.inView(at(tile));
     const begin = performance.now();
     const tick = (t: number) => {
       const k = Math.min(1, Math.max(0, (t - begin) / 260));
@@ -287,6 +290,18 @@ export async function startApp(): Promise<void> {
       if (k < 1) cameraFlight = requestAnimationFrame(tick);
     };
     cameraFlight = requestAnimationFrame(tick);
+  }
+
+  /** Springt zu der Einheit, um deren Befehle es gerade geht. Aus der Gesamtansicht geht es wieder näher heran. */
+  function locate(): void {
+    const unit = unitById(unitId ?? mover?.unitId ?? null);
+    if (!unit) return;
+    gestures?.stop();
+    if (camera.zoom < CLOSE) {
+      camera.zoom = Math.max(1, camera.minZoom);
+      camera.centerOn(at(unit.pos));
+    }
+    flyTo(unit.pos);
   }
 
   // ---------- Auswahl ----------
@@ -585,6 +600,9 @@ export async function startApp(): Promise<void> {
     else if (infoTile !== null) info = foreign ?? describeTile(infoTile);
     $('info-title').textContent = info.title;
     $('info-text').textContent = info.text;
+    const commanded = unit ?? (mover && unitById(mover.unitId));
+    $('locate').hidden = !commanded;
+    if (commanded) $('locate').setAttribute('aria-label', `Standort: Karte zu ${UNITS[commanded.type].name} bewegen`);
     renderYields(city);
 
     const actions: HTMLElement[] = [];
@@ -1225,6 +1243,7 @@ export async function startApp(): Promise<void> {
     refresh();
   });
   click('units-find', openUnits);
+  click('locate', locate);
   click('overview-toggle', () => {
     setSetting('uebersicht', getSetting('uebersicht') === 'aus' ? 'an' : 'aus');
     updateInsets();
@@ -1296,7 +1315,8 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Weltumrundung: Das erste Volk, dessen Schiff einmal ganz herumfährt, bekommt 100 Gold, und alle seine Schiffe ziehen von da an ein Feld weiter. Wähle ein Schiff und tippe auf „Welt umrunden“.',
+      'Standort: Neben dem Namen der gewählten Einheit bringt dich ein neuer Knopf auf der Karte direkt zu ihr.',
+      ...(Number(getSetting('neues')) >= 20 ? [] : ['Weltumrundung: Das erste Volk, dessen Schiff einmal ganz herumfährt, bekommt 100 Gold, und alle seine Schiffe ziehen von da an ein Feld weiter. Wähle ein Schiff und tippe auf „Welt umrunden“.']),
       ...(Number(getSetting('neues')) >= 19 ? [] : ['Die Welt ist rund: Links und rechts hört die Karte nicht mehr auf. Du kannst endlos weiterschieben, und deine Schiffe können die Welt umrunden. Das gilt auch in deiner laufenden Partie.']),
       ...(Number(getSetting('neues')) >= 18 ? [] : ['Eisenbahn und Autobahn: In langen und epischen Partien bauen Pioniere ab „Eisenbahn“ Schienen, auf denen alle dreimal so weit kommen. In epischen Partien folgt ab „Verbrennungsmotor“ die Autobahn mit vierfachem Tempo.']),
       ...(Number(getSetting('neues')) >= 17 ? [] : ['Straßen für Truppen: Pioniere verbinden nicht nur Städte, sie bauen auch Straßen bis an die Grenzen und Abkürzungen. „Straßenplan“ zeigt ihre Vorschläge.',

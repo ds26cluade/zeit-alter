@@ -78,7 +78,11 @@ button:focus-visible { outline: 3px solid #1a73c7; outline-offset: 2px; }
 #info h1 { font-size: 17px; line-height: 1.35; }
 #info p { color: var(--muted); font-size: 15px; line-height: 1.35; }
 #info h1, #info p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#info { min-width: 0; }
+#info { flex: 1; min-width: 0; }
+#heading { display: flex; align-items: flex-start; gap: 10px; }
+#locate { display: grid; flex: none; justify-items: center; align-content: center; width: 66px; min-height: 46px; padding: 2px 0; font-size: 13px; font-weight: 600; line-height: 1.1; }
+#locate[hidden] { display: none; }
+#locate svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 #yields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 #yields div { display: grid; }
 #yields dt { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; }
