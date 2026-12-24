@@ -1,6 +1,6 @@
 import { UNITS } from '../data/units';
 import { neighbors } from './hex';
-import { boardingTiles, cargoOf, crossesShore, fullMoves, isWater, needsEscort } from './sea';
+import { boardingTiles, cargoOf, crossesShore, fullMoves, isShip, isWater, needsEscort } from './sea';
 import { SLOTS, STEP_PARTS, atWar, roundMoves, slotOf, stepCost, tileOwner } from './state';
 import type { GameState, Unit } from './state';
 import { visibleTiles } from './visibility';
@@ -10,7 +10,7 @@ import { visibleTiles } from './visibility';
  * damit die Wegsuche nichts über verdecktes Gelände verrät. Mit `escorted = false` bleibt die
  * Geleitpflicht außer Acht, um Wege zu planen, für die erst noch ein Schiff kommen muss.
  */
-function knownCosts(state: GameState, unit: Unit, onlyKnown = false, escorted = true): (from: number, to: number) => number | null {
+export function knownCosts(state: GameState, unit: Unit, onlyKnown = false, escorted = true): (from: number, to: number) => number | null {
   const { explored } = state.players[unit.owner]!;
   const visible = visibleTiles(state, unit.owner);
   const blocked = new Set<number>();
@@ -132,7 +132,7 @@ export function findPath(state: GameState, unit: Unit, target: number, escorted 
       if (time[i] !== now) continue;
       let round = now;
       let left = (ROUND - (now % ROUND)) % ROUND;
-      if (left === 0) left = parts(explored[i] ? fullMoves(state, unit, i) : UNITS[unit.type].moves);
+      if (left === 0) left = parts(explored[i] || isShip(unit.type) ? fullMoves(state, unit, i) : UNITS[unit.type].moves);
       else round = now - (now % ROUND);
       for (const n of neighbors(map, i)) {
         const c = cost(i, n);

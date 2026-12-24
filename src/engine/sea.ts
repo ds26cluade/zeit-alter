@@ -55,7 +55,9 @@ export const crossesShore = (map: GameMap, type: UnitTypeId, from: number, to: n
 
 /** Volle Bewegungspunkte der Einheit, wenn sie eine Runde auf dem Feld beginnt. */
 export function fullMoves(state: GameState, u: Pick<Unit, 'type' | 'owner'>, tile: number): number {
-  if (isShip(u.type) || !isWater(state.map.tiles[tile]!)) return UNITS[u.type].moves;
+  // Wer als Erster die Welt umrundet hat, segelt schneller.
+  if (isShip(u.type)) return UNITS[u.type].moves + (state.circled?.player === u.owner ? 1 : 0);
+  if (!isWater(state.map.tiles[tile]!)) return UNITS[u.type].moves;
   return SEA_MOVES + (state.players[u.owner]!.techs.includes('navigation') ? 1 : 0);
 }
 

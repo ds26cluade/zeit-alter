@@ -53,8 +53,8 @@ export interface Unit {
   work: { kind: WorkId; left: number } | null;
   /** Arbeiter sucht sich seine Aufträge selbst, ein Pionier verbindet die eigenen Städte. */
   auto: boolean;
-  /** Auftrag über mehrere Runden: eine Straße bauen, die Karte erkunden oder in eine Stadt ziehen und sie bewachen. */
-  task?: { kind: 'road'; from: number; to: number; direct?: true; way?: WayId } | { kind: 'explore' } | { kind: 'station' };
+  /** Auftrag über mehrere Runden: eine Straße bauen, die Karte erkunden, in eine Stadt ziehen und sie bewachen oder die Welt umrunden. */
+  task?: { kind: 'road'; from: number; to: number; direct?: true; way?: WayId } | { kind: 'explore' } | { kind: 'station' } | { kind: 'circle' };
   xp: number;
   promotions: PromotionId[];
   /** Runden in Verschanzung, höchstens 2. */
@@ -63,6 +63,8 @@ export interface Unit {
   acted: boolean;
   /** Jäger, der in dieser Runde schon einen Angriff abgefangen hat. */
   flown?: true;
+  /** Schiffe: Spalten, um die es weiter nach Osten (oder negativ nach Westen) gekommen ist, solange die Welt nicht umrundet ist. */
+  lap?: number;
 }
 
 export type PromotionId = 'attack' | 'defense' | 'healing';
@@ -180,6 +182,8 @@ export interface GameState {
   routes: Route[];
   spies: Spy[];
   nextId: number;
+  /** Volk, das als erstes die Welt umrundet hat. */
+  circled?: { player: number; turn: number };
   outcome: Outcome | null;
 }
 

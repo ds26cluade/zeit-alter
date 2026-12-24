@@ -55,8 +55,8 @@ const isState = shape({
   units: list(shape({
     id: num, type: key(UNITS), owner: index, pos: tile, hp: num, moves: nonNegative, goto: orNull(tile),
     skipped: bool, resting: bool, auto: bool, work: orNull(shape({ kind: key(WORKS), left: num })),
-    task: optional((v) => (isObj(v) && v.kind === 'road' ? shape({ kind: key({ road: 1 }), from: tile, to: tile, direct: optional((d) => d === true), way: optional(key(SPEED)) }) : shape({ kind: key({ explore: 1, station: 1 }) }))(v)),
-    xp: nonNegative, dug: nonNegative, acted: bool, flown: optional(bool), promotions: unique(key({ attack: 1, defense: 1, healing: 1 })),
+    task: optional((v) => (isObj(v) && v.kind === 'road' ? shape({ kind: key({ road: 1 }), from: tile, to: tile, direct: optional((d) => d === true), way: optional(key(SPEED)) }) : shape({ kind: key({ explore: 1, station: 1, circle: 1 }) }))(v)),
+    xp: nonNegative, dug: nonNegative, acted: bool, flown: optional(bool), lap: optional(num), promotions: unique(key({ attack: 1, defense: 1, healing: 1 })),
   })),
   cities: list(shape({
     id: num, owner: index, name: text, pos: tile, food: nonNegative, production: nonNegative, border: num, claimed: nonNegative,
@@ -66,6 +66,7 @@ const isState = shape({
   })),
   routes: list(shape({ city: num, to: num, path: list(tile), raided: bool })),
   spies: list(shape({ id: num, owner: index, city: orNull(num), mission: orNull(key(MISSIONS)), arrived: bool, left: nonNegative })),
+  circled: optional(shape({ player: index, turn: num })),
   outcome: orNull(shape({ reason: key({ science: 1, time: 1, conquest: 1, eliminated: 1 }), player: index })),
 });
 
@@ -127,7 +128,7 @@ export function restore(raw: unknown): GameState | null {
     && state.offers.every((o) => o < n)
     && state.relations.length === (n * (n - 1)) / 2
     && state.relations.every((r) => r.a < r.b && r.b < n)
-    && (state.outcome?.player ?? 0) < n;
+    && (state.outcome?.player ?? 0) < n && (state.circled?.player ?? 0) < n;
   if (!consistent) return null;
   // Große Städte aus älteren Partien sollen nicht über Nacht in Unruhe geraten.
   if (isObj(raw) && (raw.version as number) < 8) for (const c of state.cities) c.grace = Math.max(0, -mood(state, c));

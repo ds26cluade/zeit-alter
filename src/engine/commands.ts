@@ -14,6 +14,7 @@ import type { GameEvent } from './events';
 import { withinRange } from './hex';
 import { findPath } from './path';
 import { canResearch } from './research';
+import { voyageObstacle } from './voyage';
 import { canExplore, runOrders, suggestScouting } from './orders';
 import { nextRoad, roadObstacle } from './roads';
 import type { Road } from './roads';
@@ -45,6 +46,8 @@ type UnitCommand =
   /** Baut von hier oder von `from` bis zum Ziel eine Straße, Eisenbahn oder Autobahn. */
   | { type: 'buildRoad'; unitId: number; target: number; from?: number; direct?: true; way?: WayId }
   | { type: 'explore'; unitId: number }
+  /** Schiff fährt von selbst einmal um die Welt. */
+  | { type: 'circle'; unitId: number }
   /** Zieht in eine eigene Stadt und verschanzt sich dort als Besatzung. */
   | { type: 'station'; unitId: number; target: number }
   /** Greift ein Feld an und zieht vorher in Reichweite. */
@@ -249,6 +252,14 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       unit.task = { kind: 'explore' };
       runOrders(state, unit, events);
       return null;
+    case 'circle': {
+      const obstacle = voyageObstacle(state, unit);
+      if (obstacle) return obstacle;
+      clearOrders(unit);
+      unit.task = { kind: 'circle' };
+      runOrders(state, unit, events);
+      return null;
+    }
   }
 }
 

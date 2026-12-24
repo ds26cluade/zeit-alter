@@ -9,6 +9,7 @@ import { openPromotions } from '../engine/combat';
 import { canSail, cargoOf, isShip, isWater, needsEscort } from '../engine/sea';
 import type { Command } from '../engine/commands';
 import { ROUTE_COST } from '../engine/trade';
+import { voyageObstacle } from '../engine/voyage';
 import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import type { City, GameState, Unit } from '../engine/state';
 import { getSetting, setSetting } from './settings';
@@ -103,6 +104,11 @@ export const HINTS: Hint[] = [
     id: 'anbord',
     text: 'Das Schiff nimmt alle an Bord mit. Fahre an die Küste und tippe dann auf ein Landfeld daneben: Alle gehen zusammen an Land.',
     when: (c) => !!c.unit && cargoOf(c.game, c.unit).length > 0,
+  },
+  {
+    id: 'umrunden', button: 'Welt umrunden', learned: ['circle'],
+    text: 'Die Welt ist rund. Das erste Volk, dessen Schiff sie umrundet, bekommt Gold und schnellere Schiffe. Mit „Welt umrunden“ fährt es von selbst.',
+    when: (c) => ready(c.unit) && isShip(c.unit.type) && !c.pending && !c.targets && !wars(c) && voyageObstacle(c.game, c.unit) === null,
   },
   {
     id: 'schiff',

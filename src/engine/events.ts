@@ -25,6 +25,8 @@ export type GameEvent =
   | { type: 'roadsDone'; unitId: number; owner: number }
   /** Es gibt nichts Erreichbares mehr zu entdecken. */
   | { type: 'explored'; unitId: number; owner: number }
+  /** Ein Schiff dieses Volkes hat als erstes die Welt umrundet. */
+  | { type: 'worldCircled'; owner: number; unitId: number }
   | { type: 'goalStarted'; player: number; cityId: number }
   /** Angriff einer Einheit oder Stadt. Die Lebenspunkte gelten nach dem Kampf. */
   | {

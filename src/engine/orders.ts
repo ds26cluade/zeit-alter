@@ -7,6 +7,7 @@ import { needsEscort } from './sea';
 import { possibleWorks } from './state';
 import type { City, GameState, Unit } from './state';
 import { march } from './units';
+import { voyagePath } from './voyage';
 import { flee, runWorker, startWork } from './worker';
 
 /** Einheiten, die von selbst erkunden können. */
@@ -41,9 +42,10 @@ export function guards(state: GameState, city: City): { unit: Unit; rounds: numb
     .sort((a, b) => a.rounds - b.rounds || a.unit.id - b.unit.id);
 }
 
-/** Setzt laufende Aufträge fort: automatische Arbeiter, Straßenbau und Erkundung. */
+/** Setzt laufende Aufträge fort: automatische Arbeiter, Straßenbau, Erkundung und Weltumrundung. */
 export function runOrders(state: GameState, unit: Unit, events: GameEvent[]): void {
   if (unit.task?.kind === 'explore') explore(state, unit, events);
+  else if (unit.task?.kind === 'circle') circle(state, unit, events);
   else if (unit.type === 'pioneer') pave(state, unit, events);
   else runWorker(state, unit, events);
 }
@@ -61,6 +63,23 @@ function explore(state: GameState, unit: Unit, events: GameEvent[]): void {
     march(state, unit, events);
     unit.goto = null;
     // Ein Feind oder ein versperrter Weg beendet die Erkundung, dann entscheidet der Spieler.
+    if (events.slice(before).some((e) => e.type === 'orderBlocked')) delete unit.task;
+  }
+}
+
+/** Weltumrundung: Feld für Feld weiter, denn unterwegs taucht neues Land auf. */
+function circle(state: GameState, unit: Unit, events: GameEvent[]): void {
+  while (unit.moves > 0 && unit.task) {
+    const next = voyagePath(state, unit)?.[0]?.tile;
+    if (next === undefined) {
+      delete unit.task;
+      events.push({ type: 'orderBlocked', unitId: unit.id, owner: unit.owner, reason: 'terrain' });
+      return;
+    }
+    const before = events.length;
+    unit.goto = next;
+    march(state, unit, events);
+    unit.goto = null;
     if (events.slice(before).some((e) => e.type === 'orderBlocked')) delete unit.task;
   }
 }

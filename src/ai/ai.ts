@@ -10,7 +10,7 @@ import type { GameEvent } from '../engine/events';
 import { distance, neighbors, withinRange } from '../engine/hex';
 import { findPath, reachEver } from '../engine/path';
 import { Rng } from '../engine/rng';
-import { canSail, isAfloat, isShip, isWater, needsEscort } from '../engine/sea';
+import { canSail, cargoOf, isAfloat, isShip, isWater, needsEscort } from '../engine/sea';
 import { atWar, relation } from '../engine/state';
 import type { City, GameState, PromotionId, Unit } from '../engine/state';
 import { spiesOf } from '../engine/spies';
@@ -199,7 +199,9 @@ function command(state: GameState, me: number, act: Act): void {
         else hold(u, act);
         continue;
       }
-      const goal = raid ?? (exploring ? suggestScouting(state, u) : null) ?? suggestEscort(state, u);
+      const unknown = exploring && raid === null ? suggestScouting(state, u) : null;
+      if (raid === null && unknown === null && setsSail(state, me) && !cargoOf(state, u).length && act({ type: 'circle', unitId: u.id })) continue;
+      const goal = raid ?? unknown ?? suggestEscort(state, u);
       if (goal === null || goal === u.pos || !act({ type: 'moveUnit', unitId: u.id, target: goal })) hold(u, act);
     } else if (u.type === 'scout') {
       const unknown = exploring ? suggestScouting(state, u) : null;
@@ -231,6 +233,10 @@ function command(state: GameState, me: number, act: Act): void {
     }
   }
 }
+
+/** Im Frieden schickt ein Volk ein einzelnes Schiff um die Welt, solange der Ruhm noch zu haben ist. */
+const setsSail = (state: GameState, me: number): boolean =>
+  !state.circled && !state.units.some((u) => u.owner === me && u.task?.kind === 'circle');
 
 function hold(u: Unit, act: Act): void {
   if (!u.resting) act({ type: 'restUnit', unitId: u.id });

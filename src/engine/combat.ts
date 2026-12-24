@@ -4,6 +4,7 @@ import { isAlive } from './diplomacy';
 import type { GameEvent } from './events';
 import { distance } from './hex';
 import { movesLeftAt } from './path';
+import { logVoyage } from './voyage';
 import { Rng } from './rng';
 import { SEA_PENALTY, cargoOf, carry, isAfloat, isShip, isWater } from './sea';
 import { callHome } from './spies';
@@ -251,6 +252,7 @@ function enter(state: GameState, unit: Unit, tile: number, events: GameEvent[]):
   const cargo = load.length && hasRoom({ ...state, units: others }, others[0]?.owner ?? unit.owner, tile, load) ? carry(state, load, tile) : [];
   unit.pos = tile;
   events.push({ type: 'step', unitId: unit.id, owner: unit.owner, from, to: tile, revealed: reveal(state, unit.owner, tile, UNITS[unit.type].sight), ...(cargo.length ? { cargo } : {}) });
+  logVoyage(state, unit, from, tile, events);
   for (const u of others) {
     const loser = u.owner;
     events.push({ type: 'unitCaptured', unitId: u.id, unit: u.type, from: loser, by: unit.owner });

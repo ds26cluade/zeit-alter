@@ -35,6 +35,7 @@ import type { City, Focus, GameState, PromotionId, Spy, Unit } from '../engine/s
 import { spiesOf, spyObstacle } from '../engine/spies';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
 import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
+import { VOYAGE_GOLD, voyagePath } from '../engine/voyage';
 import { visibleTiles } from '../engine/visibility';
 import { loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
@@ -65,7 +66,7 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '19';
+const NEWS = '20';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -198,7 +199,7 @@ export async function startApp(): Promise<void> {
 
   function orderPath(u: Unit | null): PathStep[] | null {
     if (!u) return null;
-    return u.goto !== null ? findPath(game, u, u.goto) : roadSteps(u);
+    return u.goto !== null ? findPath(game, u, u.goto) : u.task?.kind === 'circle' ? voyagePath(game, u) : roadSteps(u);
   }
 
   /** Straße, an der die Einheit baut, als Auftrag oder nach eigener Planung. */
@@ -336,12 +337,13 @@ export async function startApp(): Promise<void> {
 
   /** Was die Einheit gerade tut. */
   function unitStatus(u: Unit): string {
-    const goal = u.goto !== null ? orderPath(u)?.at(-1) : null;
+    const goal = u.goto !== null || u.task?.kind === 'circle' ? orderPath(u)?.at(-1) : null;
     const road = roadOf(u);
     const left = road ? (openSites(game, u, road)?.length ?? 0) : 0;
     const plan = road && 'city' in road && road.kind !== 'upgrade' ? ROAD_WORK[road.kind] : `baut eine ${WORKS[road?.way ?? 'road'].name}`;
     return road ? `${plan}, noch ${left === 1 ? '1 Feld' : `${left} Felder`}`
       : u.task?.kind === 'station' && goal ? `zieht als Besatzung nach ${cityAt(game, u.goto!)?.name ?? ''}, noch ${rounds(roundsUntil(u, goal))}`
+      : u.task?.kind === 'circle' ? `umrundet die Welt${goal ? `, noch ${rounds(roundsUntil(u, goal))}` : ''}`
       : u.task ? 'erkundet von selbst'
       : u.work ? `${WORKS[u.work.kind].name}, noch ${rounds(u.work.left)}`
       : goal ? `noch ${rounds(roundsUntil(u, goal))} bis zum Ziel`
@@ -416,7 +418,7 @@ export async function startApp(): Promise<void> {
         className: 'wide', sub: cargo.length ? 'zum Landen ein Landfeld daneben antippen' : 'andere Einheit wählen',
       }));
     }
-    const command = (type: 'skipUnit' | 'restUnit' | 'cancelOrder' | 'foundCity' | 'automate' | 'explore') => () => void execute({ type, unitId: u.id });
+    const command = (type: 'skipUnit' | 'restUnit' | 'cancelOrder' | 'foundCity' | 'automate' | 'explore' | 'circle') => () => void execute({ type, unitId: u.id });
     if (u.type === 'settler') {
       const obstacle = foundingObstacle(game, PLAYER, u.pos);
       out.push(button('Stadt gründen', command('foundCity'), {
@@ -454,6 +456,10 @@ export async function startApp(): Promise<void> {
     }
     if (canExplore(u) && free && suggestScouting(game, u) !== null) {
       out.push(button('Erkunden', command('explore'), { className: 'strong', sub: 'zieht selbst los' }));
+    }
+    const voyage = isShip(u.type) && free && !game.units.some((x) => x.owner === PLAYER && x.task?.kind === 'circle') ? voyagePath(game, u) : null;
+    if (voyage) {
+      out.push(button('Welt umrunden', command('circle'), { className: 'wide', sub: `Belohnung ${VOYAGE_GOLD} Gold, noch ${rounds(roundsUntil(u, voyage.at(-1)!))}` }));
     }
     const modern = upgradeOption(game, u);
     if (modern && !upgradeObstacle(game, u)) {
@@ -671,6 +677,7 @@ export async function startApp(): Promise<void> {
     if (news.length) toast(...(news.length > 5 ? [...news.slice(0, 4), `und ${news.length - 4} weitere Meldungen`] : news));
 
     const founded = events.find((e) => e.type === 'cityFounded');
+    const fame = cmd.type === 'endTurn' ? [] : voyageNews(events);
     if (events.some((e) => e.type === 'gameOver')) {
       select(null);
       showResult();
@@ -685,14 +692,23 @@ export async function startApp(): Promise<void> {
     } else {
       refresh();
     }
+    if (fame.length) openNews('Weltumrundung', ...fame.map((l) => el('li', l)));
   }
 
   /** Wartet die Einheit noch auf etwas? Gefallene tun das nicht. */
   const stillBusy = (u: Unit | null): boolean => !!u && (needsOrders(u) || openPromotions(u) > 0);
 
+  /** Ruhm für die erste Weltumrundung, der eigene wie der fremde. */
+  function voyageNews(events: GameEvent[]): string[] {
+    const e = events.find((x) => x.type === 'worldCircled');
+    if (e?.type !== 'worldCircled') return [];
+    if (e.owner === PLAYER) return [`Dein Schiff hat als erstes die Welt umrundet! Du bekommst ${VOYAGE_GOLD} Gold, und alle deine Schiffe ziehen von jetzt an ein Feld weiter.`];
+    return [relation(game, PLAYER, e.owner)?.met ? `Die ${peopleOf(game, e.owner)} haben als Erste die Welt umrundet. Ihre Schiffe sind jetzt schneller.` : 'Ein unbekanntes Volk hat als erstes die Welt umrundet. Seine Schiffe sind jetzt schneller.'];
+  }
+
   /** Wichtiges aus den Zügen der anderen, das man nicht verpassen darf. */
   function showNews(before: GameState, events: GameEvent[]): void {
-    const lines: string[] = [];
+    const lines = voyageNews(events);
     for (const e of events) {
       if (e.type === 'warDeclared' && e.on === PLAYER) lines.push(`Die ${peopleOf(game, e.by)} erklären dir den Krieg!`);
       else if (e.type === 'cityCaptured' && e.from === PLAYER) lines.push(`Die ${peopleOf(game, e.by)} haben ${before.cities.find((c) => c.id === e.cityId)?.name ?? 'eine Stadt'} erobert.`);
@@ -1280,7 +1296,8 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Die Welt ist rund: Links und rechts hört die Karte nicht mehr auf. Du kannst endlos weiterschieben, und deine Schiffe können die Welt umrunden. Das gilt auch in deiner laufenden Partie.',
+      'Weltumrundung: Das erste Volk, dessen Schiff einmal ganz herumfährt, bekommt 100 Gold, und alle seine Schiffe ziehen von da an ein Feld weiter. Wähle ein Schiff und tippe auf „Welt umrunden“.',
+      ...(Number(getSetting('neues')) >= 19 ? [] : ['Die Welt ist rund: Links und rechts hört die Karte nicht mehr auf. Du kannst endlos weiterschieben, und deine Schiffe können die Welt umrunden. Das gilt auch in deiner laufenden Partie.']),
       ...(Number(getSetting('neues')) >= 18 ? [] : ['Eisenbahn und Autobahn: In langen und epischen Partien bauen Pioniere ab „Eisenbahn“ Schienen, auf denen alle dreimal so weit kommen. In epischen Partien folgt ab „Verbrennungsmotor“ die Autobahn mit vierfachem Tempo.']),
       ...(Number(getSetting('neues')) >= 17 ? [] : ['Straßen für Truppen: Pioniere verbinden nicht nur Städte, sie bauen auch Straßen bis an die Grenzen und Abkürzungen. „Straßenplan“ zeigt ihre Vorschläge.',
       'Schnellere Wege: Einheiten nehmen jetzt immer den Weg mit der frühesten Ankunft, auch wenn er über eine Straße etwas weiter ist.']),

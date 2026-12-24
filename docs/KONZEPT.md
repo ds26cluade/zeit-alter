@@ -43,6 +43,13 @@ Nahtstelle ist immer Meer, Schiffe können die Welt also in jeder Partie umrunde
 sehen. Startplätze auf dem Festland werden nach der Entfernung über Land verteilt, zur Grenze führt nur eine Straße, die von
 der Hauptstadt höchstens 24 Felder lang ist.
 
+**Weltumrundung:** Das erste Volk, dessen Schiff einmal ganz herumfährt, bekommt 100 Gold, und alle seine Schiffe ziehen bis
+zum Ende der Partie ein Feld weiter. Gezählt werden die Spalten, um die ein einzelnes Schiff nach Osten oder Westen
+vorangekommen ist. Hin- und Herfahren hilft also nicht, eine aufgedeckte Karte auch nicht. „Welt umrunden“ schickt ein
+Schiff von selbst los, in die kürzere Richtung und durch unbekanntes Meer. Feinde in Sicht halten es an, die gefahrene
+Strecke bleibt erhalten. Im Frieden bricht auch jedes Computervolk mit einem Schiff auf, sobald es nichts mehr zu erkunden
+gibt. In 24 Testpartien kam es dazu 12-mal, zwischen Runde 88 und 118.
+
 Sechseckfelder. Unbekanntes ist verdeckt, bereits Gesehenes ohne Sichtkontakt ist abgedunkelt.
 
 | Gelände | Nahrung | Produktion | Gold | Bewegung | Besonderheit |

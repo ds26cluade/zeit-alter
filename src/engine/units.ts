@@ -4,6 +4,7 @@ import { hangarObstacle, isAir } from './air';
 import type { GameEvent } from './events';
 import { distance, neighbors } from './hex';
 import { findPath } from './path';
+import { logVoyage } from './voyage';
 import { cargoOf, carry, crossesShore, fullMoves, isShip, isWater, openSea, shipUnder } from './sea';
 import { atWar, hasRoom, moveCost, roundMoves, stepCost } from './state';
 import type { GameState, Unit } from './state';
@@ -93,6 +94,7 @@ function advance(state: GameState, unit: Unit, events: GameEvent[]): void {
     unit.dug = 0;
     const revealed = reveal(state, unit.owner, to, UNITS[unit.type].sight);
     events.push({ type: 'step', unitId: unit.id, owner: unit.owner, from, to, revealed, ...(cargo.length ? { cargo } : {}) });
+    logVoyage(state, unit, from, to, events);
     if (to === unit.goto) {
       unit.goto = null;
       // An Bord wartet die Einheit still, bis das Schiff am Ziel ist.
