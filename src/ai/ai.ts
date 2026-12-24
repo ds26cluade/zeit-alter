@@ -18,7 +18,7 @@ import { ROUTE_COST, tradesWith } from '../engine/trade';
 import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
-import { runOrders, suggestScouting } from '../engine/orders';
+import { runOrders, shoreFor, suggestScouting } from '../engine/orders';
 import { nextRoad } from '../engine/roads';
 import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestBase, suggestEscort, suggestMission, suggestRaid, suggestRoute, suggestSite, troopReach } from './advisor';
 
@@ -112,7 +112,9 @@ function moveCivilian(state: GameState, u: Unit, events: GameEvent[], act: Act):
     // Erst die Straßen, dann hilft er beim Erkunden.
     if (u.auto || u.task) runOrders(state, u, events);
     else if (!(nextRoad(state, u.owner) && act({ type: 'automate', unitId: u.id })) && !(state.turn < 90 && act({ type: 'explore', unitId: u.id })) && !u.resting) {
-      act({ type: 'restUnit', unitId: u.id });
+      // Auf dem Meer legt sich niemand schlafen.
+      const shore = shoreFor(state, u);
+      if (shore === null || !act({ type: 'moveUnit', unitId: u.id, target: shore })) act({ type: 'restUnit', unitId: u.id });
     }
     return;
   }

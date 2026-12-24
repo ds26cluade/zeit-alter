@@ -119,14 +119,54 @@ describe('Truppentransport', () => {
     while (find(s, ship.id).pos !== at(3, 8)) s = run(s, { type: 'endTurn' });
     expect(troops.every((u) => find(s, u.id).pos === at(3, 8))).toBe(true);
     if (find(s, troops[0]!.id).moves <= 0) {
-      expect(why(s, { type: 'land', unitId: ship.id, target: at(3, 9) })).toBe('Die Einheiten an Bord können erst in der nächsten Runde an Land.');
+      // Wer noch nicht aussteigen kann, landet in der nächsten Runde von selbst.
+      expect(find(run(s, { type: 'land', unitId: ship.id, target: at(3, 9) }), ship.id).task).toEqual({ kind: 'land', tile: at(3, 9) });
       s = run(s, { type: 'endTurn' });
     }
-    expect(why(s, { type: 'land', unitId: ship.id, target: at(3, 10) })).toBe('Fahre das Schiff zuerst direkt neben dieses Feld.');
+    expect(why(s, { type: 'land', unitId: ship.id, target: at(3, 10) })).toContain('nicht am Wasser');
     s = run(s, { type: 'land', unitId: ship.id, target: at(3, 9) });
     expect(troops.map((u) => find(s, u.id))).toEqual(troops.map(() => expect.objectContaining({ pos: at(3, 9), moves: 0, resting: false, goto: null })));
     expect(find(s, ship.id).pos).toBe(at(3, 8));
     expect(why(s, { type: 'land', unitId: ship.id, target: at(3, 9) })).toBe('Auf diesem Schiff ist niemand.');
+  });
+
+  test('zu einer fernen Küste fährt das Schiff von selbst und setzt alle ab', () => {
+    let s = islands();
+    const ship = put(s, 'galley', 0, at(3, 0));
+    const crew = (['warrior', 'archer', 'settler'] as const).map((t) => put(s, t, 0, at(3, 0)));
+    const goal = at(1, 9);
+    // Ein Feind an Land hält die Landung nicht auf.
+    put(s, 'warrior', 1, at(3, 11));
+    s = run(s, { type: 'land', unitId: ship.id, target: goal });
+    const all: GameEvent[] = [];
+    let turns = 0;
+    for (; find(s, ship.id).task && turns < 10; turns++) {
+      expect(cargoOf(s, find(s, ship.id))).toHaveLength(3);
+      s = run(s, { type: 'endTurn' });
+      all.push(...events);
+    }
+    expect(turns).toBeGreaterThan(0);
+    expect(turns).toBeLessThan(5);
+    expect(crew.map((u) => find(s, u.id).pos)).toEqual([goal, goal, goal]);
+    expect(all).toContainEqual({ type: 'landed', unitId: ship.id, owner: 0, tile: goal, count: 3 });
+    expect(all.some((e) => e.type === 'orderBlocked')).toBe(false);
+  });
+
+  test('ein feindliches Schiff hält die Fahrt zur Landung an, ein besetztes Ziel beendet sie', () => {
+    let s = islands();
+    const ship = put(s, 'galley', 0, at(6, 3));
+    const guest = put(s, 'warrior', 0, at(6, 3));
+    const foe = put(s, 'galley', 1, at(6, 9));
+    foe.resting = true;
+    const stopped = run(s, { type: 'land', unitId: ship.id, target: at(5, 9) });
+    expect(events.some((e) => e.type === 'orderBlocked')).toBe(true);
+    expect(find(stopped, ship.id).task).toBeUndefined();
+    expect(find(stopped, guest.id).pos).toBe(find(stopped, ship.id).pos);
+    s = islands();
+    const again = put(s, 'galley', 0, at(3, 8));
+    put(s, 'warrior', 0, at(3, 8));
+    put(s, 'warrior', 1, at(3, 9));
+    expect(why(s, { type: 'land', unitId: again.id, target: at(3, 9) })).toContain('gesperrt');
   });
 
   test('alle auf einmal an Land, ohne ein Feld zu wählen', () => {

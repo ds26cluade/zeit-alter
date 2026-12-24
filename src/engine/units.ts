@@ -3,7 +3,8 @@ import type { UnitTypeId } from '../data/units';
 import { hangarObstacle, isAir } from './air';
 import type { GameEvent } from './events';
 import { distance, neighbors } from './hex';
-import { findPath } from './path';
+import { findPath, knownCosts } from './path';
+import type { PathStep } from './path';
 import { logVoyage } from './voyage';
 import { cargoOf, carry, crossesShore, fullMoves, isShip, isWater, openSea, shipUnder } from './sea';
 import { atWar, hasRoom, moveCost, roundMoves, stepCost } from './state';
@@ -52,9 +53,35 @@ export function landingObstacle(state: GameState, ship: Unit, tile: number): str
   if (!cargoOf(state, ship).length) return 'Auf diesem Schiff ist niemand.';
   const target = state.map.tiles[tile];
   if (!target || isWater(target) || moveCost(target) === null) return 'Hier kann niemand an Land gehen.';
-  if (distance(state.map, ship.pos, tile) !== 1) return 'Fahre das Schiff zuerst direkt neben dieses Feld.';
-  if (!landingParty(state, ship).length) return 'Die Einheiten an Bord können erst in der nächsten Runde an Land.';
-  return landingPlan(state, ship, tile)[0]?.tile === tile ? null : 'Dort ist kein Platz, oder das Feld ist gesperrt.';
+  if (!state.players[ship.owner]!.explored[tile]) return 'Hier kann niemand an Land gehen.';
+  if (!neighbors(state.map, tile).some((i) => isWater(state.map.tiles[i]!))) return 'Dieses Feld liegt nicht am Wasser. Tippe auf ein Feld an der Küste.';
+  const route = landingRoute(state, ship, tile);
+  if (!route) return 'Dorthin führt kein Seeweg.';
+  const berth = route.at(-2)?.tile ?? ship.pos;
+  const fits = cargoOf(state, ship).some((u) => hasRoom(state, u.owner, tile, [u]) && knownCosts(state, { ...u, pos: berth })(berth, tile) !== null);
+  return fits ? null : 'Dort ist kein Platz, oder das Feld ist gesperrt.';
+}
+
+/** Fahrt des Schiffs neben das Feld und als letzter Schritt die Landung, oder `null`, wenn kein Seeweg hinführt. */
+export function landingRoute(state: GameState, ship: Unit, tile: number): PathStep[] | null {
+  const ready = cargoOf(state, ship).every((u) => u.moves > 0) ? 0 : 1;
+  if (distance(state.map, ship.pos, tile) === 1) return [{ tile, turn: ready }];
+  const routes = neighbors(state.map, tile).filter((i) => isWater(state.map.tiles[i]!)).flatMap((i) => {
+    const path = findPath(state, ship, i);
+    return path ? [path] : [];
+  });
+  const best = routes.sort((a, b) => a.at(-1)!.turn - b.at(-1)!.turn || a.length - b.length || a.at(-1)!.tile - b.at(-1)!.tile)[0];
+  return best ? [...best, { tile, turn: Math.max(best.at(-1)!.turn, ready) }] : null;
+}
+
+/** Schickt alle nach Plan an Land. Unterwegs Entdecktes ändert daran nichts, die Felder liegen direkt am Schiff. */
+export function disembark(state: GameState, plan: Landing[], events: GameEvent[]): void {
+  for (const { tile, units } of plan) for (const u of units) {
+    u.resting = false;
+    u.goto = tile;
+    march(state, u, events);
+    u.goto = null;
+  }
 }
 
 /** Feld neben dem Schiff und wer dort an Land geht. */
@@ -115,6 +142,8 @@ export function march(state: GameState, unit: Unit, events: GameEvent[]): void {
 
 function advance(state: GameState, unit: Unit, events: GameEvent[]): void {
   const known = new Set(hostilesNear(state, unit.owner, unit.pos, 4).map((u) => u.id));
+  // Wer eine Landung befiehlt, rechnet mit Feinden an Land. Dann halten nur Feinde auf dem Wasser das Schiff auf.
+  const alarming = (u: Unit) => !known.has(u.id) && (unit.task?.kind !== 'land' || isWater(state.map.tiles[u.pos]!));
   while (unit.goto !== null) {
     const path = findPath(state, unit, unit.goto);
     if (!path) {
@@ -139,7 +168,7 @@ function advance(state: GameState, unit: Unit, events: GameEvent[]): void {
       // An Bord wartet die Einheit still, bis das Schiff am Ziel ist.
       if (shipUnder(state, unit)) unit.resting = true;
       events.push({ type: 'arrived', unitId: unit.id });
-    } else if (hostilesNear(state, unit.owner, to, 3).some((u) => !known.has(u.id))) {
+    } else if (hostilesNear(state, unit.owner, to, 3).some(alarming)) {
       unit.goto = null;
       events.push({ type: 'orderBlocked', unitId: unit.id, owner: unit.owner, reason: 'enemy' });
     }

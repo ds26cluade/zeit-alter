@@ -220,6 +220,10 @@ Spielstand fest: Neu laden ändert den Zufall nicht.
   nicht alle auf ein Feld, verteilen sie sich auf die Felder daneben, wer keinen Platz findet, bleibt an Bord. Bevorzugt wird
   die eigene Stadt, dann ein Feld ohne Feinde daneben, dann Hügel oder Wald. Wer ein anderes Feld möchte, tippt es an. Eine
   Landung lässt sich zurücknehmen, solange sie nichts Neues aufgedeckt hat.
+- **Ferne Landung:** Tippt man mit einem beladenen Schiff auf ein entferntes Küstenfeld, fährt es hin und setzt dort alle ab.
+  Feinde an Land halten es nicht auf, feindliche Schiffe schon. Ist das Feld bei der Ankunft besetzt, fragt es nach.
+- **Niemand bleibt liegen:** Endet das Erkunden oder der Straßenbau auf dem Wasser, fährt die Einheit in die nächste eigene
+  Stadt, sonst ans nächste Land. Hält ein Feind sie an, entscheidet der Spieler, „Zurück an Land“ genügt.
 - Sinkt das Schiff, bleiben die Truppen auf dem Wasser und fahren selbst weiter.
 
 - Mit der Seefahrt fahren Landeinheiten auch selbst übers Wasser, 3 Felder je Runde, mit Navigation 4.

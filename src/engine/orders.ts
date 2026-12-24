@@ -1,12 +1,13 @@
 import { isWay } from '../data/improvements';
 import type { GameEvent } from './events';
-import { neighbors } from './hex';
+import { distance, neighbors } from './hex';
 import { findPath, reachEver, roundsUntil } from './path';
 import { nextRoad, openSites } from './roads';
-import { needsEscort } from './sea';
+import { isAir } from './air';
+import { cargoOf, isAfloat, isWater, needsEscort } from './sea';
 import { possibleWorks } from './state';
 import type { City, GameState, Unit } from './state';
-import { march } from './units';
+import { disembark, landingPlan, landingRoute, march } from './units';
 import { voyagePath } from './voyage';
 import { flee, runWorker, startWork } from './worker';
 
@@ -42,10 +43,11 @@ export function guards(state: GameState, city: City): { unit: Unit; rounds: numb
     .sort((a, b) => a.rounds - b.rounds || a.unit.id - b.unit.id);
 }
 
-/** Setzt laufende Aufträge fort: automatische Arbeiter, Straßenbau, Erkundung und Weltumrundung. */
+/** Setzt laufende Aufträge fort: automatische Arbeiter, Straßenbau, Erkundung, Weltumrundung und Landungen. */
 export function runOrders(state: GameState, unit: Unit, events: GameEvent[]): void {
   if (unit.task?.kind === 'explore') explore(state, unit, events);
   else if (unit.task?.kind === 'circle') circle(state, unit, events);
+  else if (unit.task?.kind === 'land') bringAshore(state, unit, unit.task.tile, events);
   else if (unit.type === 'pioneer') pave(state, unit, events);
   else runWorker(state, unit, events);
 }
@@ -56,6 +58,7 @@ function explore(state: GameState, unit: Unit, events: GameEvent[]): void {
     if (target === null) {
       delete unit.task;
       events.push({ type: 'explored', unitId: unit.id, owner: unit.owner });
+      returnAshore(state, unit, events);
       return;
     }
     const before = events.length;
@@ -65,6 +68,47 @@ function explore(state: GameState, unit: Unit, events: GameEvent[]): void {
     // Ein Feind oder ein versperrter Weg beendet die Erkundung, dann entscheidet der Spieler.
     if (events.slice(before).some((e) => e.type === 'orderBlocked')) delete unit.task;
   }
+}
+
+/** Nächste eigene Stadt, sonst das nächste Land, für eine Einheit, die auf dem Wasser ist. */
+export function shoreFor(state: GameState, unit: Unit): number | null {
+  if (!isAfloat(state.map, unit) || isAir(unit.type)) return null;
+  const land = [...reachEver(state, unit, true)].filter(([i]) => !isWater(state.map.tiles[i]!)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  const home = land.find(([i]) => state.cities.some((c) => c.pos === i && c.owner === unit.owner));
+  return (home ?? land[0])?.[0] ?? null;
+}
+
+/** Endet ein Auftrag auf dem Wasser, bleibt niemand dort liegen. */
+function returnAshore(state: GameState, unit: Unit, events: GameEvent[]): void {
+  const shore = shoreFor(state, unit);
+  if (shore === null) return;
+  unit.goto = shore;
+  march(state, unit, events);
+}
+
+/** Beladenes Schiff: neben das Ziel fahren und dort alle absetzen. */
+function bringAshore(state: GameState, ship: Unit, tile: number, events: GameEvent[]): void {
+  const stop = (blocked: boolean) => {
+    delete ship.task;
+    if (blocked) events.push({ type: 'orderBlocked', unitId: ship.id, owner: ship.owner, reason: 'terrain' });
+  };
+  if (!cargoOf(state, ship).length) return stop(false);
+  if (distance(state.map, ship.pos, tile) !== 1 && ship.moves > 0) {
+    const berth = landingRoute(state, ship, tile)?.at(-2)?.tile;
+    if (berth === undefined) return stop(true);
+    const before = events.length;
+    ship.goto = berth;
+    march(state, ship, events);
+    ship.goto = null;
+    if (events.slice(before).some((e) => e.type === 'orderBlocked')) return stop(false);
+  }
+  // Wer gerade erst an Bord ist, kann erst in der nächsten Runde an Land.
+  if (distance(state.map, ship.pos, tile) !== 1 || cargoOf(state, ship).some((u) => u.moves <= 0)) return;
+  const plan = landingPlan(state, ship, tile);
+  if (plan[0]?.tile !== tile) return stop(true);
+  disembark(state, plan, events);
+  events.push({ type: 'landed', unitId: ship.id, owner: ship.owner, tile, count: plan.flatMap((l) => l.units).length });
+  stop(false);
 }
 
 /** Weltumrundung: Feld für Feld weiter, denn unterwegs taucht neues Land auf. */
@@ -93,12 +137,14 @@ function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
   if (!road) {
     unit.auto = false;
     events.push({ type: 'roadsDone', unitId: unit.id, owner: unit.owner });
+    returnAshore(state, unit, events);
     return;
   }
   const sites = openSites(state, unit, road);
   if (sites && !sites.length) {
     delete unit.task;
     events.push({ type: 'roadDone', unitId: unit.id, owner: unit.owner, tile: road.to, way: road.way ?? 'road' });
+    returnAshore(state, unit, events);
     return;
   }
   // Wo schon jemand an der Straße baut, wird kein Zweiter gebraucht.
@@ -106,7 +152,12 @@ function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
   const site = sites?.find((i) => !busy.has(i) && (i === unit.pos || findPath(state, unit, i)));
   if (site === undefined) {
     // Automatische Pioniere warten, bis das Feld frei ist, andere fragen nach.
-    if (unit.auto || sites?.every((i) => busy.has(i))) return;
+    if (unit.auto || sites?.every((i) => busy.has(i))) {
+      // Gewartet wird an Land.
+      returnAshore(state, unit, events);
+      unit.goto = null;
+      return;
+    }
     delete unit.task;
     events.push({ type: 'orderBlocked', unitId: unit.id, owner: unit.owner, reason: 'terrain' });
     return;

@@ -108,7 +108,7 @@ export const HINTS: Hint[] = [
   },
   {
     id: 'anbord',
-    text: 'Das Schiff nimmt alle an Bord mit. Fahre an die Küste, dort setzt „Alle an Land“ sie auf einmal ab.',
+    text: 'Das Schiff nimmt alle an Bord mit. Tippe auf ein Feld an einer Küste: Das Schiff fährt hin und setzt alle ab.',
     when: (c) => !!c.unit && cargoOf(c.game, c.unit).length > 0,
   },
   {

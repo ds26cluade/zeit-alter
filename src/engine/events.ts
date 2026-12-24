@@ -23,6 +23,8 @@ export type GameEvent =
   | { type: 'roadDone'; unitId: number; owner: number; tile: number; way: WayId }
   /** Der automatische Pionier findet keine Stadt mehr, die er anschließen könnte. */
   | { type: 'roadsDone'; unitId: number; owner: number }
+  /** Ein Schiff hat seine Ladung wie befohlen an Land gebracht. */
+  | { type: 'landed'; unitId: number; owner: number; tile: number; count: number }
   /** Es gibt nichts Erreichbares mehr zu entdecken. */
   | { type: 'explored'; unitId: number; owner: number }
   /** Ein Schiff dieses Volkes hat als erstes die Welt umrundet. */
