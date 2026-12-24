@@ -1,5 +1,5 @@
-import { CLEAR_PRODUCTION, WORKS } from '../data/improvements';
-import type { WorkId } from '../data/improvements';
+import { CLEAR_PRODUCTION, WORKS, isWay } from '../data/improvements';
+import type { WayId, WorkId } from '../data/improvements';
 import { assignCitizens } from './city';
 import type { GameEvent } from './events';
 import { distance } from './hex';
@@ -8,8 +8,9 @@ import { cityById, possibleWorks } from './state';
 import type { GameState, Unit } from './state';
 import { hostilesNear, march } from './units';
 
-/** Pioniere bauen Straßen doppelt so schnell wie Arbeiter. */
-const workTurns = (unit: Unit, kind: WorkId): number => (kind === 'road' && unit.type === 'pioneer' ? 1 : WORKS[kind].turns);
+/** Runden, die ein Pionier je Feld braucht. Straßen baut er doppelt so schnell wie ein Arbeiter. */
+export const pavingTurns = (way: WayId): number => (way === 'road' ? 1 : WORKS[way].turns);
+const workTurns = (unit: Unit, kind: WorkId): number => (isWay(kind) && unit.type === 'pioneer' ? pavingTurns(kind) : WORKS[kind].turns);
 
 export function startWork(unit: Unit, kind: WorkId): void {
   unit.work = { kind, left: workTurns(unit, kind) };
@@ -17,10 +18,11 @@ export function startWork(unit: Unit, kind: WorkId): void {
   unit.resting = false;
 }
 
-/** Arbeiten, die die Einheit hier beginnen kann, ohne jemandem auf demselben Feld in die Quere zu kommen. */
+/** Arbeiten, die die Einheit hier beginnen kann. Eisenbahnen und Autobahnen bauen nur Pioniere. Niemand kommt dabei jemandem auf demselben Feld in die Quere. */
 export function openWorks(state: GameState, unit: Unit): WorkId[] {
   const others = state.units.filter((u) => u.id !== unit.id && u.pos === unit.pos && u.work).map((u) => u.work!.kind);
-  return possibleWorks(state, unit.owner, unit.pos).filter((k) => !others.some((o) => o === k || (o !== 'road' && k !== 'road')));
+  return possibleWorks(state, unit.owner, unit.pos)
+    .filter((k) => (k === 'road' || !isWay(k) || unit.type === 'pioneer') && !others.some((o) => o === k || isWay(o) === isWay(k)));
 }
 
 /** Eine Runde Arbeit. */
@@ -31,7 +33,10 @@ export function advanceWork(state: GameState, unit: Unit, events: GameEvent[]): 
   // Das Gebiet kann sich inzwischen geändert haben.
   if (!possibleWorks(state, unit.owner, unit.pos).includes(kind)) return;
   const tile = state.map.tiles[unit.pos]!;
-  if (kind === 'road') tile.road = true;
+  if (isWay(kind)) {
+    tile.road = true;
+    if (kind !== 'road') tile.way = kind;
+  }
   else if (kind === 'clear') {
     delete tile.forest;
     cityById(state, tile.city)!.production += CLEAR_PRODUCTION;
@@ -50,7 +55,7 @@ export function chooseJob(state: GameState, unit: Unit): { tile: number; kind: W
   const jobs: { tile: number; kind: WorkId; value: number }[] = [];
   state.map.tiles.forEach((t, i) => {
     if (busy.has(i) || !cities.some((c) => c.id === t.city) || danger.some((u) => distance(state.map, u.pos, i) <= 2)) return;
-    const kind = possibleWorks(state, unit.owner, i).find((k) => k !== 'road' && k !== 'clear');
+    const kind = possibleWorks(state, unit.owner, i).find((k) => !isWay(k) && k !== 'clear');
     if (!kind) return;
     const value = (worked.has(i) ? 8 : 0) + (t.resource ? 3 : 0) - 1.5 * distance(state.map, unit.pos, i);
     jobs.push({ tile: i, kind, value });

@@ -2,7 +2,7 @@ import { isGoal } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
 import { playTurn } from '../ai/ai';
 import { CIVS } from '../data/civs';
-import type { WorkId } from '../data/improvements';
+import type { WayId, WorkId } from '../data/improvements';
 import type { MissionId } from '../data/missions';
 import type { TechId } from '../data/techs';
 import { UNITS } from '../data/units';
@@ -42,8 +42,8 @@ type UnitCommand =
   | { type: 'work'; unitId: number; kind: WorkId }
   /** Arbeiter suchen sich Arbeit, Pioniere bauen nacheinander alle geplanten Straßen. */
   | { type: 'automate'; unitId: number }
-  /** Baut von hier oder von `from` bis zum Ziel eine Straße. */
-  | { type: 'buildRoad'; unitId: number; target: number; from?: number; direct?: true }
+  /** Baut von hier oder von `from` bis zum Ziel eine Straße, Eisenbahn oder Autobahn. */
+  | { type: 'buildRoad'; unitId: number; target: number; from?: number; direct?: true; way?: WayId }
   | { type: 'explore'; unitId: number }
   /** Zieht in eine eigene Stadt und verschanzt sich dort als Besatzung. */
   | { type: 'station'; unitId: number; target: number }
@@ -218,7 +218,7 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       runOrders(state, unit, events);
       return null;
     case 'buildRoad': {
-      const road: Road = { from: cmd.from ?? unit.pos, to: cmd.target, ...(cmd.direct ? { direct: true } : {}) };
+      const road: Road = { from: cmd.from ?? unit.pos, to: cmd.target, ...(cmd.direct ? { direct: true } : {}), ...(cmd.way ? { way: cmd.way } : {}) };
       const obstacle = roadObstacle(state, unit, road);
       if (obstacle) return obstacle;
       clearOrders(unit);

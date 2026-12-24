@@ -3,6 +3,7 @@ import { BUILDINGS, BUILD_IDS, PROJECTS, buildDef, isBuilding, isUnit } from '..
 import type { BuildId } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import { WORKS } from '../data/improvements';
+import type { WayId } from '../data/improvements';
 import { LENGTHS } from '../data/lengths';
 import type { LengthId } from '../data/lengths';
 import { ERAS, TECHS, TECH_IDS } from '../data/techs';
@@ -214,20 +215,25 @@ export function chooseGuard(state: GameState, city: City, act: { station: (unitI
   ]);
 }
 
+const ROAD_HEADINGS: Record<WayId, string> = { road: 'Neue Straßen', rail: 'Eisenbahn', motorway: 'Autobahn' };
+
 /** Vorgeschlagene Straßen in der Reihenfolge, in der ein Pionier sie von selbst bauen würde. */
 export function chooseRoad(state: GameState, unit: Unit, pick: (road: Road) => void): void {
-  const options = roadPlans(state, unit.owner).slice(0, 10).map((plan, k): Option => {
+  const options = roadPlans(state, unit.owner).map((plan, k): Option & { way: WayId } => {
     const from = cityAt(state, plan.from)?.name ?? '';
     const n = openSites(state, unit, plan)?.length ?? 0;
     const people = peopleOf(state, plan.city.owner);
+    const way = WORKS[plan.way ?? 'road'];
     const text = {
       link: { name: `${from} – ${plan.city.name}`, detail: 'verbindet deine Städte' },
       front: { name: `Grenze vor ${plan.city.name}`, detail: atWar(state, unit.owner, plan.city.owner) ? `Krieg: Truppen kommen schneller zu den ${people}` : `für Truppen, Richtung ${people}` },
       shortcut: { name: `${from} – ${plan.city.name}`, detail: 'Abkürzung, spart einen weiten Umweg' },
+      upgrade: { name: `${from} – ${plan.city.name}`, detail: way.effect },
     }[plan.kind];
-    return { ...text, right: n === 1 ? '1 Feld' : `${n} Felder`, tip: k === 0, pick: () => pick(plan) };
+    return { ...text, way: plan.way ?? 'road', right: n === 1 ? '1 Feld' : `${n} Felder`, tip: k === 0, pick: () => pick(plan) };
   });
-  show('Straßenplan', 'Tippe auf eine Straße, dann baut der Pionier sie. Mit „Straßen bauen“ baut er alle der Reihe nach. Straßen darf jeder benutzen, auch ein Feind.', [{ options }]);
+  show('Straßenplan', 'Tippe auf eine Strecke, dann baut der Pionier sie. Mit „Straßen bauen“ baut er alle der Reihe nach. Straßen darf jeder benutzen, auch ein Feind.',
+    (['road', 'rail', 'motorway'] as const).map((way) => ({ heading: ROAD_HEADINGS[way], options: options.filter((o) => o.way === way).slice(0, 8) })));
 }
 
 /** Städte, in die ein Flugzeug verlegt werden kann, die günstigste zuerst. */

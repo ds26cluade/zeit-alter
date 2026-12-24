@@ -1,5 +1,5 @@
 import type { BuildId } from '../data/buildings';
-import type { WorkId } from '../data/improvements';
+import type { WayId, WorkId } from '../data/improvements';
 import type { MissionId } from '../data/missions';
 import type { TechId } from '../data/techs';
 import type { UnitTypeId } from '../data/units';
@@ -20,7 +20,7 @@ export type GameEvent =
   | { type: 'techDone'; player: number; tech: TechId }
   | { type: 'workDone'; unitId: number; kind: WorkId; tile: number }
   /** Eine in Auftrag gegebene Straße ist vollständig. */
-  | { type: 'roadDone'; unitId: number; owner: number; tile: number }
+  | { type: 'roadDone'; unitId: number; owner: number; tile: number; way: WayId }
   /** Der automatische Pionier findet keine Stadt mehr, die er anschließen könnte. */
   | { type: 'roadsDone'; unitId: number; owner: number }
   /** Es gibt nichts Erreichbares mehr zu entdecken. */

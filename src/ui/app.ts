@@ -4,6 +4,7 @@ import { LENGTHS } from '../data/lengths';
 import { WORLDS } from '../data/worlds';
 import { DIFFICULTIES } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
+import type { WayId } from '../data/improvements';
 import { TECHS } from '../data/techs';
 import { FOREST, RESOURCES, TERRAIN } from '../data/terrain';
 import { UNITS } from '../data/units';
@@ -29,7 +30,7 @@ import {
   atWar, cityAt, exploredShare, knownResource, lastTurn, moveCost, needsOrders, playerYields, relation, score, tileOwner,
 } from '../engine/state';
 import { MISSIONS } from '../data/missions';
-import { SLOTS, hasRoom } from '../engine/state';
+import { SLOTS, hasRoom, wayOf } from '../engine/state';
 import type { City, Focus, GameState, PromotionId, Spy, Unit } from '../engine/state';
 import { spiesOf, spyObstacle } from '../engine/spies';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
@@ -52,8 +53,8 @@ import { showStack, showUnits } from './units';
 import { chooseMission, chooseTarget, showSpies, spyStatus } from './spies';
 import { canExplore, garrisonOf, suggestScouting } from '../engine/orders';
 import { missingRoads, nextRoad, openSites, roadObstacle, roadPath, roadPlans } from '../engine/roads';
-import type { Road } from '../engine/roads';
-import { openWorks } from '../engine/worker';
+import type { Road, RoadPlan } from '../engine/roads';
+import { openWorks, pavingTurns } from '../engine/worker';
 import { getSetting, setSetting } from './settings';
 import { play as playSound, setSound, setupSound, soundFor, soundOn } from './sound';
 
@@ -64,9 +65,9 @@ const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '17';
+const NEWS = '18';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
-const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung', task: 'baut eine Straße' };
+const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
 const FOCUS_NAMES: Record<Focus, string> = {
   balanced: 'Ausgewogen', growth: 'Wachstum', production: 'Produktion', gold: 'Gold', science: 'Forschung',
@@ -196,31 +197,40 @@ export async function startApp(): Promise<void> {
   }
 
   /** Straße, an der die Einheit baut, als Auftrag oder nach eigener Planung. */
-  function roadOf(u: Unit): Road | null {
+  function roadOf(u: Unit): Road | RoadPlan | null {
     return u.task?.kind === 'road' ? u.task : u.auto && u.type === 'pioneer' ? nextRoad(game, PLAYER) : null;
   }
 
-  /** Verbleibender Verlauf der Straße ab der Einheit. Nur das Ende trägt eine Zahl, je Runde entsteht ein Feld. */
+  /** Verbleibender Verlauf der Straße ab der Einheit. Nur das Ende trägt eine Zahl. */
   function roadSteps(u: Unit): PathStep[] | null {
     const road = roadOf(u);
     let path = road && roadPath(game, PLAYER, road);
-    if (!path) return null;
-    const missing = missingRoads(game, PLAYER, path);
+    if (!road || !path) return null;
+    const missing = missingRoads(game, PLAYER, path, road.way);
     if (!missing.length) return null;
     if (path.indexOf(u.pos) > path.indexOf(missing[0]!)) path = path.reverse();
     const tiles = path.slice(path.indexOf(u.pos) + 1);
-    return tiles.length ? tiles.map((tile) => ({ tile, turn: missing.length - (u.moves > 0 ? 1 : 0) })) : null;
+    return tiles.length ? tiles.map((tile) => ({ tile, turn: missing.length * pavingTurns(road.way ?? 'road') - (u.moves > 0 ? 1 : 0) })) : null;
   }
 
-  /** Knopf, mit dem ein Pionier eine Straße bis zu diesem Feld baut. */
+  /** Knöpfe, mit denen ein Pionier bis zu diesem Feld baut. Kennt er die Eisenbahn, lohnt sich eine bloße Straße nicht mehr. */
   function roadAction(u: Unit, target: number): HTMLElement[] {
     if (u.type !== 'pioneer') return [];
-    const obstacle = roadObstacle(game, u, { from: u.pos, to: target });
-    const length = obstacle ? 0 : openSites(game, u, { from: u.pos, to: target })!.length;
-    return [button('Straße hierher bauen', () => {
-      select({ unit: u });
-      void execute({ type: 'buildRoad', unitId: u.id, target });
-    }, { className: 'wide strong', disabled: obstacle !== null, sub: obstacle ?? `dauert etwa ${rounds(length)}` })];
+    const { techs } = game.players[PLAYER]!;
+    const ways = (['rail', 'motorway'] as const).filter((w) => techs.includes(WORKS[w].tech));
+    const choices = (ways.length ? ways : (['road'] as const)).map((way) => {
+      const road: Road = { from: u.pos, to: target, way };
+      return { way, road, obstacle: roadObstacle(game, u, road) };
+    });
+    const open = choices.filter((c) => !c.obstacle);
+    // Geht gar nichts, genügt ein Knopf mit dem Grund.
+    return (open.length ? open : choices.slice(-1)).map(({ way, road, obstacle }) => {
+      const length = obstacle ? 0 : openSites(game, u, road)!.length * pavingTurns(way);
+      return button(`${WORKS[way].name} hierher bauen`, () => {
+        select({ unit: u });
+        void execute({ type: 'buildRoad', unitId: u.id, target, way });
+      }, { className: 'wide strong', disabled: obstacle !== null, sub: obstacle ?? `${WORKS[way].effect}, dauert etwa ${rounds(length)}` });
+    });
   }
 
   function resize(): void {
@@ -313,7 +323,7 @@ export async function startApp(): Promise<void> {
     return {
       title: [
         TERRAIN[t.terrain].name, t.forest && FOREST.name, resource && RESOURCES[resource].name,
-        t.improvement && WORKS[t.improvement].name, t.road && !cityAt(game, i) && 'Straße',
+        t.improvement && WORKS[t.improvement].name, t.road && !cityAt(game, i) && WORKS[wayOf(t)!].name,
       ].filter(Boolean).join(', '),
       text: `${parts.join(', ') || 'Kein Ertrag'} · ${cost === null ? (isWater(t) ? 'befahrbar mit Seefahrt' : 'nicht betretbar') : `Bewegung ${cost}`}${owner !== null && owner !== PLAYER ? ` · Gebiet der ${peopleOf(game, owner)}` : ''}`,
     };
@@ -324,7 +334,8 @@ export async function startApp(): Promise<void> {
     const goal = u.goto !== null ? orderPath(u)?.at(-1) : null;
     const road = roadOf(u);
     const left = road ? (openSites(game, u, road)?.length ?? 0) : 0;
-    return road ? `${ROAD_WORK[u.auto ? nextRoad(game, PLAYER)?.kind ?? 'task' : 'task']}, noch ${left === 1 ? '1 Feld' : `${left} Felder`}`
+    const plan = road && 'city' in road && road.kind !== 'upgrade' ? ROAD_WORK[road.kind] : `baut eine ${WORKS[road?.way ?? 'road'].name}`;
+    return road ? `${plan}, noch ${left === 1 ? '1 Feld' : `${left} Felder`}`
       : u.task?.kind === 'station' && goal ? `zieht als Besatzung nach ${cityAt(game, u.goto!)?.name ?? ''}, noch ${rounds(roundsUntil(u, goal))}`
       : u.task ? 'erkundet von selbst'
       : u.work ? `${WORKS[u.work.kind].name}, noch ${rounds(u.work.left)}`
@@ -432,7 +443,8 @@ export async function startApp(): Promise<void> {
     const free = needsOrders(u) && !pending;
     if (u.type === 'pioneer' && free) {
       const plans = roadPlans(game, PLAYER);
-      out.push(button('Straßen bauen', command('automate'), { className: 'strong', disabled: !plans.length, sub: plans.length ? 'von selbst' : 'alles fertig' }));
+      const knows = (way: WayId) => game.players[PLAYER]!.techs.includes(WORKS[way].tech);
+      out.push(button('Straßen bauen', command('automate'), { className: 'strong', disabled: !plans.length, sub: !plans.length ? 'alles fertig' : knows('motorway') ? 'samt Autobahn' : knows('rail') ? 'samt Eisenbahn' : 'von selbst' }));
       if (plans.length) out.push(button('Straßenplan', () => openRoads(u), { sub: plans.length === 1 ? '1 Vorschlag' : `${plans.length} Vorschläge` }));
     }
     if (canExplore(u) && free && suggestScouting(game, u) !== null) {
@@ -445,7 +457,7 @@ export async function startApp(): Promise<void> {
       }));
     }
     if (u.goto !== null || u.work || u.auto || u.task || u.resting) {
-      const label = u.task?.kind === 'road' ? 'Straßenbau abbrechen' : u.task?.kind === 'station' ? 'Marsch abbrechen' : u.task ? 'Selbst steuern' : u.auto && u.type === 'pioneer' ? 'Selbst steuern' : u.work ? 'Arbeit abbrechen' : u.auto ? 'Selbst steuern' : u.goto !== null ? 'Marsch abbrechen' : 'Wecken';
+      const label = u.task?.kind === 'road' ? 'Bau abbrechen' : u.task?.kind === 'station' ? 'Marsch abbrechen' : u.task ? 'Selbst steuern' : u.auto && u.type === 'pioneer' ? 'Selbst steuern' : u.work ? 'Arbeit abbrechen' : u.auto ? 'Selbst steuern' : u.goto !== null ? 'Marsch abbrechen' : 'Wecken';
       out.push(button(label, command('cancelOrder')));
     }
     if (needsOrders(u)) {
@@ -727,7 +739,7 @@ export async function startApp(): Promise<void> {
       else if (e.type === 'spyFailed' && e.on === PLAYER && e.caught) out.push(`Du enttarnst in ${name(e.cityId)} einen Spion der ${peopleOf(game, e.owner)}`);
       else if (e.type === 'cityFounded' && mine(e.cityId)) out.push(`${name(e.cityId)} gegründet`);
       else if (e.type === 'workDone' && unitById(e.unitId)?.owner === PLAYER && !unitById(e.unitId)!.auto && !unitById(e.unitId)!.task) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
-      else if (e.type === 'roadDone' && e.owner === PLAYER) out.push(cityAt(game, e.tile) ? `Die Straße nach ${cityAt(game, e.tile)!.name} ist fertig` : 'Die Straße ist fertig');
+      else if (e.type === 'roadDone' && e.owner === PLAYER) out.push(`Die ${WORKS[e.way].name}${cityAt(game, e.tile) ? ` nach ${cityAt(game, e.tile)!.name}` : ''} ist fertig`);
       else if (e.type === 'roadsDone' && e.owner === PLAYER) out.push('Dein Pionier hat alle wichtigen Straßen gebaut');
       else if (e.type === 'explored' && e.owner === PLAYER) out.push(`${UNITS[unitById(e.unitId)!.type].name}: Hier gibt es nichts mehr zu entdecken`);
       else if (e.type === 'orderBlocked' && e.owner === PLAYER) out.push(e.reason === 'enemy' ? 'Feind in Sicht, eine Einheit hält an' : 'Der Weg ist versperrt, eine Einheit wartet auf neue Befehle');
@@ -1016,7 +1028,7 @@ export async function startApp(): Promise<void> {
   }
 
   function openRoads(u: Unit): void {
-    chooseRoad(game, u, (road) => void execute({ type: 'buildRoad', unitId: u.id, from: road.from, target: road.to, ...(road.direct ? { direct: true } : {}) }));
+    chooseRoad(game, u, (road) => void execute({ type: 'buildRoad', unitId: u.id, from: road.from, target: road.to, ...(road.direct ? { direct: true } : {}), ...(road.way ? { way: road.way } : {}) }));
   }
 
   function openBases(u: Unit): void {
@@ -1263,8 +1275,9 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (getSetting('neues') === null) hints.toggle(false);
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Straßen für Truppen: Pioniere verbinden nicht nur Städte, sie bauen auch Straßen bis an die Grenzen und Abkürzungen. „Straßenplan“ zeigt ihre Vorschläge.',
-      'Schnellere Wege: Einheiten nehmen jetzt immer den Weg mit der frühesten Ankunft, auch wenn er über eine Straße etwas weiter ist.',
+      'Eisenbahn und Autobahn: In langen und epischen Partien bauen Pioniere ab „Eisenbahn“ Schienen, auf denen alle dreimal so weit kommen. In epischen Partien folgt ab „Verbrennungsmotor“ die Autobahn mit vierfachem Tempo.',
+      ...(Number(getSetting('neues')) >= 17 ? [] : ['Straßen für Truppen: Pioniere verbinden nicht nur Städte, sie bauen auch Straßen bis an die Grenzen und Abkürzungen. „Straßenplan“ zeigt ihre Vorschläge.',
+      'Schnellere Wege: Einheiten nehmen jetzt immer den Weg mit der frühesten Ankunft, auch wenn er über eine Straße etwas weiter ist.']),
       ...(Number(getSetting('neues')) >= 16 ? [] : ['Mehrere Einheiten auf einem Feld: Platz ist jetzt für drei Kampfeinheiten, drei zivile und ein Schiff, auch in Städten.',
       'Truppentransport: Tippe mit einer gewählten Einheit auf dein Schiff am Ufer und bringe sie an Bord. Das Schiff nimmt alle mit. Tippe am Ziel auf ein Landfeld daneben, dann gehen sie zusammen an Land.']),
       ...(Number(getSetting('neues')) >= 15 ? [] : ['Einheiten finden: Der Knopf mit der Liste links oben zeigt alle deine Einheiten. Tippe auf eine, dann springt die Karte zu ihr.']),

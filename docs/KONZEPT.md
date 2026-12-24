@@ -225,7 +225,9 @@ Spielstand fest: Neu laden ändert den Zufall nicht.
 | Mine | 5 | +1 Produktion | Hügel |
 | Weide | 4 | +1 Produktion | Pferde |
 | Wald roden | 3 | einmalig 20 Produktion für die Stadt | Wald |
-| Straße | 2, Pionier 1 | halbe Bewegungskosten zwischen Straßenfeldern | überall außer in fremdem Gebiet |
+| Straße | 2, Pionier 1 | Bewegungskosten halbiert | überall außer in fremdem Gebiet |
+| Eisenbahn | nur Pionier, 1 | Bewegungskosten auf ein Drittel | wie Straße, ab „Eisenbahn“ |
+| Autobahn | nur Pionier, 2 | Bewegungskosten auf ein Viertel | wie Straße, ab „Verbrennungsmotor“ |
 
 Alles außer Straßen geht nur im eigenen Gebiet. Arbeiter lassen sich pro Auftrag steuern oder arbeiten
 automatisch. Automatische Arbeiter lassen den Wald stehen.
@@ -238,7 +240,8 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
   1. im Krieg Straßen für Truppen bis an die Grenze vor den Städten des Gegners,
   2. Verbindungen aller eigenen Städte derselben Landmasse mit der Hauptstadt,
   3. im Frieden Straßen bis an die Grenze vor fremden Städten, die höchstens 12 Felder von einer eigenen entfernt sind,
-  4. Abkürzungen zwischen nahen eigenen Städten, wenn sie mindestens 4 Felder Umweg sparen.
+  4. Abkürzungen zwischen nahen eigenen Städten, wenn sie mindestens 4 Felder Umweg sparen,
+  5. den Ausbau der Strecken zu allen Städten und Grenzen, erst zur Eisenbahn, dann zur Autobahn.
 
   Wo Feinde stehen, plant er keine Straße an die Grenze. „Straßenplan“ zeigt alle Vorschläge, dort lässt sich auch eine
   einzelne Straße auswählen.
@@ -247,6 +250,11 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 
 Vor Feinden flieht ein bauender Pionier in die nächste Stadt und macht danach weiter. Computervölker planen und bauen
 nach denselben Regeln. Straßen darf jeder benutzen, auch ein Angreifer.
+
+**Eisenbahn und Autobahn** ersetzen vorhandene Straßen oder entstehen gleich neu. Zwischen zwei Feldern zählt der langsamere
+Weg, durch Städte führt immer der schnellste. Mit der Eisenbahn legen Pioniere neue Strecken sofort als Eisenbahn an, weil sie
+dafür nicht länger brauchen. Im Gebiet eines Kriegsgegners nützen beide nur so viel wie eine Straße, sonst rollten Angreifer
+in einer Runde bis zur Hauptstadt. Lernt ein Volk eine der beiden Techniken, melden sich ruhende Pioniere wieder.
 
 **Wege:** Jede Einheit nimmt den bekannten Weg mit der frühesten Ankunft. Gerechnet wird in ganzen Runden samt dem, was am
 Rundenende an Bewegung verfällt, deshalb lohnt sich auch ein Umweg über eine Straße.
@@ -283,7 +291,7 @@ Rundenende an Bewegung verfällt, deshalb lohnt sich auch ein Umweg über eine S
 | | Hochseefahrt | Navigation, Astronomie | 1500 | Fregatte |
 | Industriezeitalter | Dampfkraft | Metallguss, Buchdruck | 2400 | Fabrik |
 | | Medizin | Buchdruck, Astronomie | 2400 | Krankenhaus, Stadtpark |
-| | Eisenbahn | Dampfkraft, Bankwesen | 2600 | Bahnhof |
+| | Eisenbahn | Dampfkraft, Bankwesen | 2600 | Bahnhof, Eisenbahnstrecken |
 | | Waffentechnik | Dampfkraft | 2400 | Schütze |
 | | Stahl | Waffentechnik | 2600 | Artillerie, Panzerschiff |
 | | Elektrizität | Medizin, Eisenbahn | 3200 | lang: Projekt „Weltausstellung“, episch: Kraftwerk |
@@ -291,7 +299,7 @@ Rundenende an Bewegung verfällt, deshalb lohnt sich auch ein Umweg über eine S
 | | Chemie | Elektrizität | 3600 | Haubitze, Forschungslabor |
 | | Rundfunk | Elektrizität | 3600 | Rundfunkhaus |
 | | Antibiotika | Chemie | 3800 | Klinik |
-| | Verbrennungsmotor | Stahl, Elektrizität | 3800 | Panzer, Zerstörer |
+| | Verbrennungsmotor | Stahl, Elektrizität | 3800 | Panzer, Zerstörer, Autobahn |
 | | Luftfahrt | Verbrennungsmotor, Rundfunk | 4400 | Flughafen, Jagdflugzeug, Bomber |
 | Raumfahrtzeitalter | Elektronik | Rundfunk, Massenproduktion | 5000 | Fernsehstudio |
 | | Computer | Elektronik | 5400 | Rechenzentrum |

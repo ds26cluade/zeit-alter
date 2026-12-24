@@ -2,8 +2,8 @@ import type { BuildId, BuildingId } from '../data/buildings';
 import type { MissionId } from '../data/missions';
 import type { CivId } from '../data/civs';
 import type { DifficultyId } from '../data/difficulty';
-import { WORKS } from '../data/improvements';
-import type { ImprovementId, WorkId } from '../data/improvements';
+import { SPEED, WORKS } from '../data/improvements';
+import type { ImprovementId, WayId, WorkId } from '../data/improvements';
 import { LENGTHS } from '../data/lengths';
 import type { LengthId } from '../data/lengths';
 import { TECHS } from '../data/techs';
@@ -25,6 +25,8 @@ export interface Tile {
   resource?: ResourceId;
   improvement?: ImprovementId;
   road?: true;
+  /** Ausgebaute Straße. */
+  way?: 'rail' | 'motorway';
   /** Stadt, zu deren Gebiet das Feld gehört. */
   city?: number;
 }
@@ -52,7 +54,7 @@ export interface Unit {
   /** Arbeiter sucht sich seine Aufträge selbst, ein Pionier verbindet die eigenen Städte. */
   auto: boolean;
   /** Auftrag über mehrere Runden: eine Straße bauen, die Karte erkunden oder in eine Stadt ziehen und sie bewachen. */
-  task?: { kind: 'road'; from: number; to: number; direct?: true } | { kind: 'explore' } | { kind: 'station' };
+  task?: { kind: 'road'; from: number; to: number; direct?: true; way?: WayId } | { kind: 'explore' } | { kind: 'station' };
   xp: number;
   promotions: PromotionId[];
   /** Runden in Verschanzung, höchstens 2. */
@@ -193,7 +195,36 @@ export function moveCost(tile: Tile, civ?: CivId): number | null {
   return base !== null && tile.forest && civ !== 'celts' ? Math.max(base, FOREST.moveCost) : base;
 }
 
-/** Kosten eines Schritts der Einheit. Zwischen zwei Straßenfeldern halbieren sie sich. */
+/** Bester Weg auf dem Feld oder `null`. */
+export const wayOf = (t: Tile): WayId | null => (t.road ? t.way ?? 'road' : null);
+
+/** Tempo auf dem Feld. Durch Städte führt immer der schnellste Weg hindurch. */
+export function speedAt(state: GameState, tile: number): number {
+  const way = wayOf(state.map.tiles[tile]!);
+  return !way ? 1 : way === 'road' && cityAt(state, tile) ? SPEED.motorway : SPEED[way];
+}
+
+/**
+ * Tempo zwischen zwei Nachbarfeldern, das langsamere Ende zählt. Eisenbahnen und Autobahnen eines Kriegsgegners nützen
+ * nicht mehr als eine Straße.
+ */
+function speedBetween(state: GameState, player: number, from: number, to: number): number {
+  const [a, b] = [state.map.tiles[from]!, state.map.tiles[to]!];
+  if (!a.road || !b.road) return 1;
+  if (!a.way && !b.way) return SPEED.road;
+  const speed = Math.min(speedAt(state, from), speedAt(state, to));
+  const hostile = [from, to].some((i) => {
+    const owner = tileOwner(state, i);
+    return owner !== null && owner !== player && atWar(state, player, owner);
+  });
+  return hostile ? Math.min(speed, SPEED.road) : speed;
+}
+
+/** Kleinster Teil eines Bewegungspunkts. Hälften, Drittel und Viertel gehen darin glatt auf. */
+export const STEP_PARTS = 12;
+export const roundMoves = (moves: number): number => Math.round(moves * STEP_PARTS) / STEP_PARTS;
+
+/** Kosten eines Schritts der Einheit. Auf Straße, Eisenbahn und Autobahn sinken sie auf die Hälfte, ein Drittel, ein Viertel. */
 export function stepCost(state: GameState, unit: Pick<Unit, 'type' | 'owner'>, from: number, to: number): number | null {
   const { map } = state;
   // Flugzeuge ziehen nicht über Land, sie werden verlegt.
@@ -202,7 +233,7 @@ export function stepCost(state: GameState, unit: Pick<Unit, 'type' | 'owner'>, f
   if (isShip(unit.type)) return water || cityAt(state, to)?.owner === unit.owner ? 1 : null;
   if (water) return canSail(state, unit.owner) ? 1 : null;
   const cost = moveCost(map.tiles[to]!, state.players[unit.owner]!.civ);
-  return cost !== null && map.tiles[from]!.road && map.tiles[to]!.road ? cost / 2 : cost;
+  return cost === null ? null : cost / speedBetween(state, unit.owner, from, to);
 }
 
 /** Vorkommen, soweit der Spieler es mit seinen Technologien erkennt. */
@@ -277,6 +308,8 @@ export function possibleWorks(state: GameState, player: number, tile: number): W
     pasture: own && t.improvement !== 'pasture' && !t.forest && knownResource(p, t) === 'horses',
     clear: own && !!t.forest,
     road: !foreign && !t.road,
+    rail: !foreign && !t.way,
+    motorway: !foreign && t.way !== 'motorway',
   };
   return (Object.keys(fits) as WorkId[]).filter((w) => fits[w] && p.techs.includes(WORKS[w].tech));
 }

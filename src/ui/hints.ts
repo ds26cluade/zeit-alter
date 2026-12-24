@@ -130,6 +130,11 @@ export const HINTS: Hint[] = [
     when: (c) => ready(c.unit) && c.unit.type === 'worker',
   },
   {
+    id: 'eisenbahn', button: 'Straßen bauen', learned: ['automate', 'buildRoad'],
+    text: 'Pioniere können jetzt Eisenbahnen bauen, auf denen alle dreimal so weit kommen. Mit „Straßen bauen“ rüsten sie dein Netz von selbst um.',
+    when: (c) => ready(c.unit) && c.unit.type === 'pioneer' && !c.pending && c.game.players[c.player]!.techs.includes('eisenbahn'),
+  },
+  {
     id: 'pionier', button: 'Straßen bauen', learned: ['automate', 'buildRoad'],
     text: 'Pioniere bauen Straßen, auf denen alle doppelt so weit kommen. Mit „Straßen bauen“ verbinden sie Städte und Grenzen von selbst.',
     when: (c) => ready(c.unit) && c.unit.type === 'pioneer' && !c.pending,

@@ -53,7 +53,7 @@ describe('Straßenbau', () => {
     expect(paved(n, at(8), at(14))).toBe(false);
     n = rounds(n, 1, events);
     expect(paved(n, at(8), at(14))).toBe(true);
-    expect(events).toContainEqual({ type: 'roadDone', unitId: p.id, owner: 0, tile: at(14) });
+    expect(events).toContainEqual({ type: 'roadDone', unitId: p.id, owner: 0, tile: at(14), way: 'road' });
     expect(needsOrders(unit(n, p.id))).toBe(true);
     expect(applyCommand(n, 0, { type: 'buildRoad', unitId: p.id, target: at(14) }).ok).toBe(false);
   });

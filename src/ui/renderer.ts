@@ -1,5 +1,6 @@
 import { CIVS } from '../data/civs';
 import type { CivId } from '../data/civs';
+import { SPEED } from '../data/improvements';
 import type { ResourceId, TerrainId } from '../data/terrain';
 import { fromPixel, neighbor, neighbors, toPixel } from '../engine/hex';
 import { roundsUntil } from '../engine/path';
@@ -9,7 +10,7 @@ import { yieldsAt } from '../engine/city';
 import { isAir } from '../engine/air';
 import { defenderOf, maxCityHp, openPromotions } from '../engine/combat';
 import { mood } from '../engine/mood';
-import { atWar, cityAt, knownResource, needsOrders, slotOf } from '../engine/state';
+import { atWar, cityAt, knownResource, needsOrders, slotOf, speedAt } from '../engine/state';
 import { isShip, isWater } from '../engine/sea';
 import type { City, GameState, Tile, Unit } from '../engine/state';
 import { HEX } from './camera';
@@ -284,32 +285,60 @@ function drawRoutes(c: Ctx, scene: Scene, seen: (i: number) => boolean, at: (i: 
   c.restore();
 }
 
+/** Straßen weiß, Eisenbahnen schwarz-weiß gestreift, Autobahnen orange mit Mittelstreifen. Das langsamere Ende bestimmt das Bild. */
 function drawRoads(c: Ctx, scene: Scene, known: number[], seen: (i: number) => boolean, at: (i: number) => { x: number; y: number }): void {
-  const { map } = scene.state;
-  c.beginPath();
+  const { state } = scene;
+  const { map } = state;
+  const ways = { road: new Path2D(), rail: new Path2D(), motorway: new Path2D() };
+  const used = { road: false, rail: false, motorway: false };
+  const pathFor = (speed: number) => {
+    const way = speed >= SPEED.motorway ? 'motorway' : speed >= SPEED.rail ? 'rail' : 'road';
+    used[way] = true;
+    return ways[way];
+  };
   for (const i of known) {
     if (!map.tiles[i]!.road) continue;
     const { x, y } = at(i);
+    const speed = speedAt(state, i);
     let linked = false;
     for (let d = 0; d < 6; d++) {
       const n = neighbor(map, i, d);
       if (!seen(n) || !map.tiles[n]!.road) continue;
       linked = true;
       if (d > 2) continue;
-      c.moveTo(x, y);
-      c.lineTo(at(n).x, at(n).y);
+      const path = pathFor(Math.min(speed, speedAt(state, n)));
+      path.moveTo(x, y);
+      path.lineTo(at(n).x, at(n).y);
     }
-    if (!linked) {
-      c.moveTo(x - 9, y + 3);
-      c.lineTo(x + 9, y - 3);
+    if (!linked && !cityAt(state, i)) {
+      const path = pathFor(speed);
+      path.moveTo(x - 9, y + 3);
+      path.lineTo(x + 9, y - 3);
     }
   }
-  c.strokeStyle = INK;
-  c.lineWidth = 6;
-  c.stroke();
-  c.strokeStyle = '#fff';
-  c.lineWidth = 3.4;
-  c.stroke();
+  const line = (path: Path2D, color: string, width: number, dash: number[] = []) => {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.setLineDash(dash);
+    c.stroke(path);
+  };
+  c.save();
+  if (used.road) {
+    line(ways.road, INK, 6);
+    line(ways.road, '#fff', 3.4);
+  }
+  if (used.rail) {
+    line(ways.rail, '#fff', 9);
+    line(ways.rail, INK, 6.4);
+    c.lineCap = 'butt';
+    line(ways.rail, '#fff', 3.4, [7, 7]);
+  }
+  if (used.motorway) {
+    line(ways.motorway, INK, 10.5);
+    line(ways.motorway, '#f2a33a', 7.5);
+    line(ways.motorway, '#fff', 1.8);
+  }
+  c.restore();
 }
 
 function drawImprovement(c: Ctx, t: Tile, x: number, y: number): void {

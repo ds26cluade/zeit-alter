@@ -1,3 +1,4 @@
+import { WORKS } from '../data/improvements';
 import { TECHS, TECH_IDS } from '../data/techs';
 import type { TechId } from '../data/techs';
 import { LENGTHS } from '../data/lengths';
@@ -32,6 +33,10 @@ export function learnTech(state: GameState, player: number, tech: TechId, events
   if (p.research === tech) p.research = null;
   // Aus der Umlaufbahn bleibt nichts verborgen.
   if (tech === 'satelliten') p.explored.fill(1);
+  // Mit Eisenbahn und Autobahn gibt es für ruhende Pioniere wieder etwas zu tun.
+  if (tech === WORKS.rail.tech || tech === WORKS.motorway.tech) {
+    for (const u of state.units) if (u.owner === player && u.type === 'pioneer') u.resting = false;
+  }
   // Handel ist nur ein Lückenfüller: Nach neuem Wissen fragt die Stadt wieder nach einem Auftrag.
   for (const c of state.cities) if (c.owner === player && c.build === 'trade') c.build = null;
   events.push({ type: 'techDone', player, tech });

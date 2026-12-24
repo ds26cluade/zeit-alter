@@ -1,7 +1,7 @@
 import { UNITS } from '../data/units';
 import { neighbors } from './hex';
 import { boardingTiles, cargoOf, crossesShore, fullMoves, isWater, needsEscort } from './sea';
-import { SLOTS, atWar, slotOf, stepCost, tileOwner } from './state';
+import { SLOTS, STEP_PARTS, atWar, roundMoves, slotOf, stepCost, tileOwner } from './state';
 import type { GameState, Unit } from './state';
 import { visibleTiles } from './visibility';
 
@@ -48,16 +48,18 @@ function knownCosts(state: GameState, unit: Unit, onlyKnown = false, escorted = 
   };
 }
 
+const parts = (moves: number): number => Math.round(STEP_PARTS * moves);
+
 /** Ufer zwischen zwei Feldern, soweit beide bekannt sind. */
 const knownShore = (state: GameState, unit: Unit, from: number, to: number): boolean => {
   const { explored } = state.players[unit.owner]!;
   return !!explored[from] && !!explored[to] && crossesShore(state.map, unit.type, from, to);
 };
 
-/** Zeitverlust durch Ein- oder Ausschiffen für die Planung weiter Wege, in halben Bewegungspunkten. */
-const SHORE_DELAY = 4;
+/** Zeitverlust durch Ein- oder Ausschiffen für die Planung weiter Wege, in Zwölfteln eines Bewegungspunkts. */
+const SHORE_DELAY = 2 * STEP_PARTS;
 
-/** Günstigste Wege ab der Einheit, gerechnet in halben Bewegungspunkten. Endet, sobald `target` erreicht ist. */
+/** Günstigste Wege ab der Einheit, gerechnet in Zwölfteln eines Bewegungspunkts. Endet, sobald `target` erreicht ist. */
 function search(state: GameState, unit: Unit, target: number, limit: number, cost = knownCosts(state, unit)) {
   const { map } = state;
   // Feste Felder statt Hashtabellen: Die Computervölker suchen in jeder Runde viele Hundert Wege.
@@ -73,7 +75,7 @@ function search(state: GameState, unit: Unit, target: number, limit: number, cos
       for (const n of neighbors(map, i)) {
         const c = cost(i, n);
         if (c === null) continue;
-        let nd = d + 2 * c;
+        let nd = d + parts(c);
         // Innerhalb einer Runde ist nach dem Ein- oder Ausschiffen Schluss.
         if (knownShore(state, unit, i, n)) nd = limit === Infinity ? nd + SHORE_DELAY : Math.max(nd, limit + 1);
         if (dist[n]! >= 0 && nd >= dist[n]!) continue;
@@ -118,10 +120,10 @@ export function findPath(state: GameState, unit: Unit, target: number, escorted 
   const cost = knownCosts(state, unit, false, escorted);
   const size = map.tiles.length;
   const prev = new Int32Array(size).fill(-1);
-  // Zeitpunkt der Ankunft: volle Runden mal ROUND, dazu der verbrauchte Teil der Runde in halben Punkten.
+  // Zeitpunkt der Ankunft: volle Runden mal ROUND, dazu der verbrauchte Teil der Runde in Zwölfteln eines Punkts.
   const time = new Int32Array(size).fill(-1);
   const spent = new Int32Array(size);
-  const start = ROUND - 2 * unit.moves;
+  const start = ROUND - parts(unit.moves);
   time[unit.pos] = start;
   const buckets: number[][] = [];
   buckets[start] = [unit.pos];
@@ -130,13 +132,13 @@ export function findPath(state: GameState, unit: Unit, target: number, escorted 
       if (time[i] !== now) continue;
       let round = now;
       let left = (ROUND - (now % ROUND)) % ROUND;
-      if (left === 0) left = 2 * (explored[i] ? fullMoves(state, unit, i) : UNITS[unit.type].moves);
+      if (left === 0) left = parts(explored[i] ? fullMoves(state, unit, i) : UNITS[unit.type].moves);
       else round = now - (now % ROUND);
       for (const n of neighbors(map, i)) {
         const c = cost(i, n);
         if (c === null) continue;
-        const at = round + ROUND - (knownShore(state, unit, i, n) ? 0 : Math.max(0, left - 2 * c));
-        const sum = spent[i]! + 2 * c;
+        const at = round + ROUND - (knownShore(state, unit, i, n) ? 0 : Math.max(0, left - parts(c)));
+        const sum = spent[i]! + parts(c);
         if (time[n]! >= 0 && (at > time[n]! || (at === time[n]! && sum >= spent[n]!))) continue;
         if (at !== time[n]) (buckets[at] ??= []).push(n);
         time[n] = at;
@@ -151,8 +153,8 @@ export function findPath(state: GameState, unit: Unit, target: number, escorted 
   return path.reverse();
 }
 
-/** Rechengröße für eine Runde, größer als die doppelte Bewegung jeder Einheit. */
-const ROUND = 64;
+/** Rechengröße für eine Runde, größer als die Bewegung jeder Einheit in Zwölfteln. */
+const ROUND = 128;
 
 /** Felder, die in dieser Runde nach aktuellem Wissen erreichbar sind. Ein Restpunkt genügt für jedes Feld. */
 export function reachableTiles(state: GameState, unit: Unit): Set<number> {
@@ -161,7 +163,7 @@ export function reachableTiles(state: GameState, unit: Unit): Set<number> {
   return out;
 }
 
-/** Alles, was die Einheit irgendwann erreicht, mit den Wegkosten in halben Punkten. Wahlweise nur über bekanntes Gelände. */
+/** Alles, was die Einheit irgendwann erreicht, mit den Wegkosten in Zwölfteln eines Punkts. Wahlweise nur über bekanntes Gelände. */
 export function reachEver(state: GameState, unit: Unit, onlyKnown: boolean, escorted = true): Map<number, number> {
   return reached(search(state, unit, -1, Infinity, knownCosts(state, unit, onlyKnown, escorted)).dist);
 }
@@ -169,6 +171,6 @@ export function reachEver(state: GameState, unit: Unit, onlyKnown: boolean, esco
 /** Erreichbare Felder samt dort übriger Bewegungspunkte, einschließlich des eigenen Feldes. */
 export function movesLeftAt(state: GameState, unit: Unit): Map<number, number> {
   if (unit.moves <= 0) return new Map([[unit.pos, 0]]);
-  const { dist } = search(state, unit, -1, 2 * unit.moves - 1);
-  return new Map([...reached(dist)].map(([i, d]) => [i, Math.max(0, unit.moves - d / 2)]));
+  const { dist } = search(state, unit, -1, parts(unit.moves) - 1);
+  return new Map([...reached(dist)].map(([i, d]) => [i, Math.max(0, roundMoves(unit.moves - d / STEP_PARTS))]));
 }

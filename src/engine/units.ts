@@ -5,7 +5,7 @@ import type { GameEvent } from './events';
 import { distance, neighbors } from './hex';
 import { findPath } from './path';
 import { cargoOf, carry, crossesShore, fullMoves, isShip, isWater, openSea, shipUnder } from './sea';
-import { atWar, hasRoom, moveCost, stepCost } from './state';
+import { atWar, hasRoom, moveCost, roundMoves, stepCost } from './state';
 import type { GameState, Unit } from './state';
 import { reveal, visibleTiles } from './visibility';
 
@@ -86,7 +86,7 @@ function advance(state: GameState, unit: Unit, events: GameEvent[]): void {
     // Nachbarfelder sind immer aufgedeckt, der nächste Schritt ist also sicher betretbar.
     const to = path[0]!.tile;
     const from = unit.pos;
-    unit.moves = crossesShore(state.map, unit.type, from, to) ? 0 : Math.max(0, unit.moves - stepCost(state, unit, from, to)!);
+    unit.moves = crossesShore(state.map, unit.type, from, to) ? 0 : Math.max(0, roundMoves(unit.moves - stepCost(state, unit, from, to)!));
     const cargo = carry(state, cargoOf(state, unit), to);
     unit.pos = to;
     unit.acted = true;

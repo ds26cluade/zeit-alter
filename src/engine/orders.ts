@@ -1,8 +1,10 @@
+import { isWay } from '../data/improvements';
 import type { GameEvent } from './events';
 import { neighbors } from './hex';
 import { findPath, reachEver, roundsUntil } from './path';
 import { nextRoad, openSites } from './roads';
 import { needsEscort } from './sea';
+import { possibleWorks } from './state';
 import type { City, GameState, Unit } from './state';
 import { march } from './units';
 import { flee, runWorker, startWork } from './worker';
@@ -63,7 +65,7 @@ function explore(state: GameState, unit: Unit, events: GameEvent[]): void {
   }
 }
 
-/** Pionier: zum nächsten offenen Feld der Straße gehen und dort bauen, ein Feld je Runde. */
+/** Pionier: zum nächsten offenen Feld der Straße gehen und dort bauen. */
 function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
   if ((!unit.auto && !unit.task) || unit.work) return;
   if (flee(state, unit, events)) return;
@@ -77,11 +79,11 @@ function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
   const sites = openSites(state, unit, road);
   if (sites && !sites.length) {
     delete unit.task;
-    events.push({ type: 'roadDone', unitId: unit.id, owner: unit.owner, tile: road.to });
+    events.push({ type: 'roadDone', unitId: unit.id, owner: unit.owner, tile: road.to, way: road.way ?? 'road' });
     return;
   }
   // Wo schon jemand an der Straße baut, wird kein Zweiter gebraucht.
-  const busy = new Set(state.units.filter((u) => u.id !== unit.id && u.owner === unit.owner && u.work?.kind === 'road').map((u) => u.pos));
+  const busy = new Set(state.units.filter((u) => u.id !== unit.id && u.owner === unit.owner && u.work && isWay(u.work.kind)).map((u) => u.pos));
   const site = sites?.find((i) => !busy.has(i) && (i === unit.pos || findPath(state, unit, i)));
   if (site === undefined) {
     // Automatische Pioniere warten, bis das Feld frei ist, andere fragen nach.
@@ -96,5 +98,8 @@ function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
     unit.goto = null;
   }
   // Der letzte Schritt darf alle Bewegungspunkte kosten, sonst stünde er im Wald jede zweite Runde still.
-  if (unit.pos === site) startWork(unit, 'road');
+  if (unit.pos !== site) return;
+  // Neue Strecken entstehen gleich als Eisenbahn, sobald das ebenso schnell geht.
+  const way = road.way ?? 'road';
+  startWork(unit, way === 'road' && possibleWorks(state, unit.owner, site).includes('rail') ? 'rail' : way);
 }
