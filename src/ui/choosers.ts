@@ -16,13 +16,16 @@ import { garrisonOf, guards } from '../engine/orders';
 import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
 import type { MoodReason } from '../engine/mood';
 import { canResearch, techCost, turnsToResearch } from '../engine/research';
-import { SLOTS, hasRoom } from '../engine/state';
+import { openSites, roadPlans } from '../engine/roads';
+import type { Road } from '../engine/roads';
+import { SLOTS, atWar, cityAt, hasRoom } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
 import { successors } from '../engine/upgrade';
 import type { RouteOption } from '../engine/trade';
 import { $, dialog, el } from './dom';
 import { rounds, signed } from './format';
+import { peopleOf } from './peoples';
 
 export interface Option {
   name: string;
@@ -209,6 +212,22 @@ export function chooseGuard(state: GameState, city: City, act: { station: (unitI
     ...(options.length ? [{ heading: present.length ? 'Verstärkung holen' : 'Einheit holen', options }] : []),
     { options: [{ name: 'Neue Einheit ausbilden', right: '', detail: options.length || full ? 'Bauauftrag ändern' : 'Zurzeit ist keine andere Kampfeinheit frei', pick: act.build }] },
   ]);
+}
+
+/** Vorgeschlagene Straßen in der Reihenfolge, in der ein Pionier sie von selbst bauen würde. */
+export function chooseRoad(state: GameState, unit: Unit, pick: (road: Road) => void): void {
+  const options = roadPlans(state, unit.owner).slice(0, 10).map((plan, k): Option => {
+    const from = cityAt(state, plan.from)?.name ?? '';
+    const n = openSites(state, unit, plan)?.length ?? 0;
+    const people = peopleOf(state, plan.city.owner);
+    const text = {
+      link: { name: `${from} – ${plan.city.name}`, detail: 'verbindet deine Städte' },
+      front: { name: `Grenze vor ${plan.city.name}`, detail: atWar(state, unit.owner, plan.city.owner) ? `Krieg: Truppen kommen schneller zu den ${people}` : `für Truppen, Richtung ${people}` },
+      shortcut: { name: `${from} – ${plan.city.name}`, detail: 'Abkürzung, spart einen weiten Umweg' },
+    }[plan.kind];
+    return { ...text, right: n === 1 ? '1 Feld' : `${n} Felder`, tip: k === 0, pick: () => pick(plan) };
+  });
+  show('Straßenplan', 'Tippe auf eine Straße, dann baut der Pionier sie. Mit „Straßen bauen“ baut er alle der Reihe nach. Straßen darf jeder benutzen, auch ein Feind.', [{ options }]);
 }
 
 /** Städte, in die ein Flugzeug verlegt werden kann, die günstigste zuerst. */

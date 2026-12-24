@@ -1,7 +1,7 @@
 import type { GameEvent } from './events';
 import { neighbors } from './hex';
 import { findPath, reachEver, roundsUntil } from './path';
-import { nextLink, openSites } from './roads';
+import { nextRoad, openSites } from './roads';
 import { needsEscort } from './sea';
 import type { City, GameState, Unit } from './state';
 import { march } from './units';
@@ -67,14 +67,14 @@ function explore(state: GameState, unit: Unit, events: GameEvent[]): void {
 function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
   if ((!unit.auto && !unit.task) || unit.work) return;
   if (flee(state, unit, events)) return;
-  const link = unit.auto ? nextLink(state, unit.owner) : null;
+  const link = unit.auto ? nextRoad(state, unit.owner) : null;
   const road = unit.task?.kind === 'road' ? unit.task : link;
   if (!road) {
     unit.auto = false;
-    events.push({ type: 'citiesLinked', unitId: unit.id, owner: unit.owner });
+    events.push({ type: 'roadsDone', unitId: unit.id, owner: unit.owner });
     return;
   }
-  const sites = openSites(state, unit, road.from, road.to);
+  const sites = openSites(state, unit, road);
   if (sites && !sites.length) {
     delete unit.task;
     events.push({ type: 'roadDone', unitId: unit.id, owner: unit.owner, tile: road.to });

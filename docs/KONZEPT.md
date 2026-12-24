@@ -230,16 +230,26 @@ Spielstand fest: Neu laden ändert den Zufall nicht.
 Alles außer Straßen geht nur im eigenen Gebiet. Arbeiter lassen sich pro Auftrag steuern oder arbeiten
 automatisch. Automatische Arbeiter lassen den Wald stehen.
 
-**Pioniere** gibt es ab „Straßenbau“. Sie sind zivil, so schnell wie Kundschafter und können dreierlei:
+**Pioniere** gibt es ab „Straßenbau“. Sie sind zivil, so schnell wie Kundschafter und können:
 
 - **Straße hierher bauen:** Man tippt auf ein Feld oder eine eigene Stadt, der Pionier baut die ganze Straße dorthin, ein
   Feld je Runde. Sie nutzt vorhandene Straßen mit und führt nur über bekanntes Land, nicht durch fremdes Gebiet.
-- **Städte verbinden:** Er schließt nach und nach alle eigenen Städte derselben Landmasse an die Hauptstadt an.
+- **Straßen bauen:** Er plant selbst und baut der Reihe nach:
+  1. im Krieg Straßen für Truppen bis an die Grenze vor den Städten des Gegners,
+  2. Verbindungen aller eigenen Städte derselben Landmasse mit der Hauptstadt,
+  3. im Frieden Straßen bis an die Grenze vor fremden Städten, die höchstens 12 Felder von einer eigenen entfernt sind,
+  4. Abkürzungen zwischen nahen eigenen Städten, wenn sie mindestens 4 Felder Umweg sparen.
+
+  Wo Feinde stehen, plant er keine Straße an die Grenze. „Straßenplan“ zeigt alle Vorschläge, dort lässt sich auch eine
+  einzelne Straße auswählen.
 - **Erkunden:** Er deckt die Karte von selbst auf, bis ein Feind auftaucht oder nichts Erreichbares mehr fehlt. Das können
   auch Kundschafter.
 
-Vor Feinden flieht ein bauender Pionier in die nächste Stadt und macht danach weiter. Computervölker verbinden ihre Städte
+Vor Feinden flieht ein bauender Pionier in die nächste Stadt und macht danach weiter. Computervölker planen und bauen
 nach denselben Regeln. Straßen darf jeder benutzen, auch ein Angreifer.
+
+**Wege:** Jede Einheit nimmt den bekannten Weg mit der frühesten Ankunft. Gerechnet wird in ganzen Runden samt dem, was am
+Rundenende an Bewegung verfällt, deshalb lohnt sich auch ein Umweg über eine Straße.
 
 ### 3.7 Technologien
 

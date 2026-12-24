@@ -130,8 +130,8 @@ export const HINTS: Hint[] = [
     when: (c) => ready(c.unit) && c.unit.type === 'worker',
   },
   {
-    id: 'pionier', button: 'Städte verbinden', learned: ['automate', 'buildRoad'],
-    text: 'Pioniere bauen Straßen, auf denen alle doppelt so weit kommen. Tippe auf ein Ziel, oder lass sie deine Städte von selbst verbinden.',
+    id: 'pionier', button: 'Straßen bauen', learned: ['automate', 'buildRoad'],
+    text: 'Pioniere bauen Straßen, auf denen alle doppelt so weit kommen. Mit „Straßen bauen“ verbinden sie Städte und Grenzen von selbst.',
     when: (c) => ready(c.unit) && c.unit.type === 'pioneer' && !c.pending,
   },
   {

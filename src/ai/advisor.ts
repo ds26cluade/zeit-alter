@@ -16,7 +16,7 @@ import { researchOptions } from '../engine/research';
 import { LENGTHS } from '../data/lengths';
 import { atWar, knownResource, lastTurn, moveCost, playerYields, possibleWorks } from '../engine/state';
 import type { City, GameState, Spy, Unit } from '../engine/state';
-import { nextLink } from '../engine/roads';
+import { frontRoads, nextLink } from '../engine/roads';
 import { hangarObstacle, isAir, rebaseOptions } from '../engine/air';
 import { missionChance, spiesOf, spyObstacle, stealable } from '../engine/spies';
 import { ROUTE_COST, escortOf, isSeaRoute, routeOptions } from '../engine/trade';
@@ -185,9 +185,9 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
     && possibleWorks(state, owner, i).some((w) => w !== 'road' && w !== 'clear')).length;
   if (workers < cities.length * 0.7 && jobs > 2 * workers) return 'worker';
 
-  // Ein Pionier genügt, um nach und nach alle Städte zu verbinden.
+  // Ein Pionier genügt, um nach und nach alle Städte zu verbinden und die Grenzen zu erschließen.
   if (can('pioneer') && cities.length > 2 && city.buildings.length > 1 && lastTurn(state) - state.turn > 40
-    && !units.some((u) => u.type === 'pioneer') && !planned((id) => id === 'pioneer') && nextLink(state, owner)) return 'pioneer';
+    && !units.some((u) => u.type === 'pioneer') && !planned((id) => id === 'pioneer') && (nextLink(state, owner) || frontRoads(state, owner).length)) return 'pioneer';
 
   // Kurz bevor eine größere Stadt an ihre Grenze stößt, sorgt sie für ihre Einwohner.
   const comfort = city.pop >= 5 && mood(state, city) <= 1 ? COMFORT.find(can) : undefined;

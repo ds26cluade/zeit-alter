@@ -15,7 +15,8 @@ import { withinRange } from './hex';
 import { findPath } from './path';
 import { canResearch } from './research';
 import { canExplore, runOrders, suggestScouting } from './orders';
-import { nextLink, roadObstacle } from './roads';
+import { nextRoad, roadObstacle } from './roads';
+import type { Road } from './roads';
 import { needsEscort } from './sea';
 import { callHome, sendSpy } from './spies';
 import { hasRoom, relation } from './state';
@@ -39,10 +40,10 @@ type UnitCommand =
   | { type: 'cancelOrder'; unitId: number }
   | { type: 'foundCity'; unitId: number }
   | { type: 'work'; unitId: number; kind: WorkId }
-  /** Arbeiter suchen sich Arbeit, Pioniere verbinden die eigenen Städte. */
+  /** Arbeiter suchen sich Arbeit, Pioniere bauen nacheinander alle geplanten Straßen. */
   | { type: 'automate'; unitId: number }
-  /** Baut von hier bis zum Ziel eine Straße. */
-  | { type: 'buildRoad'; unitId: number; target: number }
+  /** Baut von hier oder von `from` bis zum Ziel eine Straße. */
+  | { type: 'buildRoad'; unitId: number; target: number; from?: number; direct?: true }
   | { type: 'explore'; unitId: number }
   /** Zieht in eine eigene Stadt und verschanzt sich dort als Besatzung. */
   | { type: 'station'; unitId: number; target: number }
@@ -211,16 +212,17 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       return null;
     case 'automate':
       if (unit.type !== 'worker' && unit.type !== 'pioneer') return 'Das können nur Arbeiter und Pioniere.';
-      if (unit.type === 'pioneer' && !nextLink(state, unit.owner)) return 'Alle erreichbaren Städte sind verbunden.';
+      if (unit.type === 'pioneer' && !nextRoad(state, unit.owner)) return 'Zurzeit fehlt keine wichtige Straße.';
       clearOrders(unit);
       unit.auto = true;
       runOrders(state, unit, events);
       return null;
     case 'buildRoad': {
-      const obstacle = state.map.tiles[cmd.target] ? roadObstacle(state, unit, cmd.target) : 'Dorthin führt kein Landweg.';
+      const road: Road = { from: cmd.from ?? unit.pos, to: cmd.target, ...(cmd.direct ? { direct: true } : {}) };
+      const obstacle = roadObstacle(state, unit, road);
       if (obstacle) return obstacle;
       clearOrders(unit);
-      unit.task = { kind: 'road', from: unit.pos, to: cmd.target };
+      unit.task = { kind: 'road', ...road };
       runOrders(state, unit, events);
       return null;
     }

@@ -22,7 +22,7 @@ export type GameEvent =
   /** Eine in Auftrag gegebene Straße ist vollständig. */
   | { type: 'roadDone'; unitId: number; owner: number; tile: number }
   /** Der automatische Pionier findet keine Stadt mehr, die er anschließen könnte. */
-  | { type: 'citiesLinked'; unitId: number; owner: number }
+  | { type: 'roadsDone'; unitId: number; owner: number }
   /** Es gibt nichts Erreichbares mehr zu entdecken. */
   | { type: 'explored'; unitId: number; owner: number }
   | { type: 'goalStarted'; player: number; cityId: number }

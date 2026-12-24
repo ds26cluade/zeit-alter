@@ -1,6 +1,6 @@
 import { suggestBuild, suggestResearch, suggestEscort, suggestMission, suggestRoute, suggestSite } from '../src/ai/advisor';
 import { suggestScouting } from '../src/engine/orders';
-import { nextLink } from '../src/engine/roads';
+import { nextRoad } from '../src/engine/roads';
 import { applyCommand } from '../src/engine/commands';
 import type { Command, GameEvent } from '../src/engine/commands';
 import { buyPrice } from '../src/engine/city';
@@ -48,7 +48,7 @@ export function autoTurn(start: GameState, log?: GameEvent[]): GameState {
     } else if (unit.type === 'worker') {
       cmd = { type: 'automate', unitId: id };
     } else if (unit.type === 'pioneer') {
-      if (nextLink(s, 0)) cmd = { type: 'automate', unitId: id };
+      if (nextRoad(s, 0)) cmd = { type: 'automate', unitId: id };
       else if (suggestScouting(s, unit) !== null) cmd = { type: 'explore', unitId: id };
     } else if (isShip(unit.type) && suggestEscort(s, unit) !== null) {
       const post = suggestEscort(s, unit)!;

@@ -39,7 +39,7 @@ function rounds(s: GameState, n: number, events: GameEvent[] = []): GameState {
   for (let k = 0; k < n; k++) s = must(s, { type: 'endTurn' }, events);
   return s;
 }
-const paved = (s: GameState, from: number, to: number) => roadPath(s, 0, from, to)!.every((i) => s.map.tiles[i]!.road);
+const paved = (s: GameState, from: number, to: number) => roadPath(s, 0, { from, to })!.every((i) => s.map.tiles[i]!.road);
 
 describe('Straßenbau', () => {
   test('ein Befehl baut die ganze Straße, ein Feld je Runde', () => {
@@ -95,9 +95,9 @@ describe('Straßenbau', () => {
   test('neue Straßen nutzen vorhandene mit und meiden fremdes Gebiet', () => {
     const s = land();
     for (let x = 8; x <= 14; x++) s.map.tiles[at(x, 15)]!.road = true;
-    const path = roadPath(s, 0, at(8), at(14))!;
+    const path = roadPath(s, 0, { from: at(8), to: at(14) })!;
     expect(path.filter((i) => s.map.tiles[i]!.road).length).toBeGreaterThan(4);
-    const past = roadPath(s, 0, at(27), at(37))!;
+    const past = roadPath(s, 0, { from: at(27), to: at(37) })!;
     expect(past.some((i) => s.map.tiles[i]!.city !== undefined)).toBe(false);
   });
 
@@ -109,7 +109,7 @@ describe('Straßenbau', () => {
     n = rounds(n, 14, events);
     expect(nextLink(n, 0)).toBeNull();
     expect(paved(n, at(8), at(14)) && paved(n, at(8), at(8, 19))).toBe(true);
-    expect(events.filter((e) => e.type === 'citiesLinked')).toHaveLength(1);
+    expect(events.filter((e) => e.type === 'roadsDone')).toHaveLength(1);
     expect(needsOrders(unit(n, p.id))).toBe(true);
     expect(applyCommand(n, 0, { type: 'automate', unitId: p.id }).ok).toBe(false);
   });

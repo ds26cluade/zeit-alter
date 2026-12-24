@@ -106,30 +106,53 @@ export function roundsUntil(unit: Unit, step: PathStep): number {
   return step.turn + (unit.moves > 0 ? 1 : 0);
 }
 
-/** Bester bekannter Weg ohne das Startfeld oder `null`, wenn es keinen gibt. */
+/**
+ * Bekannter Weg mit der frühesten Ankunft, ohne das Startfeld, oder `null`, wenn es keinen gibt. Gerechnet wird in Runden
+ * und übrigen Bewegungspunkten: Was am Rundenende verfällt, zählt mit, deshalb lohnt sich auch ein Umweg über eine Straße.
+ * Unter gleich schnellen Wegen gewinnt der mit den geringsten Kosten.
+ */
 export function findPath(state: GameState, unit: Unit, target: number, escorted = true): PathStep[] | null {
   if (target === unit.pos) return null;
-  const cost = knownCosts(state, unit, false, escorted);
-  const { prev } = search(state, unit, target, Infinity, cost);
-  if (!((prev[target] ?? -1) >= 0)) return null;
-  const tiles: number[] = [];
-  for (let i = target; i !== unit.pos; i = prev[i]!) tiles.push(i);
-  tiles.reverse();
-
+  const { map } = state;
   const { explored } = state.players[unit.owner]!;
-  let left = unit.moves;
-  let turn = 0;
-  let from = unit.pos;
-  return tiles.map((tile) => {
-    if (left <= 0) {
-      turn++;
-      left = explored[from] ? fullMoves(state, unit, from) : UNITS[unit.type].moves;
+  const cost = knownCosts(state, unit, false, escorted);
+  const size = map.tiles.length;
+  const prev = new Int32Array(size).fill(-1);
+  // Zeitpunkt der Ankunft: volle Runden mal ROUND, dazu der verbrauchte Teil der Runde in halben Punkten.
+  const time = new Int32Array(size).fill(-1);
+  const spent = new Int32Array(size);
+  const start = ROUND - 2 * unit.moves;
+  time[unit.pos] = start;
+  const buckets: number[][] = [];
+  buckets[start] = [unit.pos];
+  for (let now = start; now < buckets.length && time[target]! !== now; now++) {
+    for (const i of buckets[now] ?? []) {
+      if (time[i] !== now) continue;
+      let round = now;
+      let left = (ROUND - (now % ROUND)) % ROUND;
+      if (left === 0) left = 2 * (explored[i] ? fullMoves(state, unit, i) : UNITS[unit.type].moves);
+      else round = now - (now % ROUND);
+      for (const n of neighbors(map, i)) {
+        const c = cost(i, n);
+        if (c === null) continue;
+        const at = round + ROUND - (knownShore(state, unit, i, n) ? 0 : Math.max(0, left - 2 * c));
+        const sum = spent[i]! + 2 * c;
+        if (time[n]! >= 0 && (at > time[n]! || (at === time[n]! && sum >= spent[n]!))) continue;
+        if (at !== time[n]) (buckets[at] ??= []).push(n);
+        time[n] = at;
+        spent[n] = sum;
+        prev[n] = i;
+      }
     }
-    left = knownShore(state, unit, from, tile) ? 0 : left - cost(from, tile)!;
-    from = tile;
-    return { tile, turn };
-  });
+  }
+  if (time[target]! < 0) return null;
+  const path: PathStep[] = [];
+  for (let i = target; i !== unit.pos; i = prev[i]!) path.push({ tile: i, turn: Math.ceil(time[i]! / ROUND) - 1 });
+  return path.reverse();
 }
+
+/** Rechengröße für eine Runde, größer als die doppelte Bewegung jeder Einheit. */
+const ROUND = 64;
 
 /** Felder, die in dieser Runde nach aktuellem Wissen erreichbar sind. Ein Restpunkt genügt für jedes Feld. */
 export function reachableTiles(state: GameState, unit: Unit): Set<number> {

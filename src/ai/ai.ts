@@ -19,7 +19,7 @@ import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
 import { runOrders, suggestScouting } from '../engine/orders';
-import { nextLink } from '../engine/roads';
+import { nextRoad } from '../engine/roads';
 import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestBase, suggestEscort, suggestMission, suggestRaid, suggestRoute, suggestSite, troopReach } from './advisor';
 
 type Act = (cmd: Exclude<Command, { type: 'endTurn' }>) => boolean;
@@ -111,7 +111,7 @@ function moveCivilian(state: GameState, u: Unit, events: GameEvent[], act: Act):
   if (u.type === 'pioneer') {
     // Erst die Straßen, dann hilft er beim Erkunden.
     if (u.auto || u.task) runOrders(state, u, events);
-    else if (!(nextLink(state, u.owner) && act({ type: 'automate', unitId: u.id })) && !(state.turn < 90 && act({ type: 'explore', unitId: u.id })) && !u.resting) {
+    else if (!(nextRoad(state, u.owner) && act({ type: 'automate', unitId: u.id })) && !(state.turn < 90 && act({ type: 'explore', unitId: u.id })) && !u.resting) {
       act({ type: 'restUnit', unitId: u.id });
     }
     return;
