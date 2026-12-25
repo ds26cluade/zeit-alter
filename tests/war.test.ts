@@ -169,7 +169,7 @@ describe('Städte im Krieg', () => {
     city(s, 1, at(4, 6));
     const second = city(s, 1, at(4, 12));
     const target = s.cities[0]!;
-    Object.assign(target, { hp: 1, pop: 5, buildings: ['palace', 'granary', 'walls'] });
+    Object.assign(target, { hp: 1, pop: 5, buildings: ['palace', 'granary', 'walls', 'agency'] });
     const archer = put(s, 'archer', 0, at(4, 4));
     const sword = put(s, 'swordsman', 0, at(3, 5));
     let r = run(s, { type: 'attack', unitId: archer.id, target: target.pos });

@@ -36,14 +36,16 @@ export interface Option {
   current?: boolean;
   done?: boolean;
   disabled?: boolean;
+  /** Nur zum Lesen, ohne Wirkung beim Tippen. */
+  info?: boolean;
   pick: () => void;
 }
 
 function optionButton(o: Option): HTMLButtonElement {
-  const b = el('button', '', `option${o.current ? ' current' : ''}${o.done ? ' done' : ''}`);
+  const b = el('button', '', `option${o.current ? ' current' : ''}${o.done ? ' done' : ''}${o.info ? ' info' : ''}`);
   if (o.tip) b.append(el('span', 'Vorschlag', 'tip'));
   b.append(document.createTextNode(o.name), el('span', o.right), el('span', o.detail, 'detail'));
-  b.disabled = !!o.disabled || !!o.done;
+  b.disabled = !!o.disabled || !!o.done || !!o.info;
   b.addEventListener('click', () => {
     dialog('chooser').close();
     o.pick();

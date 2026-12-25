@@ -275,7 +275,7 @@ function captureCity(state: GameState, city: City, unit: Unit, events: GameEvent
   const hadPalace = city.buildings.includes('palace');
   Object.assign(city, {
     owner: unit.owner, pop: Math.max(1, Math.ceil(city.pop / 2)), food: 0, production: 0, build: null, locked: [], focus: 'balanced',
-    fired: true, hit: false, buildings: city.buildings.filter((b) => b !== 'palace' && b !== 'walls' && b !== 'barracks'), hp: 80,
+    fired: true, hit: false, buildings: city.buildings.filter((b) => b !== 'palace' && b !== 'walls' && b !== 'barracks' && b !== 'agency'), hp: 80,
     taken: city.founder === unit.owner ? null : state.turn, grace: 0, agitated: 0,
   } satisfies Partial<City>);
   events.push({ type: 'cityCaptured', cityId: city.id, from: loser, by: unit.owner });

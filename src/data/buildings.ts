@@ -4,7 +4,7 @@ import { UNITS } from './units';
 import type { UnitTypeId } from './units';
 
 export type BuildingId =
-  | 'palace' | 'granary' | 'harbor' | 'barracks' | 'library' | 'walls' | 'market' | 'temple' | 'theater' | 'workshop' | 'university'
+  | 'palace' | 'granary' | 'harbor' | 'barracks' | 'library' | 'walls' | 'market' | 'temple' | 'theater' | 'workshop' | 'university' | 'agency'
   | 'academy' | 'press' | 'bank' | 'factory' | 'hospital' | 'park' | 'station'
   | 'powerplant' | 'assembly' | 'laboratory' | 'radio' | 'clinic' | 'airport' | 'television' | 'datacenter' | 'reactor' | 'groundstation';
 /** Vorhaben ohne bleibendes Gebäude. */
@@ -19,6 +19,10 @@ export interface BuildingDef {
   /** Zuschläge der Stadt, `percent` wirkt nach allen festen Zuschlägen. */
   flat?: { food?: number; production?: number; gold?: number; science?: number };
   percent?: { production?: number; gold?: number; science?: number };
+  /** Laufende Kosten in Gold je Runde. */
+  upkeep?: number;
+  /** Jedes weitere im Reich kostet so viel mehr. */
+  rising?: number;
   /** Zuschlag auf die Zufriedenheit der Stadt. */
   mood?: number;
   /** Wirkt erst, sobald es Kämpfe gibt. */
@@ -39,6 +43,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   theater: { name: 'Theater', cost: 75, effect: '+3 Zufriedenheit', tech: 'mauerwerk', mood: 3 },
   workshop: { name: 'Werkstatt', cost: 90, effect: '+2 Produktion, dann +15 %', tech: 'ingenieurwesen', flat: { production: 2 }, percent: { production: 15 } },
   university: { name: 'Universität', cost: 110, effect: '+50 % Forschung', tech: 'bildung', percent: { science: 50 } },
+  agency: { name: 'Geheimdienst', cost: 160, effect: 'Fremde Spione scheitern meist und fliegen auf, kostet 4 Gold je Runde', tech: 'bildung', upkeep: 4, rising: 40 },
   academy: { name: 'Akademie', cost: 130, effect: '+2 Forschung, dann +25 %', tech: 'astronomie', flat: { science: 2 }, percent: { science: 25 }, only: ['long', 'epic'] },
   press: { name: 'Druckerei', cost: 140, effect: '+3 Forschung, dann +25 %', tech: 'buchdruck', flat: { science: 3 }, percent: { science: 25 } },
   bank: { name: 'Bank', cost: 140, effect: '+3 Gold, dann +25 %', tech: 'bankwesen', flat: { gold: 3 }, percent: { gold: 25 } },

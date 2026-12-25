@@ -17,8 +17,10 @@ const SABOTAGE_MAX = 50;
 export const GUARD_PERCENT = 15;
 const PALACE_PERCENT = 10;
 const MIN_CHANCE = 10;
-/** Anteil der Fehlschläge, bei denen der Spion auffliegt. */
-const CAUGHT = 0.5;
+/** Ein Geheimdienst senkt die Chance fremder Aufträge in seiner Stadt um so viele Prozentpunkte. */
+export const AGENCY_PERCENT = 40;
+/** Anteil der Fehlschläge in Prozent, bei denen der Spion auffliegt. */
+export const caughtPercent = (city: City): number => (city.buildings.includes('agency') ? 90 : 50);
 
 export const spiesOf = (state: GameState, player: number): Spy[] => state.spies.filter((s) => s.owner === player);
 
@@ -43,7 +45,7 @@ export function spyObstacle(state: GameState, player: number, city: City): strin
 export function missionChance(state: GameState, city: City, mission: MissionId): number {
   if (mission === 'watch') return 100;
   const guards = state.spies.filter((s) => s.owner === city.owner && s.city === null).length;
-  return Math.max(MIN_CHANCE, MISSIONS[mission].chance - GUARD_PERCENT * Math.min(2, guards) - (city.buildings.includes('palace') ? PALACE_PERCENT : 0));
+  return Math.max(MIN_CHANCE, MISSIONS[mission].chance - GUARD_PERCENT * Math.min(2, guards) - (city.buildings.includes('palace') ? PALACE_PERCENT : 0) - (city.buildings.includes('agency') ? AGENCY_PERCENT : 0));
 }
 
 export function sendSpy(state: GameState, spy: Spy, city: City, mission: MissionId): string | null {
@@ -88,7 +90,7 @@ export function advanceSpies(state: GameState, events: GameEvent[]): void {
       continue;
     }
     if (rng.next() * 100 >= missionChance(state, city, spy.mission)) {
-      const caught = rng.next() < CAUGHT;
+      const caught = rng.next() * 100 < caughtPercent(city);
       events.push({ type: 'spyFailed', owner, on: city.owner, cityId: city.id, caught });
       if (!caught) continue;
       state.spies = state.spies.filter((s) => s !== spy);

@@ -9,7 +9,7 @@ import { TECHS } from '../data/techs';
 import { FOREST, RESOURCES, TERRAIN } from '../data/terrain';
 import { UNITS } from '../data/units';
 import {
-  assignCitizens, borderCost, buyPrice, cityYields, foundingObstacle, nextClaim, playerIncome, turnsToBuild, turnsToGrow, workableTiles,
+  assignCitizens, borderCost, buildObstacle, buyPrice, cityYields, foundingObstacle, nextClaim, playerIncome, turnsToBuild, turnsToGrow, workableTiles,
 } from '../engine/city';
 import { attackOptions, cityStrength, cityTargets, damageRange, defenderOf, maxCityHp, openPromotions, PROMOTIONS, targetAt } from '../engine/combat';
 import type { CityShot, Forecast } from '../engine/combat';
@@ -52,6 +52,7 @@ import { draw, tileAt } from './renderer';
 import type { Scene } from './renderer';
 import { setupSaves } from './saveDialog';
 import { showStack, showUnits } from './units';
+import { showAllCities, showCity } from './epilogue';
 import { chooseIdleSpies, chooseMission, chooseTarget, showSpies, spyStatus } from './spies';
 import { canExplore, garrisonOf, shoreFor, suggestScouting } from '../engine/orders';
 import { missingRoads, nextRoad, openSites, roadObstacle, roadPath, roadPlans } from '../engine/roads';
@@ -69,7 +70,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '26';
+const NEWS = '27';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -199,7 +200,7 @@ export async function startApp(): Promise<void> {
     const settling = unit?.type === 'settler' && !animating;
     const state = stage ?? game;
     scene = {
-      state, player: PLAYER, visible: visibleTiles(state, PLAYER), moving, infoTile, hits, hitProgress,
+      state, player: PLAYER, visible: game.outcome && !stage ? new Set(game.map.tiles.keys()) : visibleTiles(state, PLAYER), moving, infoTile, hits, hitProgress,
       selected: unit,
       reachable: reachable?.size ? reachable : null,
       path: animating || aim ? null : (pending?.path ?? orderPath(unit)),
@@ -401,6 +402,7 @@ export async function startApp(): Promise<void> {
     const growth = grow !== null ? `wächst in ${rounds(grow)}` : surplus < 0 ? 'hungert' : mood(game, city) < 0 ? 'Unruhe, wächst nicht' : 'wächst nicht';
     const border = Math.ceil((borderCost(city.claimed) - city.border) / (city.buildings.includes('temple') ? 2 : 1));
     const damaged = city.hp < maxCityHp(city) ? ` · Leben ${city.hp} von ${maxCityHp(city)}` : '';
+    if (game.outcome) return { title: `${city.name}${city.owner === PLAYER ? '' : ` der ${peopleOf(game, city.owner)}`}, ${people(city.pop)}`, text: `Stärke ${cityStrength(game, city)} · ${city.buildings.length} Gebäude` };
     return { title: `${city.name}, ${people(city.pop)}`, text: damaged ? growth + damaged : nextClaim(game, city) === null ? growth : `${growth} · Gebiet in ${Math.max(1, border)}` };
   }
 
@@ -633,6 +635,7 @@ export async function startApp(): Promise<void> {
     const unit = unitById(unitId);
     const city = cityById(cityId);
     let info = { title: 'Alles erledigt', text: 'Tippe auf ein Feld, um mehr zu erfahren.' };
+    if (game.outcome) info = { title: 'Die Partie ist zu Ende', text: 'Tippe auf eine Stadt, um sie anzusehen.' };
     const foreign = infoTile !== null ? foreignAt(infoTile) : null;
     if (aim) {
       info = describeAttack(aim);
@@ -679,6 +682,10 @@ export async function startApp(): Promise<void> {
       const there = infoTile !== null ? cityAt(game, infoTile) : undefined;
       if (foreign && there) actions.push(...spyAction(there));
       if (foreign && relation(game, PLAYER, foreign.owner)?.met) actions.push(button('Krieg und Frieden', openPeoples, { className: 'wide' }));
+    }
+    if (game.outcome) {
+      if (city) actions.push(button('Stadt ansehen', () => showCity(game, city), { className: 'wide strong', sub: 'Erträge, Gebäude, Truppen' }));
+      actions.push(button('Alle Städte', openCities, { className: 'wide', sub: 'auch die der anderen Völker' }));
     }
     $('actions').replaceChildren(...actions);
     $('next').textContent = nextLabel();
@@ -746,6 +753,7 @@ export async function startApp(): Promise<void> {
     const founded = events.find((e) => e.type === 'cityFounded');
     const fame = cmd.type === 'endTurn' ? [] : voyageNews(events);
     if (events.some((e) => e.type === 'gameOver')) {
+      unveil();
       select(null);
       showResult();
     } else if (cmd.type === 'endTurn') {
@@ -823,7 +831,7 @@ export async function startApp(): Promise<void> {
       else if (e.type === 'spyArrived' && e.owner === PLAYER) out.push(`Dein Spion ist in ${name(e.cityId)} angekommen`);
       else if (e.type === 'spyIdle' && e.owner === PLAYER) out.push(`In ${name(e.cityId)} gibt es nichts mehr zu stehlen, dein Spion beobachtet nur noch`);
       else if (e.type === 'spyDone' && e.owner === PLAYER) out.push(`${name(e.cityId)}: ${spyResult(e.mission, e.amount)}`);
-      else if (e.type === 'spyDone' && e.on === PLAYER) out.push(`Fremde Spione in ${name(e.cityId)}: ${spyResult(e.mission, e.amount)}`);
+      else if (e.type === 'spyDone' && e.on === PLAYER) out.push(`Fremde Spione in ${name(e.cityId)}: ${spyResult(e.mission, e.amount)}${buildObstacle(game, cityById(e.cityId)!, 'agency') ? '' : '. Ein Geheimdienst würde schützen'}`);
       else if (e.type === 'spyFailed' && e.owner === PLAYER) out.push(e.caught ? `Dein Spion in ${name(e.cityId)} ist aufgeflogen` : `${name(e.cityId)}: Dein Spion scheitert und versucht es erneut`);
       else if (e.type === 'spyFailed' && e.on === PLAYER && e.caught) out.push(`Du enttarnst in ${name(e.cityId)} einen Spion der ${peopleOf(game, e.owner)}`);
       else if (e.type === 'cityFounded' && mine(e.cityId)) out.push(`${name(e.cityId)} gegründet`);
@@ -1016,7 +1024,7 @@ export async function startApp(): Promise<void> {
     // Eigenes auf dem Feld auswählen, wiederholtes Tippen wechselt zwischen Stadt und Einheiten.
     const here = cityAt(game, tile);
     const choices: { unit?: Unit; city?: City }[] = [
-      ...(here?.owner === PLAYER ? [{ city: here }] : []),
+      ...(here && (here.owner === PLAYER || game.outcome) ? [{ city: here }] : []),
       ...game.units.filter((u) => u.owner === PLAYER && u.pos === tile).map((u) => ({ unit: u })),
     ];
     if (choices.length) {
@@ -1165,6 +1173,10 @@ export async function startApp(): Promise<void> {
       markSpies(true, spyId);
       void execute({ type: 'recallSpy', spyId });
     },
+    protect: (id: number) => {
+      select({ city: cityById(id)! }, true);
+      void execute({ type: 'setBuild', cityId: id, item: 'agency' });
+    },
   };
 
   /** Legt alle freien Spione auf einmal vor. Wer das Fenster schließt, lässt sie, wo sie sind, und wird nicht noch einmal gefragt. */
@@ -1270,6 +1282,19 @@ export async function startApp(): Promise<void> {
     }
   }
 
+  /** Nach dem Ende gibt es nichts mehr zu verbergen: Die ganze Welt liegt offen. */
+  function unveil(): void {
+    if (!game.outcome) return;
+    game = { ...game, players: game.players.map((p, i) => (i === PLAYER ? { ...p, explored: p.explored.map(() => 1) } : p)) };
+  }
+
+  function openCities(): void {
+    showAllCities(game, PLAYER, cityId, (c) => {
+      select({ city: c });
+      flyTo(c.pos);
+    });
+  }
+
   function showResult(): void {
     const { reason, player: winner } = game.outcome!;
     const won = winner === PLAYER;
@@ -1303,6 +1328,7 @@ export async function startApp(): Promise<void> {
 
   function begin(state: GameState): void {
     game = state;
+    unveil();
     undoState = null;
     hints.restart();
     passed.clear();
@@ -1401,6 +1427,11 @@ export async function startApp(): Promise<void> {
     chooseNewGame();
   });
 
+  click('result-cities', () => {
+    dialog('result').close();
+    openCities();
+  });
+
   // `standalone` gibt es nur in Safari auf iOS: false heißt, die Seite läuft noch im Browser.
 for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (navigator as { standalone?: boolean }).standalone !== false;
 
@@ -1422,8 +1453,10 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (Number(getSetting('neues')) < 24) for (const u of game.units) if (u.owner === PLAYER && u.resting && !shipUnder(game, u) && shoreFor(game, u) !== null) u.resting = false;
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Spione: Der rote Knopf legt freie Spione jetzt alle zusammen in einem Fenster vor und fragt danach nicht noch einmal. Mit „Alle einsetzen“ sucht sich jeder selbst den besten Auftrag.',
-      'Alle modernisieren kostet jetzt mehr: Der Preis richtet sich nach der Zahl der Einheiten und nach dem Zeitalter, höchstens 25 Gold je Einheit in der Klassik und 25 mehr in jedem weiteren.',
+      'Geheimdienst: Mit „Bildung“ baust du ihn in deinen Städten. Fremde Spione scheitern dort meist und fliegen fast immer auf. Er kostet 4 Gold je Runde, und jeder weitere wird teurer. Du findest ihn auch im Menü unter „Spione“.',
+      'Nach dem Ende: Ist eine Partie vorbei, liegt die ganze Welt offen. Dann kannst du auch die Städte der anderen Völker ansehen.',
+      ...(Number(getSetting('neues')) >= 26 ? [] : ['Spione: Der rote Knopf legt freie Spione jetzt alle zusammen in einem Fenster vor und fragt danach nicht noch einmal. Mit „Alle einsetzen“ sucht sich jeder selbst den besten Auftrag.',
+      'Alle modernisieren kostet jetzt mehr: Der Preis richtet sich nach der Zahl der Einheiten und nach dem Zeitalter, höchstens 25 Gold je Einheit in der Klassik und 25 mehr in jedem weiteren.']),
       ...(Number(getSetting('neues')) >= 25 ? [] : ['Kaserne: In einer Stadt mit Kaserne haben jetzt 20 Kampfeinheiten Platz statt drei. Du findest sie in der Stadt unter „Besatzung“.',
       'Alle modernisieren: Mit einem Knopf rüstest du alle veralteten Einheiten auf einmal um. Tippe auf eine veraltete Einheit oder auf „Einheiten finden“ im Menü.']),
       ...(Number(getSetting('neues')) >= 24 ? [] : ['Ferne Landung: Wähle ein beladenes Schiff und tippe auf ein Feld an einer Küste. Es fährt von selbst hin und setzt alle ab.',

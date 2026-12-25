@@ -1,6 +1,6 @@
 import { DIFFICULTIES } from '../data/difficulty';
 import { BUILDINGS, BUILD_IDS, buildDef, isBuilding, isGoal, isUnit } from '../data/buildings';
-import type { BuildId } from '../data/buildings';
+import type { BuildId, BuildingId } from '../data/buildings';
 import type { Yields } from '../data/terrain';
 import type { ResourceId } from '../data/terrain';
 import { UNITS } from '../data/units';
@@ -117,8 +117,10 @@ export function cityYields(state: GameState, city: City): CityYields {
   sum.gold += tradeGold(state, city);
   const spirit = 100 + moodPercent(mood(state, city), city.pop);
   const percent = { production: spirit, gold: spirit, science: spirit };
+  let upkeep = 0;
   for (const b of city.buildings) {
-    const { flat, percent: p } = BUILDINGS[b];
+    const { flat, percent: p, upkeep: running } = BUILDINGS[b];
+    upkeep += running ?? 0;
     sum.food += flat?.food ?? 0;
     sum.production += flat?.production ?? 0;
     sum.gold += flat?.gold ?? 0;
@@ -139,7 +141,7 @@ export function cityYields(state: GameState, city: City): CityYields {
     food: sum.food,
     surplus: sum.food - 2 * city.pop,
     production: trading ? 0 : production,
-    gold: scale(sum.gold, percent.gold) + (trading ? Math.floor(production / 2) : 0),
+    gold: scale(sum.gold, percent.gold) + (trading ? Math.floor(production / 2) : 0) - upkeep,
     science: scale(sum.science, percent.science),
   };
 }
@@ -187,9 +189,10 @@ export function buildOptions(state: GameState, city: City): BuildId[] {
   return BUILD_IDS.filter((id) => !buildObstacle(state, city, id));
 }
 
-/** Kosten eines Auftrags in dieser Stadt. Rom baut billiger, was die Hauptstadt schon hat. */
+/** Kosten eines Auftrags in dieser Stadt. Manche Gebäude werden mit jedem weiteren teurer. Rom baut billiger, was die Hauptstadt schon hat. */
 export function buildCost(state: GameState, city: City, id: BuildId): number {
-  const { cost } = buildDef(id);
+  const rising = isBuilding(id) ? BUILDINGS[id].rising : undefined;
+  const cost = buildDef(id).cost + (rising ? rising * state.cities.filter((c) => c.owner === city.owner && c.id !== city.id && c.buildings.includes(id as BuildingId)).length : 0);
   if (state.players[city.owner]!.civ !== 'rome' || !isBuilding(id)) return cost;
   const capital = state.cities.find((c) => c.owner === city.owner && c.buildings.includes('palace'));
   return capital && capital.id !== city.id && capital.buildings.includes(id) ? Math.floor((cost * 2) / 3) : cost;

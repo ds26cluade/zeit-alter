@@ -107,7 +107,7 @@ Die allererste Partie spielt auf dem Festland.
   Flugzeuge zurück. Jäger ab 50 Leben fangen im Umkreis von 4 Feldern einmal je Runde einen Angriff ab, ohne Befehl. Beide
   Flugzeuge nehmen dabei Schaden. Übersteht der Angreifer den Luftkampf, greift er sein Ziel noch an.
 - **Eroberung:** Einnehmen können Städte nur Nahkampfeinheiten. Dabei geht die Hälfte der Einwohner verloren,
-  Stadtmauer und Kaserne werden zerstört.
+  Stadtmauer, Kaserne und Geheimdienst werden zerstört.
 
 | Gebäude | Kosten | Wirkung | Technologie |
 |---|---|---|---|
@@ -122,6 +122,7 @@ Die allererste Partie spielt auf dem Festland.
 | Theater | 75 | +3 Zufriedenheit | Mauerwerk |
 | Werkstatt | 90 | +2 Produktion, +15 % Produktion | Ingenieurwesen |
 | Universität | 110 | +50 % Forschung | Bildung |
+| Geheimdienst | 160, jeder weitere 40 mehr | fremde Spione: Chance 40 Prozentpunkte niedriger, 90 % fliegen beim Scheitern auf; kostet 4 Gold je Runde | Bildung |
 | Akademie | 130 | +2 Forschung, +25 % Forschung; nicht in kurzen Partien | Astronomie |
 | Druckerei | 140 | +3 Forschung, +25 % Forschung | Buchdruck |
 | Bank | 140 | +3 Gold, +25 % Gold | Bankwesen |
@@ -308,7 +309,7 @@ Rundenende an Bewegung verfällt, deshalb lohnt sich auch ein Umweg über eine S
 | | Rittertum | Reiten, Eisen | 560 | Ritter |
 | | Mechanik | Mathematik, Eisen | 560 | Armbrustschütze |
 | | Navigation | Mathematik, Seefahrt | 560 | Kogge, schnellere Fahrt übers Meer |
-| | Bildung | Philosophie, Währung | 780 | Universität |
+| | Bildung | Philosophie, Währung | 780 | Universität, Geheimdienst |
 | | Astronomie | Bildung, Ingenieurwesen | 1400 | kurz: Projekt „Große Sternwarte“, sonst: Akademie |
 | Renaissance | Buchdruck | Bildung | 1500 | Druckerei |
 | | Schießpulver | Mechanik, Ingenieurwesen | 1500 | Musketier |
@@ -452,8 +453,10 @@ Jede Stadt hat eine Zufriedenheit. Sie ergibt sich jede Runde neu aus der Lage, 
 | Beobachten | unbegrenzt | – | nur Sicht, ohne Gefahr |
 
 - **Abwehr:** Jeder Spion, der zu Hause bleibt, senkt die Chance fremder Aufträge um 15 Prozentpunkte, höchstens zwei
-  zählen. Ein Palast senkt sie um 10. Die Chance wird vor dem Auftrag angezeigt.
-- **Fehlschlag:** In der Hälfte der Fälle fliegt der Spion auf. Dann ist er verloren, das andere Volk erfährt den
+  zählen. Ein Palast senkt sie um 10, ein Geheimdienst in der Stadt um 40, übrig bleiben immer mindestens 10 %. Die Chance wird vor dem Auftrag angezeigt.
+- **Geheimdienst:** Er schützt nur seine eigene Stadt. Baukosten, laufende Kosten und der steigende Preis sorgen dafür, dass
+  er sich nur in wichtigen Städten lohnt. Computervölker schützen zuerst ihre Hauptstadt.
+- **Fehlschlag:** In der Hälfte der Fälle fliegt der Spion auf, in einer Stadt mit Geheimdienst in 90 %. Dann ist er verloren, das andere Volk erfährt den
   Auftraggeber, und ein laufender Friedensvertrag endet. Krieg bricht dadurch nicht von selbst aus. Bei Erfolg erfährt
   das Opfer nur, was geschehen ist.
 - **Ohne Routineklicks:** Ein Spion wiederholt seinen Auftrag, bis man ihn ändert oder nichts mehr zu holen ist. Der rote
@@ -497,6 +500,8 @@ Jede Stadt hat eine Zufriedenheit. Sie ergibt sich jede Runde neu aus der Lage, 
 - Die ersten Runden erklären sich durch kurze Hinweise, die sich abschalten lassen. Sie erscheinen erst, wenn sie
   gebraucht werden, heben den passenden Knopf hervor und verschwinden, sobald man sie befolgt hat.
 - Der rote Knopf legt jede Einheit pro Runde nur einmal vor, danach geht es weiter bis zum Rundenende.
+- Nach dem Ende einer Partie liegt die ganze Welt offen. Man kann alle Städte antippen oder über „Alle Städte“ anspringen und
+  ihre Erträge, Gebäude und Truppen ansehen.
 
 **Töne:** kurze, im Gerät erzeugte Klänge für Schritte, Kämpfe und wichtige Ereignisse. Es klingt immer nur das
 wichtigste Ereignis. Sie lassen sich im Menü abschalten.

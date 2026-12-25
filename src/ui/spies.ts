@@ -1,8 +1,10 @@
 import { suggestMission } from '../ai/advisor';
+import { BUILDINGS, buildDef } from '../data/buildings';
 import { MISSIONS, MISSION_IDS } from '../data/missions';
 import type { MissionId } from '../data/missions';
 import { TECHS } from '../data/techs';
-import { SPY_TRAVEL, missionChance, spiesOf, spyObstacle, stealable } from '../engine/spies';
+import { SPY_TRAVEL, caughtPercent, missionChance, spiesOf, spyObstacle, stealable } from '../engine/spies';
+import { buildCost, buildObstacle, turnsToBuild } from '../engine/city';
 import type { City, GameState, Spy } from '../engine/state';
 import { show } from './choosers';
 import type { Option } from './choosers';
@@ -12,6 +14,8 @@ import { peopleOf, relationText } from './peoples';
 export interface SpyActions {
   send: (spyId: number, cityId: number, mission: MissionId) => void;
   recall: (spyId: number) => void;
+  /** Geheimdienst in der Stadt in Auftrag geben. */
+  protect: (cityId: number) => void;
 }
 
 const cityOf = (state: GameState, spy: Spy): City | undefined => state.cities.find((c) => c.id === spy.city);
@@ -24,16 +28,40 @@ export function spyStatus(state: GameState, spy: Spy): string {
   return spy.mission === 'watch' ? `beobachtet ${city.name}` : `${city.name}: ${MISSIONS[spy.mission].name}, noch ${rounds(spy.left)}`;
 }
 
-/** Alle eigenen Spione. Bei nur einem geht es gleich zur Auswahl der Stadt. */
+/** Alle eigenen Spione und die Abwehr. Gibt es nur einen und noch keinen Geheimdienst, geht es gleich zur Auswahl der Stadt. */
 export function showSpies(state: GameState, player: number, act: SpyActions): void {
   const own = spiesOf(state, player);
-  if (own.length === 1) {
+  const cities = state.cities.filter((c) => c.owner === player);
+  const defence = state.players[player]!.techs.includes(BUILDINGS.agency.tech!) && cities.length > 0;
+  if (own.length === 1 && !defence) {
     chooseTarget(state, own[0]!, act);
     return;
   }
   show('Spione', own.length ? 'Wen möchtest du einsetzen?' : 'Du hast noch keine Spione. Mit „Mathematik“ bilden deine Städte sie aus.', [{
     options: own.map((spy, k) => ({ name: `Spion ${k + 1}`, right: '', detail: spyStatus(state, spy), pick: () => chooseTarget(state, spy, act) })),
+  }, {
+    heading: 'Abwehr',
+    options: defence ? [{
+      name: 'Geheimdienst', right: `${cities.filter((c) => c.buildings.includes('agency')).length} von ${cities.length}`, detail: 'Schützt Städte vor fremden Spionen. Stadt auswählen',
+      pick: () => chooseProtection(state, cities, act),
+    }] : [],
   }]);
+}
+
+/** Städte, die einen Geheimdienst bekommen können, die Hauptstadt und große zuerst. */
+function chooseProtection(state: GameState, cities: City[], act: SpyActions): void {
+  const capital = (c: City) => Number(c.buildings.includes('palace'));
+  const has = (c: City) => c.buildings.includes('agency');
+  const options = [...cities].sort((a, b) => Number(has(a)) - Number(has(b)) || capital(b) - capital(a) || b.pop - a.pop || a.id - b.id).map((c): Option => {
+    const turns = turnsToBuild(state, c, 'agency');
+    const inWork = c.build === 'agency';
+    return {
+      name: c.name, right: has(c) ? 'geschützt' : turns === null ? '' : rounds(turns), current: inWork, done: has(c), disabled: !has(c) && (inWork || buildObstacle(state, c, 'agency') !== null),
+      detail: has(c) ? 'Der Geheimdienst arbeitet hier schon' : inWork ? 'Geheimdienst ist im Bau' : `${buildCost(state, c, 'agency')} Produktion${c.build ? `, baut gerade: ${buildDef(c.build).name}` : ''}`,
+      pick: () => act.protect(c.id),
+    };
+  });
+  show('Wo soll ein Geheimdienst arbeiten?', `Fremden Spionen gelingt dort viel weniger, und wer scheitert, fliegt fast immer auf. Er kostet ${BUILDINGS.agency.upkeep} Gold je Runde, und jeder weitere wird teurer.`, [{ options }]);
 }
 
 /** Alle freien Spione auf einmal: gemeinsam losschicken, zu Hause lassen oder einzeln einsetzen. */
@@ -87,7 +115,7 @@ export function chooseMission(state: GameState, spy: Spy, city: City, act: SpyAc
       pick: () => act.send(spy.id, city.id, id),
     };
   };
-  show(`Auftrag in ${city.name}`, `${there ? '' : `Die Reise dauert ${rounds(SPY_TRAVEL)}. `}Er wiederholt den Auftrag von selbst. Scheitert er, fliegt er in der Hälfte der Fälle auf.`, [
+  show(`Auftrag in ${city.name}`, `${there ? '' : `Die Reise dauert ${rounds(SPY_TRAVEL)}. `}Er wiederholt den Auftrag von selbst. ${city.buildings.includes('agency') ? `Hier arbeitet ein Geheimdienst: Scheitert er, fliegt er in ${caughtPercent(city)} % der Fälle auf.` : 'Scheitert er, fliegt er in der Hälfte der Fälle auf.'}`, [
     { options: MISSION_IDS.map(option).sort((a, b) => Number(!!b.tip) - Number(!!a.tip)) },
   ]);
 }

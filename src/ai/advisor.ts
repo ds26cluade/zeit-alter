@@ -194,6 +194,11 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
   const comfort = city.pop >= 5 && mood(state, city) <= 1 ? COMFORT.find(can) : undefined;
   if (comfort) return comfort;
 
+  // Nur wenige wichtige Städte bekommen einen Geheimdienst, zuerst die Hauptstadt.
+  const agencies = cities.filter((c) => c.buildings.includes('agency')).length + planned((id) => id === 'agency');
+  if (can('agency') && income >= 15 && city.buildings.length > 5 && (agencies ? agencies < cities.length / 5 && city.pop >= 8 : city.buildings.includes('palace'))
+    && state.relations.some((r) => r.met && (r.a === owner || r.b === owner))) return 'agency';
+
   // Truppen über die Grundsicherung hinaus wechseln sich mit Gebäuden ab.
   if (fighter && fighters < wanted && (wars(state, owner) || city.buildings.length % 2 === 1)) return fighter;
 

@@ -2,11 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { suggestBuild, suggestMission } from '../src/ai/advisor';
 import { MISSIONS } from '../src/data/missions';
 import type { MissionId } from '../src/data/missions';
+import { buildCost, buildObstacle, playerIncome } from '../src/engine/city';
 import { applyCommand } from '../src/engine/commands';
 import type { GameEvent } from '../src/engine/commands';
 import { mood, moodParts } from '../src/engine/mood';
 import { newGame } from '../src/engine/newGame';
-import { GUARD_PERCENT, SPY_TRAVEL, advanceSpies, missionChance, spyLimit, stealable } from '../src/engine/spies';
+import { AGENCY_PERCENT, GUARD_PERCENT, SPY_TRAVEL, advanceSpies, missionChance, spyLimit, stealable } from '../src/engine/spies';
 import { SAVE_VERSION } from '../src/engine/state';
 import type { City, GameState, Spy } from '../src/engine/state';
 import { addUnit } from '../src/engine/units';
@@ -148,6 +149,54 @@ describe('Spione', () => {
     const escaped = until(s, (e) => e.type === 'spyFailed' && !e.caught).state;
     expect(escaped.spies[0]).toMatchObject({ mission: 'sabotage', left: MISSIONS.sabotage.rounds });
     expect(escaped.relations[0]!.truce).toBe(s.turn + 10);
+  });
+
+  test('scheitern an einem Geheimdienst meist und fliegen dann fast immer auf', () => {
+    const s = meadow();
+    there(s).buildings = [];
+    ready(s, 'gold');
+    const count = () => {
+      const n = { done: 0, caught: 0, escaped: 0 };
+      for (let rng = 0; rng < 1000; rng++) {
+        const state = structuredClone(s);
+        state.rng = rng * 7919;
+        const events: GameEvent[] = [];
+        advanceSpies(state, events);
+        const e = events[0]!;
+        n[e.type === 'spyFailed' ? (e.caught ? 'caught' : 'escaped') : 'done']++;
+      }
+      return n;
+    };
+    const open = count();
+    there(s).buildings = ['agency'];
+    expect(missionChance(s, there(s), 'gold')).toBe(MISSIONS.gold.chance - AGENCY_PERCENT);
+    const guarded = count();
+    // Ohne: 70 % gelingen, 15 % fliegen auf. Mit: 30 % gelingen, 63 % fliegen auf.
+    expect(Math.abs(open.done - 700)).toBeLessThan(50);
+    expect(Math.abs(open.caught - 150)).toBeLessThan(50);
+    expect(Math.abs(guarded.done - 300)).toBeLessThan(50);
+    expect(Math.abs(guarded.caught - 630)).toBeLessThan(50);
+    // Andere Städte desselben Volkes schützt er nicht.
+    expect(missionChance(s, { ...there(s), id: 99, buildings: [] }, 'gold')).toBe(MISSIONS.gold.chance);
+  });
+
+  test('Ein Geheimdienst kostet jede Runde Gold, wird mit jedem weiteren teurer und geht bei der Eroberung verloren', () => {
+    const s = meadow();
+    const [c] = s.cities;
+    s.players[0]!.civ = 'celts';
+    expect(buildObstacle(s, c!, 'agency')).toBe('Technologie fehlt');
+    s.players[0]!.techs.push('bildung');
+    expect(buildObstacle(s, c!, 'agency')).toBeNull();
+    expect(buildCost(s, c!, 'agency')).toBe(160);
+    const before = playerIncome(s, 0).gold;
+    c!.buildings.push('agency');
+    expect(playerIncome(s, 0).gold).toBe(before - 4);
+    const second = { ...structuredClone(c!), id: 77, pos: 5, buildings: [] };
+    s.cities.push(second);
+    expect(buildCost(s, second, 'agency')).toBe(200);
+    // Fremde Geheimdienste zählen nicht mit.
+    there(s).buildings.push('agency');
+    expect(buildCost(s, second, 'agency')).toBe(200);
   });
 
   test('gehen nur in bekannte fremde Städte und hören nur auf ihr Volk', () => {
