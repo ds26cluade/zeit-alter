@@ -49,7 +49,7 @@ export function showUnits(state: GameState, player: number, selected: number | n
   const groups = unitGroups(state, player);
   show('Einheiten', groups.length ? 'Tippe auf eine Einheit, dann springt die Karte zu ihr.' : 'Du hast zurzeit keine Einheiten.', [...(all ? [{ options: [{
     name: 'Alle modernisieren', right: `${all.price} Gold`, disabled: all.price > state.players[player]!.gold, pick: upgradeAll,
-    detail: `${all.plans.length === 1 ? '1 Einheit ist' : `${all.plans.length} Einheiten sind`} veraltet${all.price > state.players[player]!.gold ? ', dafür fehlt noch Gold' : ''}`,
+    detail: `${all.plans.length === 1 ? '1 Einheit ist' : `${all.plans.length} Einheiten sind`} veraltet${all.price > state.players[player]!.gold ? `, dafür fehlen noch ${all.price - state.players[player]!.gold} Gold` : ''}`,
   }] }] : []), ...groups.map((g) => ({
     heading: g.heading,
     options: g.units.map((u) => ({

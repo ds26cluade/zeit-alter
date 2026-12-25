@@ -30,21 +30,21 @@ export function upgradeObstacle(state: GameState, unit: Unit): string | null {
   return unit.moves < fullMoves(state, unit, unit.pos) ? 'Die Einheit hat in dieser Runde schon gehandelt.' : null;
 }
 
-/** Pauschale für alle Einheiten zusammen, je Zeitalter der modernsten neuen Fassung. */
-export const FLAT_PRICE = 100;
+/** Preis je Einheit und Zeitalter ihrer neuen Fassung, wenn alle auf einmal umgerüstet werden. */
+export const BULK_PRICE = 25;
 
-/** Alle veralteten Einheiten eines Volkes und der Preis, sie auf einmal umzurüsten: die Pauschale oder weniger, wenn es einzeln billiger ist. */
+/** Alle veralteten Einheiten eines Volkes und der Preis, sie auf einmal umzurüsten. Keine kostet mehr als einzeln. */
 export function upgradeAllOption(state: GameState, player: number): { plans: { unit: Unit; to: UnitTypeId }[]; price: number; single: number } | null {
   let single = 0;
-  let era = 1;
+  let price = 0;
   const plans = state.units.filter((u) => u.owner === player).flatMap((unit) => {
     const option = upgradeOption(state, unit);
     if (!option) return [];
     single += option.price;
-    era = Math.max(era, TECHS[UNITS[option.to].tech!].era);
+    price += Math.min(option.price, BULK_PRICE * TECHS[UNITS[option.to].tech!].era);
     return [{ unit, to: option.to }];
   });
-  return plans.length ? { plans, price: Math.min(single, FLAT_PRICE * era), single } : null;
+  return plans.length ? { plans, price, single } : null;
 }
 
 /** Rüstet alle veralteten Einheiten auf einmal um, egal wo sie stehen und ob sie schon gehandelt haben. */

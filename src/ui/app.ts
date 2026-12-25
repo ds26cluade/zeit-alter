@@ -52,7 +52,7 @@ import { draw, tileAt } from './renderer';
 import type { Scene } from './renderer';
 import { setupSaves } from './saveDialog';
 import { showStack, showUnits } from './units';
-import { chooseMission, chooseTarget, showSpies, spyStatus } from './spies';
+import { chooseIdleSpies, chooseMission, chooseTarget, showSpies, spyStatus } from './spies';
 import { canExplore, garrisonOf, shoreFor, suggestScouting } from '../engine/orders';
 import { missingRoads, nextRoad, openSites, roadObstacle, roadPath, roadPlans } from '../engine/roads';
 import type { Road, RoadPlan } from '../engine/roads';
@@ -69,7 +69,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '25';
+const NEWS = '26';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -126,9 +126,19 @@ export async function startApp(): Promise<void> {
   /** Erste Stadt mit einem lohnenden, bezahlbaren Handelsweg, der noch nicht vorgeschlagen wurde. */
   const tradeCity = (): City | null => (game.players[PLAYER]!.gold < ROUTE_COST ? null
     : game.cities.find((c) => c.owner === PLAYER && !offeredTrade.has(c.id) && suggestRoute(game, c) !== null) ?? null);
-  /** Spione, die der rote Knopf schon einmal vorgelegt hat. */
+  /** Spione, die der rote Knopf schon einmal vorgelegt hat. Das gilt auch nach einem Neustart, sonst fragt er jedes Mal von vorn. */
   const offeredSpies = new Set<number>();
-  const idleSpy = (): Spy | null => spiesOf(game, PLAYER).find((s) => !offeredSpies.has(s.id) && (s.city === null || (s.arrived && s.mission === 'watch')) && suggestMission(game, s) !== null) ?? null;
+  const idleSpies = (): Spy[] => spiesOf(game, PLAYER).filter((s) => !offeredSpies.has(s.id) && (s.city === null || (s.arrived && s.mission === 'watch')) && suggestMission(game, s) !== null);
+  const rememberSpies = () => setSetting('spione', `${game.seed}:${[...offeredSpies].join(',')}`);
+  function markSpies(offered: boolean, ...ids: number[]): void {
+    for (const id of ids) if (offered) offeredSpies.add(id); else offeredSpies.delete(id);
+    rememberSpies();
+  }
+  function recallOfferedSpies(): void {
+    offeredSpies.clear();
+    const [seed, ids] = (getSetting('spione') ?? '').split(':');
+    if (seed === String(game.seed) && ids) for (const id of ids.split(',')) offeredSpies.add(Number(id));
+  }
   const goalName = (): string => buildDef(LENGTHS[game.length].goal).name;
   const needsResearch = (): boolean => {
     const p = game.players[PLAYER]!;
@@ -604,7 +614,8 @@ export async function startApp(): Promise<void> {
     if (needsResearch()) return 'Forschung wählen';
     const trader = tradeCity();
     if (trader) return `Handelsweg: ${trader.name}`;
-    return idleSpy() ? 'Spion einsetzen' : 'Runde beenden';
+    const free = idleSpies().length;
+    return free > 1 ? 'Spione einsetzen' : free ? 'Spion einsetzen' : 'Runde beenden';
   }
 
   function refresh(): void {
@@ -720,7 +731,7 @@ export async function startApp(): Promise<void> {
     persist();
 
     const { events } = result;
-    for (const e of events) if (e.type === 'spyIdle') offeredSpies.delete(e.spyId);
+    for (const e of events) if (e.type === 'spyIdle' && e.owner === PLAYER) markSpies(false, e.spyId);
     // Zurücknehmen geht nur, solange der Zug nichts verraten hat.
     const harmless = (cmd.type === 'moveUnit' || cmd.type === 'land') && events.every((e) => e.type === 'arrived' || e.type === 'landed' || (e.type === 'step' && !e.revealed.length));
     undoState = harmless ? before : null;
@@ -886,22 +897,28 @@ export async function startApp(): Promise<void> {
     stage = show;
     $('panel').inert = true;
     $('hint').hidden = true;
-    for (const e of events) {
-      if (e.type === 'warDeclared') show.relations = game.relations;
-      const watch = !skipping && worthShowing(show, PLAYER, e, visible);
-      if (watch) {
-        updateScene();
-        if (e.type === 'step') await showStep(e);
-        else if (e.type === 'combat') await showCombat(show, e);
+    try {
+      for (const e of events) {
+        if (e.type === 'warDeclared') show.relations = game.relations;
+        const watch = !skipping && worthShowing(show, PLAYER, e, visible);
+        if (watch) {
+          updateScene();
+          if (e.type === 'step') await showStep(e);
+          else if (e.type === 'combat') await showCombat(show, e);
+        }
+        applyEvent(show, PLAYER, e);
+        if ((e.type === 'step' && e.owner === PLAYER) || e.type === 'cityCaptured' || e.type === 'unitLost') visible = visibleTiles(show, PLAYER);
       }
-      applyEvent(show, PLAYER, e);
-      if ((e.type === 'step' && e.owner === PLAYER) || e.type === 'cityCaptured' || e.type === 'unitLost') visible = visibleTiles(show, PLAYER);
+    } catch (error) {
+      // Der Zug ist längst gerechnet und gespeichert. Ein Fehler beim Zeigen darf das Spiel nicht anhalten.
+      console.error(error);
+    } finally {
+      animating = false;
+      stage = null;
+      moving = null;
+      hits = [];
+      $('panel').inert = false;
     }
-    animating = false;
-    stage = null;
-    moving = null;
-    hits = [];
-    $('panel').inert = false;
   }
 
   function tween(ms: number, frameAt: (f: number) => void): Promise<void> {
@@ -1141,14 +1158,42 @@ export async function startApp(): Promise<void> {
 
   const spyActions = {
     send: (spyId: number, city: number, mission: keyof typeof MISSIONS) => {
-      offeredSpies.add(spyId);
+      markSpies(true, spyId);
       void execute({ type: 'sendSpy', spyId, cityId: city, mission });
     },
     recall: (spyId: number) => {
-      offeredSpies.add(spyId);
+      markSpies(true, spyId);
       void execute({ type: 'recallSpy', spyId });
     },
   };
+
+  /** Legt alle freien Spione auf einmal vor. Wer das Fenster schließt, lässt sie, wo sie sind, und wird nicht noch einmal gefragt. */
+  function offerSpies(): void {
+    const free = idleSpies();
+    const ids = free.map((s) => s.id);
+    markSpies(true, ...ids);
+    refresh();
+    if (free.length === 1) {
+      chooseTarget(game, free[0]!, spyActions);
+      return;
+    }
+    chooseIdleSpies(game, free, {
+      all: async () => {
+        for (const id of ids) {
+          const spy = game.spies.find((s) => s.id === id);
+          const plan = spy && suggestMission(game, spy);
+          if (plan) await execute({ type: 'sendSpy', spyId: id, cityId: plan.city.id, mission: plan.mission });
+        }
+        toast(`${ids.length} Spione sind unterwegs`);
+      },
+      one: (spy) => {
+        // Die übrigen legt der rote Knopf danach wieder vor.
+        markSpies(false, ...ids.filter((id) => id !== spy.id));
+        refresh();
+        chooseTarget(game, spy, spyActions);
+      },
+    });
+  }
 
   /** Knopf an einer fremden Stadt: ihr Spion oder der nächste freie. */
   function spyAction(city: City): HTMLElement[] {
@@ -1218,11 +1263,8 @@ export async function startApp(): Promise<void> {
       select({ city: trader }, true);
       openRoutes(trader);
       offeredTrade.add(trader.id);
-    } else if (idleSpy()) {
-      const spy = idleSpy()!;
-      offeredSpies.add(spy.id);
-      refresh();
-      chooseTarget(game, spy, spyActions);
+    } else if (idleSpies().length) {
+      offerSpies();
     } else {
       void execute({ type: 'endTurn' });
     }
@@ -1265,7 +1307,7 @@ export async function startApp(): Promise<void> {
     hints.restart();
     passed.clear();
     offeredTrade.clear();
-    offeredSpies.clear();
+    recallOfferedSpies();
     cancelAnimationFrame(cameraFlight);
     camera.zoom = Math.max(1, camera.minZoom);
     persist();
@@ -1380,8 +1422,10 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (Number(getSetting('neues')) < 24) for (const u of game.units) if (u.owner === PLAYER && u.resting && !shipUnder(game, u) && shoreFor(game, u) !== null) u.resting = false;
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Kaserne: In einer Stadt mit Kaserne haben jetzt 20 Kampfeinheiten Platz statt drei. Du findest sie in der Stadt unter „Besatzung“.',
-      'Alle modernisieren: Für einen Pauschalbetrag rüstest du alle veralteten Einheiten auf einmal um. Tippe auf eine veraltete Einheit oder auf „Einheiten finden“ im Menü.',
+      'Spione: Der rote Knopf legt freie Spione jetzt alle zusammen in einem Fenster vor und fragt danach nicht noch einmal. Mit „Alle einsetzen“ sucht sich jeder selbst den besten Auftrag.',
+      'Alle modernisieren kostet jetzt mehr: Der Preis richtet sich nach der Zahl der Einheiten und nach dem Zeitalter, höchstens 25 Gold je Einheit in der Klassik und 25 mehr in jedem weiteren.',
+      ...(Number(getSetting('neues')) >= 25 ? [] : ['Kaserne: In einer Stadt mit Kaserne haben jetzt 20 Kampfeinheiten Platz statt drei. Du findest sie in der Stadt unter „Besatzung“.',
+      'Alle modernisieren: Mit einem Knopf rüstest du alle veralteten Einheiten auf einmal um. Tippe auf eine veraltete Einheit oder auf „Einheiten finden“ im Menü.']),
       ...(Number(getSetting('neues')) >= 24 ? [] : ['Ferne Landung: Wähle ein beladenes Schiff und tippe auf ein Feld an einer Küste. Es fährt von selbst hin und setzt alle ab.',
       'Nicht mehr auf dem Meer vergessen: Sind Pioniere und Kundschafter mit ihrem Auftrag fertig, kehren sie an Land zurück. Wer schon draußen festsitzt, kommt mit „Zurück an Land“ heim.']),
       ...(Number(getSetting('neues')) >= 23 ? [] : ['Alle an Land: Liegt ein Schiff mit Truppen am Ufer, setzt ein neuer Knopf alle auf einmal ab. Pfeile auf der Karte zeigen vorher, wo.']),

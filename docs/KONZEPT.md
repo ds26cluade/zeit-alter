@@ -190,10 +190,10 @@ Fernkampf hat Reichweite 2. Nach 15 und weiteren 30 Erfahrungspunkten gibt es ei
 die beste verfügbare Fassung umrüsten. Das kostet 10 Gold und 2 Gold je Produktion Unterschied. Leben, Erfahrung und
 Beförderungen bleiben, danach ist die Runde für sie vorbei.
 
-**Alle modernisieren:** Für eine Pauschale werden alle veralteten Einheiten auf einmal umgerüstet, egal wie viele es sind, wo
-sie stehen und ob sie schon gezogen haben. Sie beträgt 100 Gold je Zeitalter der modernsten neuen Fassung (Klassik 100,
-Mittelalter 200 bis Raumfahrt 600). Ist es einzeln billiger, gilt dieser Preis. Auch hier fehlen Vorkommen: Ohne Eisen
-wird aus einem Krieger kein Schwertkämpfer. Computervölker nutzen die Pauschale genauso.
+**Alle modernisieren:** Alle veralteten Einheiten werden auf einmal umgerüstet, egal wo sie stehen und ob sie schon gezogen
+haben. Jede kostet 25 Gold je Zeitalter ihrer neuen Fassung (Klassik 25, Mittelalter 50 bis Raumfahrt 150), aber nie mehr als
+einzeln. So steigt der Preis mit der Zahl der Einheiten und mit dem Zeitalter. Auch hier fehlen Vorkommen: Ohne Eisen
+wird aus einem Krieger kein Schwertkämpfer. Computervölker nutzen das genauso.
 
 - Krieger → Schwertkämpfer → Musketier → Schütze → Infanterie → Panzergrenadier
 - Speerkämpfer → Musketier, Bogenschütze → Armbrustschütze → Musketier
@@ -457,7 +457,8 @@ Jede Stadt hat eine Zufriedenheit. Sie ergibt sich jede Runde neu aus der Lage, 
   Auftraggeber, und ein laufender Friedensvertrag endet. Krieg bricht dadurch nicht von selbst aus. Bei Erfolg erfährt
   das Opfer nur, was geschehen ist.
 - **Ohne Routineklicks:** Ein Spion wiederholt seinen Auftrag, bis man ihn ändert oder nichts mehr zu holen ist. Der rote
-  Knopf legt einen Spion ohne Auftrag einmal vor und empfiehlt eine Stadt.
+  Knopf legt alle freien Spione zusammen genau einmal vor, auch über einen Neustart hinweg. „Alle einsetzen“ schickt jeden
+  dorthin, wo es sich am meisten lohnt.
 - **Computervölker** spionieren nach denselben Regeln. Baut jemand am wissenschaftlichen Sieg, sabotieren sie dort.
 
 ## 4. Bedienung auf dem iPhone

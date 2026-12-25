@@ -36,6 +36,18 @@ export function showSpies(state: GameState, player: number, act: SpyActions): vo
   }]);
 }
 
+/** Alle freien Spione auf einmal: gemeinsam losschicken, zu Hause lassen oder einzeln einsetzen. */
+export function chooseIdleSpies(state: GameState, free: Spy[], act: { all: () => void; one: (spy: Spy) => void }): void {
+  const own = spiesOf(state, free[0]!.owner);
+  show(`${free.length} Spione sind frei`, 'Später findest du sie jederzeit im Menü unter „Spione“.', [
+    { options: [
+      { name: 'Alle einsetzen', right: '', detail: 'Jeder sucht sich den Auftrag, der am meisten lohnt', tip: true, pick: act.all },
+      { name: 'Alle lassen, wo sie sind', right: '', detail: 'Zu Hause schützen sie vor fremden Spionen', pick: () => {} },
+    ] },
+    { heading: 'Einzeln einsetzen', options: free.map((spy) => ({ name: `Spion ${own.indexOf(spy) + 1}`, right: '', detail: spyStatus(state, spy), pick: () => act.one(spy) })) },
+  ]);
+}
+
 /** Fremde Städte, in die der Spion gehen kann, die empfohlene zuerst. */
 export function chooseTarget(state: GameState, spy: Spy, act: SpyActions): void {
   const tip = suggestMission(state, spy);
@@ -48,7 +60,7 @@ export function chooseTarget(state: GameState, spy: Spy, act: SpyActions): void 
     current: c.id === spy.city,
     pick: () => chooseMission(state, spy, c, act),
   });
-  const home: Option[] = spy.city === null ? [] : [{ name: 'Nach Hause rufen', right: '', detail: 'Dort schützt er dein Volk vor fremden Spionen', pick: () => act.recall(spy.id) }];
+  const home: Option[] = spy.city === null ? [{ name: 'Zu Hause lassen', right: '', detail: 'Dort schützt er dein Volk vor fremden Spionen', pick: () => {} }] : [{ name: 'Nach Hause rufen', right: '', detail: 'Dort schützt er dein Volk vor fremden Spionen', pick: () => act.recall(spy.id) }];
   const groups = [...new Set(cities.map((c) => c.owner))].map((p) => ({
     heading: `Städte der ${peopleOf(state, p)}`, options: cities.filter((c) => c.owner === p && c !== tip?.city).map(option),
   }));

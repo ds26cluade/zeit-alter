@@ -118,7 +118,7 @@ test('Modernisieren rüstet auf die beste verfügbare Fassung um und behält Leb
   expect(r.events).toContainEqual({ type: 'upgraded', unitId: u.id, owner: 0, from: 'warrior', to: 'musketeer' });
 });
 
-test('Alle modernisieren kostet eine Pauschale, auch für Einheiten in der Fremde und nach ihrem Zug', () => {
+test('Alle modernisieren kostet je Einheit und Zeitalter, auch für Einheiten in der Fremde und nach ihrem Zug', () => {
   const s = founded('long', [...early, 'schiesspulver']);
   s.units = [];
   s.players[0]!.gold = 1000;
@@ -129,25 +129,31 @@ test('Alle modernisieren kostet eine Pauschale, auch für Einheiten in der Fremd
   foreign.owner = 1;
   const settler = addUnit(s, 'settler', 0, s.cities[0]!.pos);
   // Musketiere gehören zur Renaissance, dem dritten Zeitalter nach der Antike.
-  expect(upgradeAllOption(s, 0)).toMatchObject({ price: 300, single: 4 * 130 + 150 });
+  expect(upgradeAllOption(s, 0)).toMatchObject({ price: 5 * 75, single: 4 * 130 + 150 });
   const r = run(s, { type: 'upgradeAll' });
   const type = (id: number) => r.state.units.find((u) => u.id === id)!.type;
-  expect(r.state.players[0]!.gold).toBe(700);
+  expect(r.state.players[0]!.gold).toBe(625);
   expect(r.state.units.find((u) => u.id === far.id)).toMatchObject({ type: 'musketeer', hp: 40, xp: 20, promotions: ['attack'], moves: 0 });
   expect([type(foreign.id), type(settler.id)]).toEqual(['warrior', 'settler']);
   expect(r.events.filter((e) => e.type === 'upgraded')).toHaveLength(5);
   const again = applyCommand(r.state, 0, { type: 'upgradeAll' });
   expect(!again.ok && again.reason).toMatch(/neuesten Stand/);
-  s.players[0]!.gold = 299;
+  s.players[0]!.gold = 374;
   const poor = applyCommand(s, 0, { type: 'upgradeAll' });
   expect(!poor.ok && poor.reason).toMatch(/Gold/);
 });
 
 test('Alle modernisieren ist nie teurer als einzeln', () => {
-  const s = founded('long', [...early, 'schiesspulver']);
+  const s = founded('long', [...early, 'schiesspulver', 'waffentechnik']);
   s.units = [];
-  const u = put(s, 'spearman');
-  expect(upgradeAllOption(s, 0)?.price).toBe(upgradeOption(s, u)!.price);
+  // Schützen gehören zum vierten Zeitalter nach der Antike und kosten zusammen je 100 Gold.
+  const [gun, bow] = ['musketeer', 'crossbow'].map((t) => addUnit(s, t as UnitTypeId, 0, s.cities[0]!.pos));
+  for (const u of [gun!, bow!]) {
+    s.units = [u];
+    expect(upgradeAllOption(s, 0)!.price).toBeLessThanOrEqual(upgradeOption(s, u)!.price);
+  }
+  s.units = [gun!, bow!];
+  expect(upgradeAllOption(s, 0)!.price).toBe(200);
 });
 
 test('Modernisieren braucht Technik, Vorkommen, Gold, eigenes Gebiet und volle Bewegung', () => {

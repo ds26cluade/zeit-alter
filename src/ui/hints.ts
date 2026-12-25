@@ -198,7 +198,7 @@ export const HINTS: Hint[] = [
   },
   {
     id: 'modernisieren', button: 'Modernisieren', learned: ['upgrade', 'upgradeAll'],
-    text: 'Diese Einheit ist veraltet. Im eigenen Gebiet rüstest du sie gegen Gold um. „Alle modernisieren“ macht das für alle auf einmal, zu einem Pauschalpreis.',
+    text: 'Diese Einheit ist veraltet. Im eigenen Gebiet rüstest du sie gegen Gold um. „Alle modernisieren“ macht das für alle auf einmal und ist oft billiger.',
     when: (c) => !!c.unit && !upgradeObstacle(c.game, c.unit) && upgradeOption(c.game, c.unit)!.price <= c.game.players[c.player]!.gold,
   },
   {
@@ -222,9 +222,9 @@ export const HINTS: Hint[] = [
     when: (c) => ready(c.unit) && isShip(c.unit.type) && suggestEscort(c.game, c.unit) !== null,
   },
   {
-    id: 'spion', button: 'Spion einsetzen', learned: ['sendSpy'],
+    id: 'spion', button: 'Spion', learned: ['sendSpy'],
     text: 'Dein erster Spion ist bereit. Schicke ihn in eine fremde Stadt, oder lass ihn zu Hause, dann schützt er dein Volk vor fremden Spionen.',
-    when: (c) => c.next === 'Spion einsetzen',
+    when: (c) => c.next.startsWith('Spion'),
   },
   {
     id: 'voelker',
