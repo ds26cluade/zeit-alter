@@ -1,0 +1,17 @@
+{
+  "name": "zeitalter-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787 --var \"ORIGINS:http://localhost:8123 http://localhost:5173\"",
+    "check": "tsc --noEmit && wrangler deploy --dry-run --outdir dist",
+    "probe": "node probe.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -50,7 +50,7 @@ export function declareWar(state: GameState, by: number, on: number, events: Gam
   const r = relation(state, by, on)!;
   r.war = true;
   r.since = state.turn;
-  state.offers = state.offers.filter((o) => o !== by && o !== on);
+  dropOffers(state, by, on);
   events.push({ type: 'warDeclared', by, on });
   closeRoutes(state, tradesWith(state, by, on), 'war', events);
 }
@@ -60,9 +60,17 @@ export function makePeace(state: GameState, a: number, b: number, events: GameEv
   r.war = false;
   r.since = state.turn;
   r.truce = state.turn + TRUCE;
-  state.offers = state.offers.filter((o) => o !== a && o !== b);
+  dropOffers(state, a, b);
   events.push({ type: 'peaceMade', a, b });
 }
+
+/** Angebote zwischen den beiden haben sich erledigt. */
+function dropOffers(state: GameState, a: number, b: number): void {
+  state.offers = state.offers.filter((o) => !((o.by === a && o.to === b) || (o.by === b && o.to === a)));
+}
+
+/** Hat `by` dem Volk `to` Frieden angeboten? */
+export const hasOffered = (state: GameState, by: number, to: number): boolean => state.offers.some((o) => o.by === by && o.to === to);
 
 /** Ist ein Computervolk kriegsmüde genug für Frieden? */
 export function wantsPeace(state: GameState, player: number, enemy: number): boolean {

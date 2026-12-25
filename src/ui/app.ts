@@ -2,6 +2,8 @@ import { suggestEscort, suggestMission, suggestRoute, suggestSite } from '../ai/
 import { buildDef, isGoal } from '../data/buildings';
 import { LENGTHS } from '../data/lengths';
 import { WORLDS } from '../data/worlds';
+import { CIVS } from '../data/civs';
+import type { CivId } from '../data/civs';
 import { DIFFICULTIES } from '../data/difficulty';
 import { WORKS } from '../data/improvements';
 import type { WayId } from '../data/improvements';
@@ -19,7 +21,7 @@ import { isAlive } from '../engine/diplomacy';
 import { distance, nearX, neighbors, toPixel, withinRange } from '../engine/hex';
 import { mood } from '../engine/mood';
 import { newGame } from '../engine/newGame';
-import type { GameOptions } from '../engine/newGame';
+import type { GameSetup } from '../engine/newGame';
 import { HANGAR, isAir, planesAt, rebaseObstacle, rebaseOptions } from '../engine/air';
 import { findPath, reachableTiles, roundsUntil } from '../engine/path';
 import { SEA_PENALTY, canSail, cargoOf, crossesShore, fullMoves, isAfloat, isShip, isWater, needsEscort, shipUnder } from '../engine/sea';
@@ -31,20 +33,26 @@ import {
   atWar, cityAt, exploredShare, knownResource, lastTurn, moveCost, needsOrders, playerYields, relation, score, tileOwner,
 } from '../engine/state';
 import { MISSIONS } from '../data/missions';
-import { BARRACKS_ROOM, hasRoom, roomFor, slotOf, wayOf } from '../engine/state';
+import { BARRACKS_ROOM, hasRoom, isHuman, roomFor, slotOf, wayOf } from '../engine/state';
 import type { City, Focus, GameState, PromotionId, Spy, Unit } from '../engine/state';
 import { spiesOf, spyObstacle } from '../engine/spies';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
 import { upgradeAllOption, upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { VOYAGE_GOLD, voyagePath } from '../engine/voyage';
 import { visibleTiles } from '../engine/visibility';
-import { loadSlot, saveSlot } from '../storage/saves';
+import { Link } from '../online/link';
+import type { Step } from '../online/link';
+import type { Entry, RoomView } from '../online/protocol';
+import { HAS_SERVER, createRoom, joinRoom, lookUp, socketUrl } from '../online/server';
+import { dropSave, loadSave, loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
 import { chooseBase, chooseBuild, chooseGuard, chooseHangar, chooseResearch, chooseRoad, chooseRoute, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed, yearName } from './format';
 import { attachGestures } from './gestures';
 import { Hints } from './hints';
+import { describeSetup, dropSeat, forgetInvitation, invitedTo, keepSeat, loadSeats, partnerText, renderPartner, showLobby, showRoom, showWaiting } from './online';
+import type { Seat } from './online';
 import { Overview } from './overview';
 import { peopleOf, relationText, setupNewGame, showPeoples } from './peoples';
 import { applyEvent, stageOf, worthShowing } from './playback';
@@ -61,16 +69,17 @@ import { openWorks, pavingTurns } from '../engine/worker';
 import { getSetting, setSetting } from './settings';
 import { play as playSound, setSound, setupSound, soundFor, soundOn } from './sound';
 
-const PLAYER = 0;
+/** Volk, das an diesem Gerät gespielt wird. Allein ist es immer Volk 0, zu zweit der eigene Platz im Raum. */
+let me = 0;
 const STEP_MS = 170;
 /** Fremde Schritte laufen schneller, damit die Züge der Gegner nicht aufhalten. */
 const FOREIGN_STEP_MS = 90;
 const COMBAT_MS = 750;
 /** Unter diesem Maßstab sind einzelne Felder zu klein, um dort Befehle zu geben. */
 const CLOSE = 0.6;
-const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
+const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '27';
+const NEWS = HAS_SERVER ? '28' : '27';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -87,6 +96,12 @@ export async function startApp(): Promise<void> {
 
   const saved = await loadSlot('auto').catch(() => null);
   let game: GameState = saved ?? newGame(randomSeed(), DEFAULTS);
+  /** Verbindung, Platz und letzte Übersicht der offenen Partie zu zweit. In der eigenen Partie sind alle `null`. */
+  let link: Link | null = null;
+  let seat: Seat | null = null;
+  let room: RoomView | null = null;
+  /** Ein Befehl ist zum Server unterwegs. */
+  let sending = false;
   // Alle Karten sind gleich groß, eine Kamera genügt also für jede Partie.
   const camera = new Camera(game.map);
   // Höchstens eines davon ist gesetzt.
@@ -121,15 +136,15 @@ export async function startApp(): Promise<void> {
   const passed = new Set<number>();
   /** Städte, denen der rote Knopf schon einen Handelsweg vorgeschlagen hat. Auch das geschieht nur einmal. */
   const offeredTrade = new Set<number>();
-  const waitingUnits = (): Unit[] => game.units.filter((u) => u.owner === PLAYER && needsOrders(u) && !passed.has(u.id));
-  const promotable = (): Unit[] => game.units.filter((u) => u.owner === PLAYER && openPromotions(u) > 0);
-  const idleCities = (): City[] => game.cities.filter((c) => c.owner === PLAYER && !c.build);
+  const waitingUnits = (): Unit[] => game.units.filter((u) => u.owner === me && needsOrders(u) && !passed.has(u.id));
+  const promotable = (): Unit[] => game.units.filter((u) => u.owner === me && openPromotions(u) > 0);
+  const idleCities = (): City[] => game.cities.filter((c) => c.owner === me && !c.build);
   /** Erste Stadt mit einem lohnenden, bezahlbaren Handelsweg, der noch nicht vorgeschlagen wurde. */
-  const tradeCity = (): City | null => (game.players[PLAYER]!.gold < ROUTE_COST ? null
-    : game.cities.find((c) => c.owner === PLAYER && !offeredTrade.has(c.id) && suggestRoute(game, c) !== null) ?? null);
+  const tradeCity = (): City | null => (game.players[me]!.gold < ROUTE_COST ? null
+    : game.cities.find((c) => c.owner === me && !offeredTrade.has(c.id) && suggestRoute(game, c) !== null) ?? null);
   /** Spione, die der rote Knopf schon einmal vorgelegt hat. Das gilt auch nach einem Neustart, sonst fragt er jedes Mal von vorn. */
   const offeredSpies = new Set<number>();
-  const idleSpies = (): Spy[] => spiesOf(game, PLAYER).filter((s) => !offeredSpies.has(s.id) && (s.city === null || (s.arrived && s.mission === 'watch')) && suggestMission(game, s) !== null);
+  const idleSpies = (): Spy[] => spiesOf(game, me).filter((s) => !offeredSpies.has(s.id) && (s.city === null || (s.arrived && s.mission === 'watch')) && suggestMission(game, s) !== null);
   const rememberSpies = () => setSetting('spione', `${game.seed}:${[...offeredSpies].join(',')}`);
   function markSpies(offered: boolean, ...ids: number[]): void {
     for (const id of ids) if (offered) offeredSpies.add(id); else offeredSpies.delete(id);
@@ -140,10 +155,14 @@ export async function startApp(): Promise<void> {
     const [seed, ids] = (getSetting('spione') ?? '').split(':');
     if (seed === String(game.seed) && ids) for (const id of ids.split(',')) offeredSpies.add(Number(id));
   }
+  /** Runde beendet, der Mitspieler zieht noch. */
+  const isReady = (): boolean => !!link && !game.outcome && !!room?.seats[me]?.ready;
+  /** Zu zweit geht die Partie nach der eigenen Niederlage weiter. */
+  const isWatching = (): boolean => !!link && !game.outcome && !isAlive(game, me);
   const goalName = (): string => buildDef(LENGTHS[game.length].goal).name;
   const needsResearch = (): boolean => {
-    const p = game.players[PLAYER]!;
-    return game.cities.some((c) => c.owner === PLAYER) && !p.research && researchOptions(game, PLAYER).length > 0;
+    const p = game.players[me]!;
+    return game.cities.some((c) => c.owner === me) && !p.research && researchOptions(game, me).length > 0;
   };
   const at = (tile: number) => toPixel(game.map, tile, HEX);
   /** Lage eines Feldes neben einem Nachbarn, auch wenn die Nahtstelle der Karte dazwischenliegt. */
@@ -200,12 +219,12 @@ export async function startApp(): Promise<void> {
     const settling = unit?.type === 'settler' && !animating;
     const state = stage ?? game;
     scene = {
-      state, player: PLAYER, visible: game.outcome && !stage ? new Set(game.map.tiles.keys()) : visibleTiles(state, PLAYER), moving, infoTile, hits, hitProgress,
+      state, player: me, visible: game.outcome && !stage ? new Set(game.map.tiles.keys()) : visibleTiles(state, me), moving, infoTile, hits, hitProgress,
       selected: unit,
       reachable: reachable?.size ? reachable : null,
       path: animating || aim ? null : (pending?.path ?? orderPath(unit)),
       city: city && !animating ? { city, workable: workableTiles(game, city), worked: new Set(assignCitizens(game, city).tiles) } : null,
-      site: settling ? suggestSite(game, PLAYER, unit.pos, unit) : null,
+      site: settling ? suggestSite(game, me, unit.pos, unit) : null,
       landing: unit && !animating && !pending && !aim && !game.outcome ? landings(unit).map((l) => l.tile) : [],
       targets: new Set(attacks().keys()),
       aim: aim?.tile ?? null,
@@ -225,15 +244,15 @@ export async function startApp(): Promise<void> {
 
   /** Straße, an der die Einheit baut, als Auftrag oder nach eigener Planung. */
   function roadOf(u: Unit): Road | RoadPlan | null {
-    return u.task?.kind === 'road' ? u.task : u.auto && u.type === 'pioneer' ? nextRoad(game, PLAYER) : null;
+    return u.task?.kind === 'road' ? u.task : u.auto && u.type === 'pioneer' ? nextRoad(game, me) : null;
   }
 
   /** Verbleibender Verlauf der Straße ab der Einheit. Nur das Ende trägt eine Zahl. */
   function roadSteps(u: Unit): PathStep[] | null {
     const road = roadOf(u);
-    let path = road && roadPath(game, PLAYER, road);
+    let path = road && roadPath(game, me, road);
     if (!road || !path) return null;
-    const missing = missingRoads(game, PLAYER, path, road.way);
+    const missing = missingRoads(game, me, path, road.way);
     if (!missing.length) return null;
     if (path.indexOf(u.pos) > path.indexOf(missing[0]!)) path = path.reverse();
     const tiles = path.slice(path.indexOf(u.pos) + 1);
@@ -243,7 +262,7 @@ export async function startApp(): Promise<void> {
   /** Knöpfe, mit denen ein Pionier bis zu diesem Feld baut. Kennt er die Eisenbahn, lohnt sich eine bloße Straße nicht mehr. */
   function roadAction(u: Unit, target: number): HTMLElement[] {
     if (u.type !== 'pioneer') return [];
-    const { techs } = game.players[PLAYER]!;
+    const { techs } = game.players[me]!;
     const ways = (['rail', 'motorway'] as const).filter((w) => techs.includes(WORKS[w].tech));
     const choices = (ways.length ? ways : (['road'] as const)).map((way) => {
       const road: Road = { from: u.pos, to: target, way };
@@ -349,23 +368,23 @@ export async function startApp(): Promise<void> {
   // ---------- Leiste ----------
 
   function describeTile(i: number): { title: string; text: string } {
-    if (!game.players[PLAYER]!.explored[i]) return { title: 'Unbekanntes Gebiet', text: 'Schicke eine Einheit hin, um es aufzudecken.' };
+    if (!game.players[me]!.explored[i]) return { title: 'Unbekanntes Gebiet', text: 'Schicke eine Einheit hin, um es aufzudecken.' };
     const t = game.map.tiles[i]!;
-    const resource = knownResource(game.players[PLAYER]!, t);
-    const y = playerYields(game.players[PLAYER]!, t);
+    const resource = knownResource(game.players[me]!, t);
+    const y = playerYields(game.players[me]!, t);
     const owner = tileOwner(game, i);
     const parts = [
       y.food && `${y.food} Nahrung`,
       y.production && `${y.production} Produktion`,
       y.gold && `${y.gold} Gold`,
     ].filter(Boolean);
-    const cost = isWater(t) ? (canSail(game, PLAYER) ? 1 : null) : moveCost(t, game.players[PLAYER]!.civ);
+    const cost = isWater(t) ? (canSail(game, me) ? 1 : null) : moveCost(t, game.players[me]!.civ);
     return {
       title: [
         TERRAIN[t.terrain].name, t.forest && FOREST.name, resource && RESOURCES[resource].name,
         t.improvement && WORKS[t.improvement].name, t.road && !cityAt(game, i) && WORKS[wayOf(t)!].name,
       ].filter(Boolean).join(', '),
-      text: `${parts.join(', ') || 'Kein Ertrag'} · ${cost === null ? (isWater(t) ? 'befahrbar mit Seefahrt' : 'nicht betretbar') : `Bewegung ${cost}`}${owner !== null && owner !== PLAYER ? ` · Gebiet der ${peopleOf(game, owner)}` : ''}`,
+      text: `${parts.join(', ') || 'Kein Ertrag'} · ${cost === null ? (isWater(t) ? 'befahrbar mit Seefahrt' : 'nicht betretbar') : `Bewegung ${cost}`}${owner !== null && owner !== me ? ` · Gebiet der ${peopleOf(game, owner)}` : ''}`,
     };
   }
 
@@ -402,26 +421,26 @@ export async function startApp(): Promise<void> {
     const growth = grow !== null ? `wächst in ${rounds(grow)}` : surplus < 0 ? 'hungert' : mood(game, city) < 0 ? 'Unruhe, wächst nicht' : 'wächst nicht';
     const border = Math.ceil((borderCost(city.claimed) - city.border) / (city.buildings.includes('temple') ? 2 : 1));
     const damaged = city.hp < maxCityHp(city) ? ` · Leben ${city.hp} von ${maxCityHp(city)}` : '';
-    if (game.outcome) return { title: `${city.name}${city.owner === PLAYER ? '' : ` der ${peopleOf(game, city.owner)}`}, ${people(city.pop)}`, text: `Stärke ${cityStrength(game, city)} · ${city.buildings.length} Gebäude` };
+    if (game.outcome) return { title: `${city.name}${city.owner === me ? '' : ` der ${peopleOf(game, city.owner)}`}, ${people(city.pop)}`, text: `Stärke ${cityStrength(game, city)} · ${city.buildings.length} Gebäude` };
     return { title: `${city.name}, ${people(city.pop)}`, text: damaged ? growth + damaged : nextClaim(game, city) === null ? growth : `${growth} · Gebiet in ${Math.max(1, border)}` };
   }
 
   /** Fremde Einheit oder Stadt auf einem Feld, soweit man sie gerade sieht. */
   function foreignAt(tile: number): { owner: number; title: string; text: string } | null {
-    if (!game.players[PLAYER]!.explored[tile]) return null;
+    if (!game.players[me]!.explored[tile]) return null;
     const city = cityAt(game, tile);
-    if (city && city.owner !== PLAYER) {
+    if (city && city.owner !== me) {
       const works = city.build && isGoal(city.build) ? `baut die ${buildDef(city.build).name}`
-        : spiesOf(game, PLAYER).some((s) => s.arrived && s.city === city.id) ? (city.build ? `baut: ${buildDef(city.build).name}` : 'baut nichts') : relationText(game, PLAYER, city.owner);
+        : spiesOf(game, me).some((s) => s.arrived && s.city === city.id) ? (city.build ? `baut: ${buildDef(city.build).name}` : 'baut nichts') : relationText(game, me, city.owner);
       const planes = scene.visible.has(tile) ? planesAt(game, tile).length : 0;
       return { owner: city.owner, title: `${city.name} der ${peopleOf(game, city.owner)}`, text: `Stärke ${cityStrength(game, city)} · Leben ${city.hp} · ${works}${planes ? ` · ${planes === 1 ? '1 Flugzeug' : `${planes} Flugzeuge`}` : ''}` };
     }
-    const units = scene.visible.has(tile) ? game.units.filter((u) => u.pos === tile && u.owner !== PLAYER) : [];
+    const units = scene.visible.has(tile) ? game.units.filter((u) => u.pos === tile && u.owner !== me) : [];
     const u = defenderOf(game, units);
     if (!u) return null;
     const more = units.length > 1 ? ` · ${units.length - 1} weitere` : '';
     const strength = UNITS[u.type].civil ? 'unbewaffnet' : `Stärke ${UNITS[u.type].strength - (isAfloat(game.map, u) ? SEA_PENALTY : 0)} · Leben ${u.hp}`;
-    return { owner: u.owner, title: `${UNITS[u.type].name} der ${peopleOf(game, u.owner)}`, text: `${strength}${more} · ${relationText(game, PLAYER, u.owner)}` };
+    return { owner: u.owner, title: `${UNITS[u.type].name} der ${peopleOf(game, u.owner)}`, text: `${strength}${more} · ${relationText(game, me, u.owner)}` };
   }
 
   function describeAttack(a: Attack): { title: string; text: string } {
@@ -447,7 +466,7 @@ export async function startApp(): Promise<void> {
         out.push(button(`★ ${p.name}`, () => void execute({ type: 'promote', unitId: u.id, promotion: id as PromotionId }), { sub: p.effect }));
       }
     }
-    const crew = game.units.filter((o) => o.owner === PLAYER && o.pos === u.pos && o.id !== u.id && !isAir(o.type));
+    const crew = game.units.filter((o) => o.owner === me && o.pos === u.pos && o.id !== u.id && !isAir(o.type));
     if (crew.length && !pending && !isAir(u.type)) {
       const cargo = cargoOf(game, u);
       const plan = landings(u);
@@ -468,7 +487,7 @@ export async function startApp(): Promise<void> {
     }
     const command = (type: 'skipUnit' | 'restUnit' | 'cancelOrder' | 'foundCity' | 'automate' | 'explore' | 'circle') => () => void execute({ type, unitId: u.id });
     if (u.type === 'settler') {
-      const obstacle = foundingObstacle(game, PLAYER, u.pos);
+      const obstacle = foundingObstacle(game, me, u.pos);
       out.push(button('Stadt gründen', command('foundCity'), {
         className: 'wide strong',
         disabled: obstacle !== null || u.moves <= 0,
@@ -506,27 +525,27 @@ export async function startApp(): Promise<void> {
       }
     }
     if (u.type === 'pioneer' && free) {
-      const plans = roadPlans(game, PLAYER);
-      const knows = (way: WayId) => game.players[PLAYER]!.techs.includes(WORKS[way].tech);
+      const plans = roadPlans(game, me);
+      const knows = (way: WayId) => game.players[me]!.techs.includes(WORKS[way].tech);
       out.push(button('Straßen bauen', command('automate'), { className: 'strong', disabled: !plans.length, sub: !plans.length ? 'alles fertig' : knows('motorway') ? 'samt Autobahn' : knows('rail') ? 'samt Eisenbahn' : 'von selbst' }));
       if (plans.length) out.push(button('Straßenplan', () => openRoads(u), { sub: plans.length === 1 ? '1 Vorschlag' : `${plans.length} Vorschläge` }));
     }
     if (canExplore(u) && free && suggestScouting(game, u) !== null) {
       out.push(button('Erkunden', command('explore'), { className: 'strong', sub: 'zieht selbst los' }));
     }
-    const voyage = isShip(u.type) && free && !cargoOf(game, u).length && !game.units.some((x) => x.owner === PLAYER && x.task?.kind === 'circle') ? voyagePath(game, u) : null;
+    const voyage = isShip(u.type) && free && !cargoOf(game, u).length && !game.units.some((x) => x.owner === me && x.task?.kind === 'circle') ? voyagePath(game, u) : null;
     if (voyage) {
       out.push(button('Welt umrunden', command('circle'), { className: 'wide', sub: `Belohnung ${VOYAGE_GOLD} Gold, noch ${rounds(roundsUntil(u, voyage.at(-1)!))}` }));
     }
     const modern = upgradeOption(game, u);
     if (modern && !upgradeObstacle(game, u)) {
       out.push(button('Modernisieren', () => void execute({ type: 'upgrade', unitId: u.id }), {
-        className: 'wide', sub: `${UNITS[modern.to].name}, Stärke ${UNITS[modern.to].ranged ?? UNITS[modern.to].strength}, für ${modern.price} Gold`, disabled: modern.price > game.players[PLAYER]!.gold,
+        className: 'wide', sub: `${UNITS[modern.to].name}, Stärke ${UNITS[modern.to].ranged ?? UNITS[modern.to].strength}, für ${modern.price} Gold`, disabled: modern.price > game.players[me]!.gold,
       }));
     }
-    const all = modern && upgradeAllOption(game, PLAYER);
+    const all = modern && upgradeAllOption(game, me);
     // Reicht das Gold nicht, steht der Preis nur in der Einheitenliste, sonst bliebe wenig Platz für die Karte.
-    if (all && all.plans.length > 1 && all.price <= game.players[PLAYER]!.gold) {
+    if (all && all.plans.length > 1 && all.price <= game.players[me]!.gold) {
       out.push(button('Alle modernisieren', confirmUpgradeAll, { className: 'wide', sub: `${all.plans.length} Einheiten für ${all.price} Gold` }));
     }
     if (u.goto !== null || u.work || u.auto || u.task || u.resting) {
@@ -551,17 +570,17 @@ export async function startApp(): Promise<void> {
     const price = buyPrice(game, city);
     if (price !== null) {
       out.push(button('Kaufen', () => void execute({ type: 'buy', cityId: city.id }), {
-        sub: `${price} Gold`, disabled: price > game.players[PLAYER]!.gold,
+        sub: `${price} Gold`, disabled: price > game.players[me]!.gold,
       }));
     }
     const value = mood(game, city);
     out.push(button(`Zufriedenheit ${moodValue(value)}`, () => openMood(city), { sub: moodText(value, city.pop) }));
     const guard = garrisonOf(game, city);
-    const coming = game.units.find((u) => u.owner === PLAYER && u.task?.kind === 'station' && u.goto === city.pos);
+    const coming = game.units.find((u) => u.owner === me && u.task?.kind === 'station' && u.goto === city.pos);
     out.push(guard.length
       ? button(`Besatzung ${guard.length}/${roomFor(game, city.pos, 'fighter')}`, () => openGuard(city), { sub: `Stadtstärke ${cityStrength(game, city)}` })
       : button('Besatzung', () => (coming ? select({ unit: coming }, true) : openGuard(city)), { sub: coming ? `${UNITS[coming.type].name} ist unterwegs` : `keine · Stärke ${cityStrength(game, city)}` }));
-    if (game.players[PLAYER]!.techs.includes('luftfahrt')) {
+    if (game.players[me]!.techs.includes('luftfahrt')) {
       const planes = planesAt(game, city.pos);
       out.push(button(`Flugzeuge${city.buildings.includes('airport') ? ` ${planes.length}/${HANGAR}` : ''}`, () => openHangar(city), {
         sub: planes.length ? 'ansehen, bauen' : city.buildings.includes('airport') ? 'Flugzeug bauen' : 'braucht Flughafen',
@@ -605,6 +624,8 @@ export async function startApp(): Promise<void> {
 
   function nextLabel(): string {
     if (game.outcome) return 'Ergebnis zeigen';
+    if (isWatching()) return 'Partie zu zweit';
+    if (isReady()) return 'Noch etwas ändern';
     if (aim) return aim.kind === 'city' ? 'Schießen' : aim.plan.taken || aim.plan.dealt ? 'Angreifen' : 'Erbeuten';
     if (pending) return !pending.land ? 'Hierher ziehen' : pending.path.length > 1 ? 'Hinfahren und landen' : 'An Land setzen';
     const units = waitingUnits();
@@ -622,8 +643,8 @@ export async function startApp(): Promise<void> {
 
   function refresh(): void {
     updateScene();
-    const player = game.players[PLAYER]!;
-    const income = playerIncome(game, PLAYER);
+    const player = game.players[me]!;
+    const income = playerIncome(game, me);
     $('turn').textContent = String(game.turn);
     $('year').textContent = yearName(game.turn);
     $('gold').textContent = String(player.gold);
@@ -636,6 +657,8 @@ export async function startApp(): Promise<void> {
     const city = cityById(cityId);
     let info = { title: 'Alles erledigt', text: 'Tippe auf ein Feld, um mehr zu erfahren.' };
     if (game.outcome) info = { title: 'Die Partie ist zu Ende', text: 'Tippe auf eine Stadt, um sie anzusehen.' };
+    else if (isWatching()) info = { title: 'Dein Volk ist besiegt', text: 'Du kannst weiter zusehen, bis die Partie entschieden ist.' };
+    else if (isReady()) info = { title: 'Runde beendet', text: waitingText() };
     const foreign = infoTile !== null ? foreignAt(infoTile) : null;
     if (aim) {
       info = describeAttack(aim);
@@ -643,7 +666,7 @@ export async function startApp(): Promise<void> {
       info = describeTile(pending.target);
       const party = pending.land ? (landingPlan(game, unit, pending.target)[0]?.units ?? []) : [];
       const others = pending.land ? landingPlan(game, unit, pending.target).slice(1).flatMap((l) => l.units).length : 0;
-      const steps = [unit.pos, ...pending.path.map((s) => s.tile)].filter((i) => game.players[PLAYER]!.explored[i]);
+      const steps = [unit.pos, ...pending.path.map((s) => s.tile)].filter((i) => game.players[me]!.explored[i]);
       const shore = steps.some((i, k) => k > 0 && crossesShore(game.map, unit.type, steps[k - 1]!, i));
       const far = pending.land && (pending.path.length > 1 || !party.length);
       info.text = far ? `Alle an Bord landen dort in ${rounds(roundsUntil(unit, pending.path.at(-1)!))}` : pending.land ? `${party.length === 1 ? `${UNITS[party[0]!.type].name} geht` : `${party.length} Einheiten gehen`} hier an Land${others ? `, ${others} daneben` : ''}` : `Ankunft in ${rounds(roundsUntil(unit, pending.path.at(-1)!))}${shore ? ' · setzt über' : ''}`;
@@ -658,19 +681,20 @@ export async function startApp(): Promise<void> {
     renderYields(city);
 
     const actions: HTMLElement[] = [];
+    if (isReady() && patience() === 0) actions.push(button('Ohne den Mitspieler weiter', goAlone, { className: 'wide strong', sub: 'er ist seit einem Tag nicht da' }));
     if (!game.outcome) {
       if (undoState) actions.push(button('Zurücknehmen', undo));
       const m = mover && unitById(mover.unitId);
       if (m) {
         const { target } = mover!;
         const { land } = mover!;
-        const aboard = !isShip(m.type) && isWater(game.map.tiles[target]!) && game.units.some((u) => u.owner === PLAYER && u.pos === target && isShip(u.type));
+        const aboard = !isShip(m.type) && isWater(game.map.tiles[target]!) && game.units.some((u) => u.owner === me && u.pos === target && isShip(u.type));
         actions.push(button(land ? 'Truppen hier an Land setzen' : `${UNITS[m.type].name} ${aboard ? 'an Bord bringen' : isAir(m.type) ? 'hierher verlegen' : 'hierher ziehen'}`, () => {
           select({ unit: m });
           void execute({ type: land ? 'land' : 'moveUnit', unitId: m.id, target });
         }, { className: 'wide strong' }));
         actions.push(...roadAction(m, target));
-        if (needsEscort(m.type) && cityAt(game, target)?.owner === PLAYER) {
+        if (needsEscort(m.type) && cityAt(game, target)?.owner === me) {
           actions.push(button(`${UNITS[m.type].name} hier stationieren`, () => {
             select({ unit: m });
             void execute({ type: 'station', unitId: m.id, target });
@@ -681,7 +705,7 @@ export async function startApp(): Promise<void> {
       if (city) actions.push(...cityActions(city));
       const there = infoTile !== null ? cityAt(game, infoTile) : undefined;
       if (foreign && there) actions.push(...spyAction(there));
-      if (foreign && relation(game, PLAYER, foreign.owner)?.met) actions.push(button('Krieg und Frieden', openPeoples, { className: 'wide' }));
+      if (foreign && relation(game, me, foreign.owner)?.met) actions.push(button('Krieg und Frieden', openPeoples, { className: 'wide' }));
     }
     if (game.outcome) {
       if (city) actions.push(button('Stadt ansehen', () => showCity(game, city), { className: 'wide strong', sub: 'Erträge, Gebäude, Truppen' }));
@@ -689,6 +713,7 @@ export async function startApp(): Promise<void> {
     }
     $('actions').replaceChildren(...actions);
     $('next').textContent = nextLabel();
+    $('next').classList.toggle('calm', isReady() || isWatching());
     showHint();
 
     updateInsets();
@@ -697,7 +722,7 @@ export async function startApp(): Promise<void> {
 
   function showHint(): void {
     const hint = animating ? null : hints.pick({
-      game, player: PLAYER, unit: unitById(unitId), city: cityById(cityId), pending: !!pending, targets: scene.targets.size, site: scene.site, next: nextLabel(),
+      game, player: me, unit: unitById(unitId), city: cityById(cityId), pending: !!pending, targets: scene.targets.size, site: scene.site, next: nextLabel(),
     });
     hintId = hint?.id ?? null;
     $('hint').hidden = !hint;
@@ -719,46 +744,47 @@ export async function startApp(): Promise<void> {
   // ---------- Befehle ----------
 
   async function execute(cmd: Command): Promise<void> {
-    if (animating) return;
-    if (cmd.type === 'endTurn') {
-      undoState = null;
-      passed.clear();
+    if (animating || sending) return;
+    if (link) {
+      await request(cmd);
+      return;
     }
     const before = game;
-    const result = applyCommand(game, PLAYER, cmd);
+    const result = applyCommand(game, me, cmd);
     if (!result.ok) {
       toast(result.reason);
       return;
     }
     game = result.state;
+    await carryOut(before, result.events, cmd);
+  }
+
+  /** Zeigt, was ein eigener Befehl oder das Rundenende bewirkt hat, und führt zur nächsten Aufgabe. */
+  async function carryOut(before: GameState, events: GameEvent[], cmd: Command): Promise<void> {
+    if (cmd.type === 'endTurn') passed.clear();
     hints.learn(cmd.type);
     pending = null;
     aim = null;
     mover = null;
     persist();
 
-    const { events } = result;
-    for (const e of events) if (e.type === 'spyIdle' && e.owner === PLAYER) markSpies(false, e.spyId);
+    freeSpies(events);
     // Zurücknehmen geht nur, solange der Zug nichts verraten hat.
     const harmless = (cmd.type === 'moveUnit' || cmd.type === 'land') && events.every((e) => e.type === 'arrived' || e.type === 'landed' || (e.type === 'step' && !e.revealed.length));
-    undoState = harmless ? before : null;
+    undoState = harmless && !link ? before : null;
     await play(before, events);
     const sound = cmd.type === 'promote' ? 'promote'
-      : soundFor(events, PLAYER, (id) => cityById(id)?.owner === PLAYER, game.outcome?.player === PLAYER);
+      : soundFor(events, me, (id) => cityById(id)?.owner === me, game.outcome?.player === me);
     if (sound) playSound(sound);
 
-    const news = report(before, events);
-    if (news.length) toast(...(news.length > 5 ? [...news.slice(0, 4), `und ${news.length - 4} weitere Meldungen`] : news));
+    announce(report(before, events));
 
     const founded = events.find((e) => e.type === 'cityFounded');
     const fame = cmd.type === 'endTurn' ? [] : voyageNews(events);
-    if (events.some((e) => e.type === 'gameOver')) {
-      unveil();
-      select(null);
-      showResult();
-    } else if (cmd.type === 'endTurn') {
+    if (events.some((e) => e.type === 'gameOver')) finish();
+    else if (cmd.type === 'endTurn') {
       selectNext();
-      showNews(before, events);
+      showNews(newsOf(before, events));
     } else if (founded) {
       select({ city: cityById(founded.cityId)! }, true);
     } else if ('unitId' in cmd && cmd.type !== 'cancelOrder' && !stillBusy(unitById(cmd.unitId)) && waitingUnits().length) {
@@ -770,6 +796,21 @@ export async function startApp(): Promise<void> {
     if (fame.length) openNews('Weltumrundung', ...fame.map((l) => el('li', l)));
   }
 
+  function finish(): void {
+    unveil();
+    select(null);
+    showResult();
+  }
+
+  function announce(news: string[]): void {
+    if (news.length) toast(...(news.length > 5 ? [...news.slice(0, 4), `und ${news.length - 4} weitere Meldungen`] : news));
+  }
+
+  /** Spione, deren Auftrag erledigt ist, legt der rote Knopf wieder vor. */
+  function freeSpies(events: GameEvent[]): void {
+    for (const e of events) if (e.type === 'spyIdle' && e.owner === me) markSpies(false, e.spyId);
+  }
+
   /** Wartet die Einheit noch auf etwas? Gefallene tun das nicht. */
   const stillBusy = (u: Unit | null): boolean => !!u && (needsOrders(u) || openPromotions(u) > 0);
 
@@ -777,21 +818,25 @@ export async function startApp(): Promise<void> {
   function voyageNews(events: GameEvent[]): string[] {
     const e = events.find((x) => x.type === 'worldCircled');
     if (e?.type !== 'worldCircled') return [];
-    if (e.owner === PLAYER) return [`Dein Schiff hat als erstes die Welt umrundet! Du bekommst ${VOYAGE_GOLD} Gold, und alle deine Schiffe ziehen von jetzt an ein Feld weiter.`];
-    return [relation(game, PLAYER, e.owner)?.met ? `Die ${peopleOf(game, e.owner)} haben als Erste die Welt umrundet. Ihre Schiffe sind jetzt schneller.` : 'Ein unbekanntes Volk hat als erstes die Welt umrundet. Seine Schiffe sind jetzt schneller.'];
+    if (e.owner === me) return [`Dein Schiff hat als erstes die Welt umrundet! Du bekommst ${VOYAGE_GOLD} Gold, und alle deine Schiffe ziehen von jetzt an ein Feld weiter.`];
+    return [relation(game, me, e.owner)?.met ? `Die ${peopleOf(game, e.owner)} haben als Erste die Welt umrundet. Ihre Schiffe sind jetzt schneller.` : 'Ein unbekanntes Volk hat als erstes die Welt umrundet. Seine Schiffe sind jetzt schneller.'];
   }
 
   /** Wichtiges aus den Zügen der anderen, das man nicht verpassen darf. */
-  function showNews(before: GameState, events: GameEvent[]): void {
+  function newsOf(before: GameState, events: GameEvent[]): string[] {
     const lines = voyageNews(events);
     for (const e of events) {
-      if (e.type === 'warDeclared' && e.on === PLAYER) lines.push(`Die ${peopleOf(game, e.by)} erklären dir den Krieg!`);
-      else if (e.type === 'cityCaptured' && e.from === PLAYER) lines.push(`Die ${peopleOf(game, e.by)} haben ${before.cities.find((c) => c.id === e.cityId)?.name ?? 'eine Stadt'} erobert.`);
-      else if (e.type === 'goalStarted' && e.player !== PLAYER) {
+      if (e.type === 'warDeclared' && e.on === me) lines.push(`Die ${peopleOf(game, e.by)} erklären dir den Krieg!`);
+      else if (e.type === 'cityCaptured' && e.from === me) lines.push(`Die ${peopleOf(game, e.by)} haben ${before.cities.find((c) => c.id === e.cityId)?.name ?? 'eine Stadt'} erobert.`);
+      else if (e.type === 'goalStarted' && e.player !== me) {
         lines.push(`Die ${peopleOf(game, e.player)} bauen in ${cityById(e.cityId)!.name} die ${goalName()}. Wird sie fertig, haben sie gewonnen. Du kannst es verhindern, indem du die Stadt eroberst.`);
       }
     }
-    const offers = game.offers.map((p) => {
+    return lines;
+  }
+
+  function showNews(lines: string[], title = 'Nachrichten'): void {
+    const offers = game.offers.filter((o) => o.to === me).map(({ by: p }) => {
       const item = el('li', `Die ${peopleOf(game, p)} bieten dir Frieden an.`);
       item.append(button('Annehmen', () => {
         dialog('news').close();
@@ -800,10 +845,14 @@ export async function startApp(): Promise<void> {
       return item;
     });
     if (!lines.length && !offers.length) return;
-    openNews('Nachrichten', ...lines.map((l) => el('li', l)), ...offers);
+    openNews(title, ...lines.map((l) => el('li', l)), ...offers);
   }
 
   function openNews(title: string, ...items: HTMLElement[]): void {
+    if (dialog('news').open) {
+      $('news-list').append(...items);
+      return;
+    }
     $('news-title').textContent = title;
     $('news-list').replaceChildren(...items);
     dialog('news').showModal();
@@ -818,65 +867,66 @@ export async function startApp(): Promise<void> {
   /** Meldungen in Worten. */
   function report(before: GameState, events: GameEvent[]): string[] {
     const name = (id: number) => cityById(id)?.name ?? '';
-    const mine = (id: number) => cityById(id)?.owner === PLAYER;
-    const met = (p: number) => p === PLAYER || !!relation(game, PLAYER, p)?.met;
+    const mine = (id: number) => cityById(id)?.owner === me;
+    const met = (p: number) => p === me || !!relation(game, me, p)?.met;
     const out: string[] = [];
-    const upgrades = events.filter((e) => e.type === 'upgraded' && e.owner === PLAYER);
+    const upgrades = events.filter((e) => e.type === 'upgraded' && e.owner === me);
     for (const e of events) {
       if (e.type === 'built' && mine(e.cityId)) out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig`);
-      else if (e.type === 'techDone' && e.player === PLAYER) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech, game.length) ? `: ${unlocks(e.tech, game.length)}` : ''}`);
+      else if (e.type === 'techDone' && e.player === me) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech, game.length) ? `: ${unlocks(e.tech, game.length)}` : ''}`);
       else if (e.type === 'cityStarved' && mine(e.cityId)) out.push(`${name(e.cityId)} hungert und verliert einen Einwohner`);
       else if (e.type === 'unrest' && mine(e.cityId)) out.push(`Unruhe in ${name(e.cityId)}: ${unrestCause(game, cityById(e.cityId)!)}`);
       else if (e.type === 'calm' && mine(e.cityId)) out.push(`In ${name(e.cityId)} ist wieder Ruhe`);
-      else if (e.type === 'spyArrived' && e.owner === PLAYER) out.push(`Dein Spion ist in ${name(e.cityId)} angekommen`);
-      else if (e.type === 'spyIdle' && e.owner === PLAYER) out.push(`In ${name(e.cityId)} gibt es nichts mehr zu stehlen, dein Spion beobachtet nur noch`);
-      else if (e.type === 'spyDone' && e.owner === PLAYER) out.push(`${name(e.cityId)}: ${spyResult(e.mission, e.amount)}`);
-      else if (e.type === 'spyDone' && e.on === PLAYER) out.push(`Fremde Spione in ${name(e.cityId)}: ${spyResult(e.mission, e.amount)}${buildObstacle(game, cityById(e.cityId)!, 'agency') ? '' : '. Ein Geheimdienst würde schützen'}`);
-      else if (e.type === 'spyFailed' && e.owner === PLAYER) out.push(e.caught ? `Dein Spion in ${name(e.cityId)} ist aufgeflogen` : `${name(e.cityId)}: Dein Spion scheitert und versucht es erneut`);
-      else if (e.type === 'spyFailed' && e.on === PLAYER && e.caught) out.push(`Du enttarnst in ${name(e.cityId)} einen Spion der ${peopleOf(game, e.owner)}`);
+      else if (e.type === 'spyArrived' && e.owner === me) out.push(`Dein Spion ist in ${name(e.cityId)} angekommen`);
+      else if (e.type === 'spyIdle' && e.owner === me) out.push(`In ${name(e.cityId)} gibt es nichts mehr zu stehlen, dein Spion beobachtet nur noch`);
+      else if (e.type === 'spyDone' && e.owner === me) out.push(`${name(e.cityId)}: ${spyResult(e.mission, e.amount)}`);
+      else if (e.type === 'spyDone' && e.on === me) out.push(`Fremde Spione in ${name(e.cityId)}: ${spyResult(e.mission, e.amount)}${buildObstacle(game, cityById(e.cityId)!, 'agency') ? '' : '. Ein Geheimdienst würde schützen'}`);
+      else if (e.type === 'spyFailed' && e.owner === me) out.push(e.caught ? `Dein Spion in ${name(e.cityId)} ist aufgeflogen` : `${name(e.cityId)}: Dein Spion scheitert und versucht es erneut`);
+      else if (e.type === 'spyFailed' && e.on === me && e.caught) out.push(`Du enttarnst in ${name(e.cityId)} einen Spion der ${peopleOf(game, e.owner)}`);
       else if (e.type === 'cityFounded' && mine(e.cityId)) out.push(`${name(e.cityId)} gegründet`);
-      else if (e.type === 'workDone' && unitById(e.unitId)?.owner === PLAYER && !unitById(e.unitId)!.auto && !unitById(e.unitId)!.task) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
-      else if (e.type === 'roadDone' && e.owner === PLAYER) out.push(`Die ${WORKS[e.way].name}${cityAt(game, e.tile) ? ` nach ${cityAt(game, e.tile)!.name}` : ''} ist fertig`);
-      else if (e.type === 'roadsDone' && e.owner === PLAYER) out.push(`Dein Pionier hat alle wichtigen Straßen gebaut${unitById(e.unitId)?.goto != null ? ' und kehrt an Land zurück' : ''}`);
-      else if (e.type === 'explored' && e.owner === PLAYER) out.push(`${UNITS[unitById(e.unitId)!.type].name}: Hier gibt es nichts mehr zu entdecken${unitById(e.unitId)!.goto !== null ? ', die Einheit kehrt an Land zurück' : ''}`);
-      else if (e.type === 'landed' && e.owner === PLAYER) out.push(e.count === 1 ? 'Eine Einheit ist an Land gegangen' : `${e.count} Einheiten sind an Land gegangen`);
-      else if (e.type === 'orderBlocked' && e.owner === PLAYER) out.push(e.reason === 'enemy' ? 'Feind in Sicht, eine Einheit hält an' : 'Der Weg ist versperrt, eine Einheit wartet auf neue Befehle');
-      else if (e.type === 'unitLost' && e.owner === PLAYER) out.push(`Verloren: ${UNITS[e.unit].name}, besiegt von den ${dative(e.by)}`);
-      else if (e.type === 'unitLost' && e.by === PLAYER) out.push(`Besiegt: ${UNITS[e.unit].name} der ${peopleOf(game, e.owner)}`);
-      else if (e.type === 'unitCaptured' && e.from === PLAYER) out.push(`Die ${peopleOf(game, e.by)} erbeuten: ${UNITS[e.unit].name}`);
-      else if (e.type === 'unitCaptured' && e.by === PLAYER) out.push(`Erbeutet: ${UNITS[e.unit].name}${e.unit === 'settler' ? ' (wird zum Arbeiter)' : ''}`);
-      else if (e.type === 'cityCaptured' && e.by === PLAYER) out.push(`${name(e.cityId)} ist erobert!`);
+      else if (e.type === 'workDone' && unitById(e.unitId)?.owner === me && !unitById(e.unitId)!.auto && !unitById(e.unitId)!.task) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
+      else if (e.type === 'roadDone' && e.owner === me) out.push(`Die ${WORKS[e.way].name}${cityAt(game, e.tile) ? ` nach ${cityAt(game, e.tile)!.name}` : ''} ist fertig`);
+      else if (e.type === 'roadsDone' && e.owner === me) out.push(`Dein Pionier hat alle wichtigen Straßen gebaut${unitById(e.unitId)?.goto != null ? ' und kehrt an Land zurück' : ''}`);
+      else if (e.type === 'explored' && e.owner === me) out.push(`${UNITS[unitById(e.unitId)!.type].name}: Hier gibt es nichts mehr zu entdecken${unitById(e.unitId)!.goto !== null ? ', die Einheit kehrt an Land zurück' : ''}`);
+      else if (e.type === 'landed' && e.owner === me) out.push(e.count === 1 ? 'Eine Einheit ist an Land gegangen' : `${e.count} Einheiten sind an Land gegangen`);
+      else if (e.type === 'orderBlocked' && e.owner === me) out.push(e.reason === 'enemy' ? 'Feind in Sicht, eine Einheit hält an' : 'Der Weg ist versperrt, eine Einheit wartet auf neue Befehle');
+      else if (e.type === 'unitLost' && e.owner === me) out.push(`Verloren: ${UNITS[e.unit].name}, besiegt von den ${dative(e.by)}`);
+      else if (e.type === 'unitLost' && e.by === me) out.push(`Besiegt: ${UNITS[e.unit].name} der ${peopleOf(game, e.owner)}`);
+      else if (e.type === 'unitCaptured' && e.from === me) out.push(`Die ${peopleOf(game, e.by)} erbeuten: ${UNITS[e.unit].name}`);
+      else if (e.type === 'unitCaptured' && e.by === me) out.push(`Erbeutet: ${UNITS[e.unit].name}${e.unit === 'settler' ? ' (wird zum Arbeiter)' : ''}`);
+      else if (e.type === 'cityCaptured' && e.by === me) out.push(`${name(e.cityId)} ist erobert!`);
       else if (e.type === 'routeOpened' && mine(e.cityId)) out.push(`Handelsweg eröffnet: ${name(e.cityId)} – ${name(e.to)}`);
       else if (e.type === 'routeOpened' && mine(e.to)) out.push(`Die ${peopleOf(game, cityById(e.cityId)!.owner)} handeln jetzt mit ${name(e.to)}`);
-      else if (e.type === 'routeClosed' && e.owner === PLAYER) out.push(`Handelsweg ${name(e.cityId)} – ${name(e.to)} ist beendet`);
-      else if (e.type === 'routeRaided' && e.owner === PLAYER) out.push(`Die ${peopleOf(game, e.by)} plündern den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
-      else if (e.type === 'routeRaided' && e.by === PLAYER) out.push(`Du plünderst den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
-      else if (e.type === 'upgraded' && e.owner === PLAYER && upgrades.length > 1) {
+      else if (e.type === 'routeClosed' && e.owner === me) out.push(`Handelsweg ${name(e.cityId)} – ${name(e.to)} ist beendet`);
+      else if (e.type === 'routeRaided' && e.owner === me) out.push(`Die ${peopleOf(game, e.by)} plündern den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
+      else if (e.type === 'routeRaided' && e.by === me) out.push(`Du plünderst den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
+      else if (e.type === 'upgraded' && e.owner === me && upgrades.length > 1) {
         if (e === upgrades[0]) out.push(`${upgrades.length} Einheiten modernisiert`);
-      } else if (e.type === 'upgraded' && e.owner === PLAYER) out.push(`Modernisiert: ${UNITS[e.from].name} wird ${UNITS[e.to].name}`);
-      else if (e.type === 'met' && (e.a === PLAYER || e.b === PLAYER)) out.push(`Du begegnest den ${dative(e.a === PLAYER ? e.b : e.a)}`);
+      } else if (e.type === 'upgraded' && e.owner === me) out.push(`Modernisiert: ${UNITS[e.from].name} wird ${UNITS[e.to].name}`);
+      else if (e.type === 'met' && (e.a === me || e.b === me)) out.push(`Du begegnest den ${dative(e.a === me ? e.b : e.a)}`);
       else if (e.type === 'peaceMade' && met(e.a) && met(e.b)) {
-        out.push(e.a === PLAYER || e.b === PLAYER ? `Frieden mit den ${dative(e.a === PLAYER ? e.b : e.a)}` : `Frieden zwischen ${dative(e.a)} und ${dative(e.b)}`);
-      } else if (e.type === 'warDeclared' && e.on !== PLAYER && met(e.by) && met(e.on)) {
-        out.push(e.by === PLAYER ? `Krieg gegen die ${peopleOf(game, e.on)}` : `Krieg zwischen ${dative(e.by)} und ${dative(e.on)}`);
-      } else if (e.type === 'eliminated' && e.player !== PLAYER && met(e.player)) out.push(`Die ${peopleOf(game, e.player)} sind ausgelöscht`);
+        out.push(e.a === me || e.b === me ? `Frieden mit den ${dative(e.a === me ? e.b : e.a)}` : `Frieden zwischen ${dative(e.a)} und ${dative(e.b)}`);
+      } else if (e.type === 'warDeclared' && e.on !== me && met(e.by) && met(e.on)) {
+        out.push(e.by === me ? `Krieg gegen die ${peopleOf(game, e.on)}` : `Krieg zwischen ${dative(e.by)} und ${dative(e.on)}`);
+      } else if (e.type === 'eliminated' && e.player !== me && met(e.player)) out.push(`Die ${peopleOf(game, e.player)} sind ausgelöscht`);
     }
     // Bei eigenen Angriffen auch das Ergebnis nennen, die Zahlen auf der Karte verschwinden schnell.
     const own = events.find((e) => e.type === 'combat' && !e.intercepted);
-    if (own?.type === 'combat' && own.attacker.owner === PLAYER && !events.some((e) => e.type === 'turnStarted')) {
+    if (own?.type === 'combat' && own.attacker.owner === me && !events.some((e) => e.type === 'turnStarted')) {
       const { defender } = own;
       const target = defender.city !== undefined ? name(defender.city) : UNITS[before.units.find((u) => u.id === defender.unit)!.type].name;
       if (defender.hp > 0) out.unshift(`${target} verliert ${own.dealt} Leben, es bleiben ${defender.hp}`);
       else if (defender.city !== undefined && !events.some((e) => e.type === 'cityCaptured')) out.unshift(`${target} ist sturmreif. Jetzt kann ein Nahkämpfer die Stadt einnehmen`);
     }
-    const duel = events.find((e) => e.type === 'combat' && e.intercepted && e.attacker.owner === PLAYER);
+    const duel = events.find((e) => e.type === 'combat' && e.intercepted && e.attacker.owner === me);
     if (duel?.type === 'combat') out.unshift(`Abgefangen: ${UNITS[before.units.find((u) => u.id === duel.attacker.unit)!.type].name} verliert ${duel.taken} Leben, der Jäger ${duel.dealt}`);
-    if (exploredShare(before, PLAYER) < 1 && exploredShare(game, PLAYER) === 1) out.push('Das ganze Land ist erkundet!');
+    if (exploredShare(before, me) < 1 && exploredShare(game, me) === 1) out.push('Das ganze Land ist erkundet!');
     return out;
   }
 
   function persist(): void {
-    saveSlot('auto', game).catch(() => {
+    if (seat && link) keepSeat(Object.assign(seat, { turn: game.turn }));
+    (seat && link ? saveSlot(`raum-${seat.code}`, link.game!, link.seq) : saveSlot('auto', game)).catch(() => {
       if (warnedAboutSaving) return;
       warnedAboutSaving = true;
       toast('Speichern ist in diesem Browser nicht möglich. Die Partie geht beim Schließen verloren.');
@@ -896,10 +946,10 @@ export async function startApp(): Promise<void> {
 
   /** Zeigt Züge und Kämpfe nacheinander. Ein Tipp auf die Karte überspringt den Rest. */
   async function play(before: GameState, events: GameEvent[]): Promise<void> {
-    if (reducedMotion.matches) return;
-    const show = stageOf(before, PLAYER);
-    let visible = visibleTiles(show, PLAYER);
-    if (!events.some((e) => worthShowing(show, PLAYER, e, visible))) return;
+    if (reducedMotion.matches || document.hidden) return;
+    const show = stageOf(before, me);
+    let visible = visibleTiles(show, me);
+    if (!events.some((e) => worthShowing(show, me, e, visible))) return;
     animating = true;
     skipping = false;
     stage = show;
@@ -908,14 +958,14 @@ export async function startApp(): Promise<void> {
     try {
       for (const e of events) {
         if (e.type === 'warDeclared') show.relations = game.relations;
-        const watch = !skipping && worthShowing(show, PLAYER, e, visible);
+        const watch = !skipping && worthShowing(show, me, e, visible);
         if (watch) {
           updateScene();
           if (e.type === 'step') await showStep(e);
           else if (e.type === 'combat') await showCombat(show, e);
         }
-        applyEvent(show, PLAYER, e);
-        if ((e.type === 'step' && e.owner === PLAYER) || e.type === 'cityCaptured' || e.type === 'unitLost') visible = visibleTiles(show, PLAYER);
+        applyEvent(show, me, e);
+        if ((e.type === 'step' && e.owner === me) || e.type === 'cityCaptured' || e.type === 'unitLost') visible = visibleTiles(show, me);
       }
     } catch (error) {
       // Der Zug ist längst gerechnet und gespeichert. Ein Fehler beim Zeigen darf das Spiel nicht anhalten.
@@ -944,7 +994,7 @@ export async function startApp(): Promise<void> {
   }
 
   async function showStep(e: Extract<GameEvent, { type: 'step' }>): Promise<void> {
-    const own = e.owner === PLAYER;
+    const own = e.owner === me;
     const a = at(e.from);
     const b = beside(e.to, a);
     if (own && !camera.comfortable(b)) flyTo(e.to);
@@ -960,7 +1010,7 @@ export async function startApp(): Promise<void> {
   }
 
   async function showCombat(show: GameState, e: Extract<GameEvent, { type: 'combat' }>): Promise<void> {
-    const involved = e.attacker.owner === PLAYER || e.defender.owner === PLAYER;
+    const involved = e.attacker.owner === me || e.defender.owner === me;
     if (involved && !camera.comfortable(at(e.to))) flyTo(e.to);
     const a = at(e.from);
     const b = beside(e.to, a);
@@ -980,7 +1030,7 @@ export async function startApp(): Promise<void> {
       if (f >= impact && !struck) {
         struck = true;
         if (!skipping) playSound(ranged ? 'shot' : 'strike');
-        applyEvent(show, PLAYER, e);
+        applyEvent(show, me, e);
       }
       hitProgress = f;
     });
@@ -1024,8 +1074,8 @@ export async function startApp(): Promise<void> {
     // Eigenes auf dem Feld auswählen, wiederholtes Tippen wechselt zwischen Stadt und Einheiten.
     const here = cityAt(game, tile);
     const choices: { unit?: Unit; city?: City }[] = [
-      ...(here && (here.owner === PLAYER || game.outcome) ? [{ city: here }] : []),
-      ...game.units.filter((u) => u.owner === PLAYER && u.pos === tile).map((u) => ({ unit: u })),
+      ...(here && (here.owner === me || game.outcome) ? [{ city: here }] : []),
+      ...game.units.filter((u) => u.owner === me && u.pos === tile).map((u) => ({ unit: u })),
     ];
     if (choices.length) {
       const k = choices.findIndex((c) => (c.unit ? c.unit.id === unitId : c.city!.id === cityId));
@@ -1036,10 +1086,10 @@ export async function startApp(): Promise<void> {
       const canJoin = k < 0 && unit && unit.moves > 0 && (isAir(unit.type) ? here !== undefined && !rebaseObstacle(game, unit, here) : findPath(game, unit, tile) !== null);
       // In einen fernen Hafen läuft das Schiff ein, dort steigen ohnehin alle aus.
       const canLand = k < 0 && unit && (!canJoin || distance(game.map, unit.pos, tile) === 1) && landingObstacle(game, unit, tile) === null;
-      const full = k < 0 && unit && !canJoin && !canLand && unit.moves > 0 && !isAir(unit.type) && !hasRoom(game, PLAYER, tile, [unit, ...cargoOf(game, unit)]);
+      const full = k < 0 && unit && !canJoin && !canLand && unit.moves > 0 && !isAir(unit.type) && !hasRoom(game, me, tile, [unit, ...cargoOf(game, unit)]);
       select(choices[(k + 1) % choices.length]!);
       if (full) {
-        const cramped = here?.owner === PLAYER && !here.buildings.includes('barracks') && slotOf(unit!.type) === 'fighter';
+        const cramped = here?.owner === me && !here.buildings.includes('barracks') && slotOf(unit!.type) === 'fighter';
         toast(`Dort ist kein Platz mehr: ${cramped ? `In die Stadt passen drei Kampfeinheiten, mit einer Kaserne ${BARRACKS_ROOM}` : `Auf ein Feld passen ${roomFor(game, tile, 'fighter')} Kampfeinheiten, 3 zivile und ein Schiff`}.`);
       }
       if (canLand) {
@@ -1064,18 +1114,18 @@ export async function startApp(): Promise<void> {
       refresh();
     } else {
       const owner = tileOwner(game, tile);
-      const barred = unit && owner !== null && owner !== PLAYER && !atWar(game, PLAYER, owner) && game.players[PLAYER]!.explored[tile];
-      const enemy = unit && targetAt(game, PLAYER, tile) && scene.visible.has(tile);
+      const barred = unit && owner !== null && owner !== me && !atWar(game, me, owner) && game.players[me]!.explored[tile];
+      const enemy = unit && targetAt(game, me, tile) && scene.visible.has(tile);
       select({ tile });
       if (barred) toast(`Im Frieden ist das Gebiet der ${peopleOf(game, owner)} gesperrt.`);
       else if (unit && isAir(unit.type)) toast(enemy ? 'Außerhalb der Reichweite. Verlege das Flugzeug in eine nähere Stadt.' : 'Flugzeuge greifen rot markierte Ziele an. In andere Städte kommen sie mit „Verlegen“.');
-      else if (unit && !isShip(unit.type) && !canSail(game, PLAYER) && game.players[PLAYER]!.explored[tile] && isWater(game.map.tiles[tile]!)) {
+      else if (unit && !isShip(unit.type) && !canSail(game, me) && game.players[me]!.explored[tile] && isWater(game.map.tiles[tile]!)) {
         toast('Aufs Wasser geht es erst mit der Technologie „Seefahrt“.');
-      } else if (noLanding && game.players[PLAYER]!.explored[tile] && !isWater(game.map.tiles[tile]!)) {
+      } else if (noLanding && game.players[me]!.explored[tile] && !isWater(game.map.tiles[tile]!)) {
         toast(noLanding);
-      } else if (unit && isShip(unit.type) && game.players[PLAYER]!.explored[tile] && !isWater(game.map.tiles[tile]!)) {
+      } else if (unit && isShip(unit.type) && game.players[me]!.explored[tile] && !isWater(game.map.tiles[tile]!)) {
         toast('Schiffe fahren nur auf Wasser und in eigene Städte.');
-      } else if (unit && needsEscort(unit.type) && canSail(game, PLAYER) && findPath(game, unit, tile, false)) {
+      } else if (unit && needsEscort(unit.type) && canSail(game, me) && findPath(game, unit, tile, false)) {
         toast('Übers Meer brauchen Kampfeinheiten ein Schiff. Lege eines ans Ufer und bringe sie an Bord.');
       } else if (enemy && !UNITS[unit.type].civil) toast('Dieses Ziel ist noch zu weit weg. Zieh zuerst näher heran.');
     }
@@ -1092,8 +1142,8 @@ export async function startApp(): Promise<void> {
   }
 
   function openPeoples(): void {
-    showPeoples(game, PLAYER, {
-      declareWar: (on) => ask(`Krieg gegen die ${peopleOf(game, on)}?`, `Sie werden dich angreifen, sobald sie können. Frieden gibt es frühestens nach sechs Runden.${game.routes.some(tradesWith(game, PLAYER, on)) ? ' Eure Handelswege enden sofort.' : ''}`, 'Krieg erklären',
+    showPeoples(game, me, {
+      declareWar: (on) => ask(`Krieg gegen die ${peopleOf(game, on)}?`, `${isHuman(game, on) ? 'Frieden gibt es erst wieder, wenn ihr beide zustimmt.' : 'Sie werden dich angreifen, sobald sie können. Frieden gibt es frühestens nach sechs Runden.'}${game.routes.some(tradesWith(game, me, on)) ? ' Eure Handelswege enden sofort.' : ''}`, 'Krieg erklären',
         () => void execute({ type: 'declareWar', on })),
       makePeace: (other) => void execute({ type: 'makePeace', with: other }),
     });
@@ -1125,13 +1175,13 @@ export async function startApp(): Promise<void> {
 
   /** Alle eigenen Einheiten auf einem Feld. */
   function openStack(tile: number): void {
-    showStack(game, PLAYER, tile, unitId, unitStatus, (u) => select({ unit: u }));
+    showStack(game, me, tile, unitId, unitStatus, (u) => select({ unit: u }));
   }
 
   /** Liste aller Einheiten. Zur gewählten springt die Karte immer, damit man sie sofort sieht. */
   /** Fragt vor der großen Ausgabe nach und zeigt, was aus den Einheiten wird. */
   function confirmUpgradeAll(): void {
-    const all = upgradeAllOption(game, PLAYER);
+    const all = upgradeAllOption(game, me);
     if (!all || animating) return;
     const kinds = new Map<string, number>();
     for (const { unit, to } of all.plans) {
@@ -1146,7 +1196,7 @@ export async function startApp(): Promise<void> {
   function openUnits(): void {
     if (animating) return;
     hints.finish('einheiten');
-    showUnits(game, PLAYER, unitId, unitStatus, (u) => {
+    showUnits(game, me, unitId, unitStatus, (u) => {
       select({ unit: u });
       flyTo(u.pos);
     }, confirmUpgradeAll);
@@ -1209,11 +1259,11 @@ export async function startApp(): Promise<void> {
 
   /** Knopf an einer fremden Stadt: ihr Spion oder der nächste freie. */
   function spyAction(city: City): HTMLElement[] {
-    const own = spiesOf(game, PLAYER);
-    if (!own.length || spyObstacle(game, PLAYER, city)) return [];
+    const own = spiesOf(game, me);
+    if (!own.length || spyObstacle(game, me, city)) return [];
     const here = own.find((s) => s.city === city.id);
     const free = here ?? own.find((s) => s.city === null) ?? own.find((s) => s.mission === 'watch');
-    if (!free) return [button('Spion schicken', () => showSpies(game, PLAYER, spyActions), { className: 'wide', sub: 'alle sind im Einsatz' })];
+    if (!free) return [button('Spion schicken', () => showSpies(game, me, spyActions), { className: 'wide', sub: 'alle sind im Einsatz' })];
     return [button(here ? 'Spion' : 'Spion schicken', () => chooseMission(game, free, city, spyActions), { className: 'wide', sub: here ? spyStatus(game, here) : 'Auftrag wählen' })];
   }
 
@@ -1227,11 +1277,20 @@ export async function startApp(): Promise<void> {
   }
 
   function openResearch(): void {
-    chooseResearch(game, PLAYER, (tech) => void execute({ type: 'setResearch', tech }));
+    chooseResearch(game, me, (tech) => void execute({ type: 'setResearch', tech }));
   }
 
   function onNext(): void {
-    if (animating) return;
+    if (animating || sending) return;
+    if (isWatching()) {
+      openRoom();
+      return;
+    }
+    if (isReady()) {
+      // Ein versehentlicher Doppeltipp auf „Runde beenden“ soll sie nicht gleich wieder öffnen.
+      if (performance.now() - readyAt > 800) setReady(false);
+      return;
+    }
     if (aim) {
       strike(aim);
       return;
@@ -1285,11 +1344,11 @@ export async function startApp(): Promise<void> {
   /** Nach dem Ende gibt es nichts mehr zu verbergen: Die ganze Welt liegt offen. */
   function unveil(): void {
     if (!game.outcome) return;
-    game = { ...game, players: game.players.map((p, i) => (i === PLAYER ? { ...p, explored: p.explored.map(() => 1) } : p)) };
+    game = { ...game, players: game.players.map((p, i) => (i === me ? { ...p, explored: p.explored.map(() => 1) } : p)) };
   }
 
   function openCities(): void {
-    showAllCities(game, PLAYER, cityId, (c) => {
+    showAllCities(game, me, cityId, (c) => {
       select({ city: c });
       flyTo(c.pos);
     });
@@ -1297,7 +1356,7 @@ export async function startApp(): Promise<void> {
 
   function showResult(): void {
     const { reason, player: winner } = game.outcome!;
-    const won = winner === PLAYER;
+    const won = winner === me;
     const solo = game.players.length === 1;
     const they = `Die ${peopleOf(game, winner)}`;
     const when = `im Jahr ${yearName(game.turn)} (Runde ${game.turn})`;
@@ -1312,22 +1371,334 @@ export async function startApp(): Promise<void> {
         : won ? ['Sieg nach Punkten!', `Dein Reich ist ${end} das größte.`]
         : ['Niederlage nach Punkten', `${they} haben ${end} das größte Reich.`],
     }[reason] as [string, string];
+    $('result-new').textContent = link ? 'Partie abschließen' : 'Neue Partie';
     $('result-title').textContent = title;
     $('result-text').textContent = text;
-    const s = score(game, PLAYER);
+    const s = score(game, me);
     const ranking = game.players
       .map((_, p) => ({ p, n: isAlive(game, p) ? score(game, p).total : 0 }))
       .sort((a, b) => b.n - a.n || a.p - b.p);
     const rows: [string, number, string][] = [
       ['Einwohner', s.people, ''], ['Städte', s.cities, ''], ['Technologien', s.techs, ''], ['Gebiet', s.land, ''], ['Punkte', s.total, 'total'],
-      ...(solo ? [] : ranking.map(({ p, n }, k): [string, number, string] => [`${k + 1}. ${peopleOf(game, p)}${p === PLAYER ? ' (du)' : ''}`, n, k ? '' : 'total'])),
+      ...(solo ? [] : ranking.map(({ p, n }, k): [string, number, string] => [`${k + 1}. ${peopleOf(game, p)}${p === me ? ' (du)' : ''}`, n, k ? '' : 'total'])),
     ];
     $('result-score').replaceChildren(...rows.flatMap(([label, n, cls]) => [el('dt', label, cls), el('dd', String(n), cls)]));
-    dialog('result').showModal();
+    if (!dialog('result').open) dialog('result').showModal();
+  }
+
+  // ---------- Partie zu zweit ----------
+
+  /** Raum, der noch auf den zweiten Menschen wartet. Er bleibt verbunden, während man allein spielt. */
+  let lounge: Link | null = null;
+  /** Raum, für den gerade ein Volk gewählt wird. */
+  let joining = '';
+  /** Ab dann darf die Runde ohne den Mitspieler enden. */
+  let patienceEnds: number | null = null;
+  /** Runde der letzten Übersicht, um ein neues Rundenende von einer Störung zu unterscheiden. */
+  let roomTurn = 0;
+  let withdrawing = false;
+  /** Zeitpunkt, zu dem man die Runde beendet hat. */
+  let readyAt = 0;
+  /** Meldungen aus Zügen, die während der eigenen Abwesenheit geschehen sind. */
+  let missed: { news: string[]; lines: string[]; turn: number } | null = null;
+
+  const patience = (): number | null => (patienceEnds === null ? null : Math.max(0, patienceEnds - Date.now()));
+
+  function waitingText(): string {
+    if (!link!.online) return 'Keine Verbindung zum Server. Das Spiel versucht es von selbst weiter.';
+    const wait = patience();
+    const partner = room!.seats[1 - me];
+    const later = wait && partner && !partner.online ? ` In ${Math.ceil(wait / 3600_000)} Std. kannst du ohne sie weiterspielen.` : '';
+    return `${partnerText(room!)}${later || ' Danach geht es weiter.'}`;
+  }
+
+  /** Schickt einen eigenen Befehl an den Server. Gezeigt wird er, wenn die Bestätigung kommt. */
+  async function request(cmd: Command): Promise<void> {
+    if (cmd.type === 'revealMap') return;
+    if (cmd.type === 'endTurn') {
+      setReady(true);
+      return;
+    }
+    sending = true;
+    const reason = await link!.command(cmd).finally(() => (sending = false));
+    if (reason !== null) toast(reason);
+  }
+
+  function setReady(on: boolean): void {
+    withdrawing = !on;
+    if (on) readyAt = performance.now();
+    if (!link!.tell({ t: 'ready', on })) toast('Keine Verbindung zum Server. Versuche es gleich noch einmal.');
+    else if (on) select(null);
+  }
+
+  function goAlone(): void {
+    ask('Ohne den Mitspieler weiter?', 'Die Runde endet jetzt. Seine Einheiten bleiben stehen, seine Städte arbeiten weiter.', 'Runde beenden', () => {
+      if (!link?.tell({ t: 'force' })) toast('Keine Verbindung zum Server.');
+    });
+  }
+
+  /** Ein bestätigter Befehl, der eigene oder ein fremder. */
+  async function follow({ before, game: now, events, entry, rest, late }: Step): Promise<void> {
+    game = now;
+    const round = entry.cmd.type === 'endTurn';
+    if (round) for (const id of ['chooser', 'confirm']) dialog(id).close();
+    if (late) {
+      catchUp(before, events, entry, rest);
+      return;
+    }
+    if (round || entry.by === me) {
+      await carryOut(before, events, entry.cmd);
+      return;
+    }
+    persist();
+    await play(before, events);
+    const sound = soundFor(events, me, (id) => cityById(id)?.owner === me, game.outcome?.player === me);
+    if (sound && events.some((e) => e.type === 'combat' || e.type === 'warDeclared')) playSound(sound);
+    if (game.outcome) {
+      finish();
+      return;
+    }
+    keepSelection(before);
+    announce(report(before, events));
+    const news = [...farewell(entry.by, entry.cmd), ...newsOf(before, events)];
+    if (news.length || (entry.cmd.type === 'makePeace' && entry.cmd.with === me)) showNews(news);
+  }
+
+  const farewell = (by: number, cmd: Command): string[] =>
+    (cmd.type === 'retire' ? [`Dein Mitspieler hat die Partie verlassen. Der Computer führt die ${peopleOf(game, by)} weiter.`] : []);
+
+  /** Sammelt, was in Abwesenheit geschah, und zeigt es am Ende auf einmal. */
+  function catchUp(before: GameState, events: GameEvent[], { by, cmd }: Entry, rest: number): void {
+    missed ??= { news: [], lines: [], turn: before.turn };
+    freeSpies(events);
+    if (by !== me || cmd.type === 'endTurn') {
+      missed.news.push(...farewell(by, cmd), ...newsOf(before, events));
+      missed.lines.push(...report(before, events));
+    }
+    if (rest) return;
+    const { news, lines, turn } = missed;
+    missed = null;
+    persist();
+    if (game.outcome) {
+      finish();
+      return;
+    }
+    if (game.turn === turn) keepSelection(before);
+    else {
+      passed.clear();
+      selectNext();
+      toast(`Runde ${game.turn} hat begonnen`);
+    }
+    showNews([...news, ...lines.slice(-8)], 'Während du weg warst');
+  }
+
+  /** Behält die Auswahl, solange es sie noch gibt. Vorgemerkte Ziele bleiben, wenn die Einheit noch am selben Ort steht. */
+  function keepSelection(before: GameState): void {
+    const unit = unitById(unitId);
+    const city = cityById(cityId);
+    const was = before.units.find((u) => u.id === unitId);
+    if ((unitId !== null && unit?.owner !== me) || (cityId !== null && city?.owner !== me)) {
+      select(null);
+      return;
+    }
+    if (unit?.pos !== was?.pos) pending = null;
+    if (mover && unitById(mover.unitId)?.owner !== me) mover = null;
+    if (aim) aim = attacks().get(aim.tile) ?? null;
+    refresh();
+  }
+
+  function showView(view: RoomView): void {
+    const last = room;
+    room = view;
+    patienceEnds = view.patience === null ? null : Date.now() + view.patience;
+    if (last?.seats[me]?.ready && !view.seats[me]!.ready && roomTurn === game.turn && !withdrawing && !game.outcome) toast('Dein Mitspieler greift dich an. Deine Runde ist wieder offen.');
+    roomTurn = game.turn;
+    withdrawing = false;
+    showConnection();
+  }
+
+  function showConnection(): void {
+    renderPartner(seat, room, !!link?.online);
+    if (!animating) refresh();
+  }
+
+  /** Verbindet mit einem Raum. Ohne bekannten Stand wartet er noch auf den Beginn der Partie. */
+  function connect(to: Seat, known: { state: GameState; seq?: number } | null, eager = false): Link {
+    let view: RoomView | null = null;
+    const self: Link = new Link(to, known && known.seq !== undefined ? { seq: known.seq, game: known.state } : null, {
+      state: (now) => {
+        const fresh = link !== self;
+        if (!fresh) {
+          const before = game;
+          game = now;
+          persist();
+          unveil();
+          if (before.turn !== now.turn) passed.clear();
+          pending = null;
+          if (now.outcome && !before.outcome) finish();
+          else keepSelection(before);
+          return;
+        }
+        to.other = now.players[1 - to.place]!.civ;
+        keepSeat(to);
+        saveSlot(`raum-${to.code}`, now, self.seq).catch(() => undefined);
+        if (eager || dialog('online').open) enter(to, self, view);
+        else if (dialog('confirm').open) toast('Dein Mitspieler ist da. Du findest die Partie im Menü unter „Zu zweit spielen“.');
+        else ask('Dein Mitspieler ist da!', `Die ${CIVS[to.other].people} sind deinem Raum beigetreten. Deine eigene Partie ist gespeichert, du kannst jederzeit zurück.`, 'Partie beginnen', () => enter(to, self, view));
+      },
+      step: async (step) => {
+        if (link === self) await follow(step);
+        else saveSlot(`raum-${to.code}`, step.game, self.seq).catch(() => undefined);
+      },
+      room: (now) => {
+        view = now;
+        if (link === self) showView(now);
+      },
+      connected: () => {
+        if (link === self) showConnection();
+      },
+      gone: () => {
+        forget(to);
+        if (link !== self) {
+          if (lounge === self) lounge = null;
+          return;
+        }
+        void home().then(() => openNews('Partie beendet', el('li', 'Diese gemeinsame Partie gibt es nicht mehr.')));
+      },
+      outdated: () => openNews('Neue Version nötig', el('li', 'Der Server spielt schon nach neueren Regeln. Schließe das Spiel ganz und öffne es dann wieder.')),
+    }, (code) => new WebSocket(socketUrl(code)));
+    return self;
+  }
+
+  /** Wechselt in eine Partie zu zweit. */
+  function enter(to: Seat, by: Link, view: RoomView | null = null): void {
+    if (link !== by) link?.close();
+    if (lounge === by) lounge = null;
+    link = by;
+    seat = to;
+    room = view;
+    me = to.place;
+    missed = null;
+    patienceEnds = view?.patience == null ? null : Date.now() + view.patience;
+    setSetting('tisch', to.code);
+    for (const d of document.querySelectorAll('dialog')) d.close();
+    begin(by.game!);
+    roomTurn = game.turn;
+    renderPartner(seat, room, by.online);
+    if (game.outcome) showResult();
+  }
+
+  /** Zurück zur Partie für sich allein. */
+  async function home(): Promise<void> {
+    link?.close();
+    link = seat = room = null;
+    me = 0;
+    sending = false;
+    setSetting('tisch', '');
+    renderPartner(null, null, false);
+    for (const d of document.querySelectorAll('dialog')) d.close();
+    const own = await loadSlot('auto').catch(() => null);
+    begin(own ?? newGame(randomSeed(), DEFAULTS));
+    if (!own) openSetup(DEFAULTS, 'first');
+  }
+
+  function forget(gone: Seat): void {
+    dropSeat(gone.code);
+    dropSave(`raum-${gone.code}`).catch(() => undefined);
+  }
+
+  function leaveSeat(from: Seat): void {
+    const by = seat?.code === from.code ? link : lounge?.ticket.code === from.code ? lounge : null;
+    // Ist die Partie entschieden, braucht der Server den Abschied nicht mehr.
+    if (!by || (!by.tell({ t: 'leave' }) && !(by === link && game.outcome))) {
+      toast('Dafür brauchst du eine Verbindung zum Server. Versuche es gleich noch einmal.');
+      return;
+    }
+    by.close();
+    forget(from);
+    if (by === lounge) lounge = null;
+    else void home();
+  }
+
+  const lobby = {
+    host: () => openSetup({ ...DEFAULTS, civ: game.players[me]!.civ, rivals: 1 }, 'host'),
+    join: async (code: string) => {
+      const mine = loadSeats().find((s) => s.code === code);
+      if (mine) {
+        dialog('online').close();
+        openSeat(mine);
+        return;
+      }
+      const info = await lookUp(code);
+      if (!info.open) throw new Error('In diesem Raum spielen schon zwei.');
+      joining = code;
+      dialog('online').close();
+      openSetup({ ...info.setup, civ: game.players[me]!.civ }, { guest: info.setup, summary: describeSetup(info.setup) });
+    },
+    open: (to: Seat) => openSeat(to),
+    leave: leaveSeat,
+    home: () => void home(),
+  };
+
+  const openLobby = (code = '') => showLobby(seat?.code ?? null, lobby, code);
+  const openRoom = () => seat && showRoom(seat, room, !!link?.online, !!game.outcome, lobby);
+
+  function openSeat(to: Seat): void {
+    if (seat?.code === to.code) return;
+    void loadSave(`raum-${to.code}`).catch(() => null).then((known) => {
+      if (known) enter(to, connect(to, known));
+      else wait(to);
+    });
+  }
+
+  /** Hält den Raum offen und zeigt den Code. */
+  function wait(to: Seat, eager = false): void {
+    if (lounge?.ticket.code !== to.code) {
+      lounge?.close();
+      lounge = connect(to, null, eager);
+    }
+    if (!eager) showWaiting(to, lobby);
+  }
+
+  async function host(options: GameSetup): Promise<void> {
+    toast('Raum wird eröffnet …');
+    try {
+      const ticket = await createRoom(options);
+      const to: Seat = { ...ticket, civ: options.civ, place: 0 };
+      keepSeat(to);
+      wait(to);
+    } catch (error) {
+      toast((error as Error).message);
+    }
+  }
+
+  async function joinAs(civ: CivId): Promise<void> {
+    toast('Du trittst bei …');
+    try {
+      const to: Seat = { ...(await joinRoom(joining, civ)), civ, place: 1 };
+      keepSeat(to);
+      wait(to, true);
+    } catch (error) {
+      toast((error as Error).message);
+    }
+  }
+
+  /** Sieht beim Start nach, ob inzwischen jemand einem wartenden Raum beigetreten ist. */
+  async function checkWaiting(): Promise<void> {
+    const open = loadSeats().find((s) => !s.other);
+    if (open && !lounge) lounge = connect(open, null);
+  }
+
+  function acceptInvitation(): void {
+    const code = HAS_SERVER ? invitedTo() : null;
+    if (!code) return;
+    forgetInvitation();
+    openLobby(code);
   }
 
   function begin(state: GameState): void {
-    game = state;
+    // Wer den Stand einer gemeinsamen Partie allein lädt, spielt gegen den Computer weiter.
+    game = !link && (state.humans.length !== 1 || state.humans[0] !== 0) ? { ...state, humans: [0] } : state;
     unveil();
     undoState = null;
     hints.restart();
@@ -1338,7 +1709,7 @@ export async function startApp(): Promise<void> {
     camera.zoom = Math.max(1, camera.minZoom);
     persist();
     selectNext();
-    const own = [...game.cities, ...game.units].find((x) => x.owner === PLAYER) ?? game.cities[0]!;
+    const own = [...game.cities, ...game.units].find((x) => x.owner === me) ?? game.cities[0]!;
     const focus = unitById(unitId)?.pos ?? cityById(cityId)?.pos ?? own.pos;
     camera.centerOn(at(focus));
     redraw();
@@ -1355,9 +1726,13 @@ export async function startApp(): Promise<void> {
     fn();
   });
   const openSaves = setupSaves(() => game, begin, toast);
-  const openSetup = setupNewGame((options) => begin(newGame(randomSeed(), options)));
+  const openSetup = setupNewGame((options, mode) => {
+    if (mode === 'host') void host(options);
+    else if (typeof mode === 'object') void joinAs(options.civ);
+    else begin(newGame(randomSeed(), options));
+  });
   const chooseNewGame = () => openSetup({
-    civ: game.players[PLAYER]!.civ, rivals: game.players.length > 1 ? game.players.length - 1 : DEFAULTS.rivals, difficulty: game.difficulty, world: game.world, length: game.length,
+    civ: game.players[me]!.civ, rivals: game.players.length > 1 ? game.players.length - 1 : DEFAULTS.rivals, difficulty: game.difficulty, world: game.world, length: game.length,
   });
 
   const labelToggles = () => {
@@ -1398,9 +1773,11 @@ export async function startApp(): Promise<void> {
   });
   click('menu-open', () => {
     if (animating) return;
-    $('standing').textContent = `${yearName(game.turn)} · Runde ${game.turn} von ${lastTurn(game)} · ${score(game, PLAYER).total} Punkte · ${WORLDS[game.world].name}, ${LENGTHS[game.length].name.toLowerCase()} · ${Math.floor(exploredShare(game, PLAYER) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
+    $('standing').textContent = `${yearName(game.turn)} · Runde ${game.turn} von ${lastTurn(game)} · ${score(game, me).total} Punkte · ${WORLDS[game.world].name}, ${LENGTHS[game.length].name.toLowerCase()} · ${Math.floor(exploredShare(game, me) * 100)} % erkundet${game.players.length > 1 ? ` · ${DIFFICULTIES[game.difficulty].name}` : ''}`;
     labelToggles();
-    $('spies-open').hidden = !!game.outcome || !spiesOf(game, PLAYER).length;
+    $('spies-open').hidden = !!game.outcome || !spiesOf(game, me).length;
+    $('online-open').hidden = !HAS_SERVER;
+    $('saves-open').hidden = $('new-game').hidden = !!link;
     $('seed').textContent = String(game.seed);
     dialog('menu').showModal();
   });
@@ -1411,20 +1788,24 @@ export async function startApp(): Promise<void> {
     redraw();
   });
   fromMenu('saves-open', openSaves);
+  fromMenu('online-open', () => (link ? openRoom() : openLobby()));
+  click('partner', openRoom);
   fromMenu('help-open', () => {
     $('solo').hidden = game.players.length > 1;
+    $('help-online').hidden = !HAS_SERVER;
     dialog('help').showModal();
   });
   fromMenu('peoples-open', openPeoples);
   fromMenu('units-open', openUnits);
-  fromMenu('spies-open', () => showSpies(game, PLAYER, spyActions));
+  fromMenu('spies-open', () => showSpies(game, me, spyActions));
   fromMenu('new-game', () => {
     if (game.outcome || game.turn === 1) chooseNewGame();
     else ask('Neue Partie beginnen?', 'Die laufende Partie geht dabei verloren, wenn du sie nicht vorher sicherst.', 'Neue Partie', chooseNewGame);
   });
   click('result-new', () => {
     dialog('result').close();
-    chooseNewGame();
+    if (seat) leaveSeat(seat);
+    else chooseNewGame();
   });
 
   click('result-cities', () => {
@@ -1439,22 +1820,39 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
   updateScene();
   window.addEventListener('resize', resize);
   resize();
-  begin(game);
+  // Eine offene Partie zu zweit geht dort weiter, wo dieses Gerät sie zuletzt gesehen hat.
+  const table = HAS_SERVER ? loadSeats().find((s) => s.code === getSetting('tisch')) : undefined;
+  const known = table && (await loadSave(`raum-${table.code}`).catch(() => null));
+  if (table && known) enter(table, connect(table, known));
+  else begin(game);
   gestures = attachGestures(canvas, camera, { change: redraw, tap: onTap, grab: () => cancelAnimationFrame(cameraFlight) });
   // Bittet den Browser, Spielstände nicht bei Speichermangel zu löschen.
   void navigator.storage?.persist?.().catch(() => false);
 
   // Wer noch keine Partie hat, wählt zuerst Volk und Gegner. Alles Weitere erklären die Hinweise.
-  if (!saved) openSetup(DEFAULTS, true);
+  const wake = () => {
+    if (document.visibilityState !== 'visible') return;
+    link?.wake();
+    lounge?.wake();
+    if (link && !animating) refresh();
+  };
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('online', wake);
+  window.addEventListener('hashchange', acceptInvitation);
+  if (HAS_SERVER && !link) void checkWaiting();
+
+  if (HAS_SERVER && invitedTo()) acceptInvitation();
+  else if (!saved && !link) openSetup(DEFAULTS, 'first');
   else if (getSetting('neues') !== NEWS) {
     // Wer aus einer Fassung vor den Hinweisen kommt, braucht die Einführung nicht mehr von selbst.
     if (getSetting('neues') === null) hints.toggle(false);
     // Wer in früheren Fassungen auf dem Meer liegen geblieben ist, meldet sich wieder.
-    if (Number(getSetting('neues')) < 24) for (const u of game.units) if (u.owner === PLAYER && u.resting && !shipUnder(game, u) && shoreFor(game, u) !== null) u.resting = false;
+    if (Number(getSetting('neues')) < 24) for (const u of game.units) if (u.owner === me && u.resting && !shipUnder(game, u) && shoreFor(game, u) !== null) u.resting = false;
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Geheimdienst: Mit „Bildung“ baust du ihn in deinen Städten. Fremde Spione scheitern dort meist und fliegen fast immer auf. Er kostet 4 Gold je Runde, und jeder weitere wird teurer. Du findest ihn auch im Menü unter „Spione“.',
-      'Nach dem Ende: Ist eine Partie vorbei, liegt die ganze Welt offen. Dann kannst du auch die Städte der anderen Völker ansehen.',
+      ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 27 ? [] : ['Geheimdienst: Mit „Bildung“ baust du ihn in deinen Städten. Fremde Spione scheitern dort meist und fliegen fast immer auf. Er kostet 4 Gold je Runde, und jeder weitere wird teurer. Du findest ihn auch im Menü unter „Spione“.',
+      'Nach dem Ende: Ist eine Partie vorbei, liegt die ganze Welt offen. Dann kannst du auch die Städte der anderen Völker ansehen.']),
       ...(Number(getSetting('neues')) >= 26 ? [] : ['Spione: Der rote Knopf legt freie Spione jetzt alle zusammen in einem Fenster vor und fragt danach nicht noch einmal. Mit „Alle einsetzen“ sucht sich jeder selbst den besten Auftrag.',
       'Alle modernisieren kostet jetzt mehr: Der Preis richtet sich nach der Zahl der Einheiten und nach dem Zeitalter, höchstens 25 Gold je Einheit in der Klassik und 25 mehr in jedem weiteren.']),
       ...(Number(getSetting('neues')) >= 25 ? [] : ['Kaserne: In einer Stadt mit Kaserne haben jetzt 20 Kampfeinheiten Platz statt drei. Du findest sie in der Stadt unter „Besatzung“.',

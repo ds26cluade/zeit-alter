@@ -11,7 +11,7 @@ import { distance, neighbors, withinRange } from '../engine/hex';
 import { findPath, reachEver } from '../engine/path';
 import { Rng } from '../engine/rng';
 import { canSail, cargoOf, isAfloat, isShip, isWater, needsEscort } from '../engine/sea';
-import { atWar, relation } from '../engine/state';
+import { atWar, isHuman, relation } from '../engine/state';
 import type { City, GameState, PromotionId, Unit } from '../engine/state';
 import { spiesOf } from '../engine/spies';
 import { ROUTE_COST, tradesWith } from '../engine/trade';
@@ -76,8 +76,8 @@ function diplomacy(state: GameState, me: number, act: Act): void {
 
   for (const p of others) {
     if (atWar(state, me, p)) {
-      // Den Menschen fragt man nicht jede Runde aufs Neue.
-      if (p === 0 && (state.turn - relation(state, me, p)!.since) % 5) continue;
+      // Einen Menschen fragt man nicht jede Runde aufs Neue.
+      if (isHuman(state, p) && (state.turn - relation(state, me, p)!.since) % 5) continue;
       if (wantsPeace(state, me, p) && act({ type: 'makePeace', with: p })) fighting--;
       continue;
     }

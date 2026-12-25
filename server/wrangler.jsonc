@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "zeitalter",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-17",
+  // Jede Partie ist ein eigenes Durable Object mit eigenem Speicher. Das geht auch im kostenlosen Tarif.
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  // Bremst das Durchprobieren von Raumcodes: höchstens 30 Anfragen je Minute und Anschluss.
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
+  // Nur diese Seiten dürfen den Server benutzen, mit Leerzeichen getrennt. Örtliche Adressen kommen mit `--var` dazu, siehe docs/ONLINE.md.
+  "vars": { "ORIGINS": "https://ds26cluade.github.io" },
+  "observability": { "enabled": true },
+  "send_metrics": false
+}

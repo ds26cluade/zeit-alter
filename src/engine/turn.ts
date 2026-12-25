@@ -64,7 +64,7 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
   }
 }
 
-/** Volk mit den meisten Punkten, bei Gleichstand der Mensch. */
+/** Volk mit den meisten Punkten, bei Gleichstand das mit der kleineren Nummer, für sich allein also der Mensch. */
 function leader(state: GameState): number {
   const ranked = state.players
     .map((_, p) => ({ p, total: isAlive(state, p) ? score(state, p).total : -1 }))

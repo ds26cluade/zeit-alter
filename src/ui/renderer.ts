@@ -249,7 +249,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   for (const [tile, units] of tiles) {
     const { x, y } = at(tile);
     const inCity = cityAt(state, tile) !== undefined;
-    const figures = figuresOn(state, units.filter((u) => !isAir(u.type)), scene.selected?.id);
+    const figures = figuresOn(state, player, units.filter((u) => !isAir(u.type)), scene.selected?.id);
     figures.forEach(({ unit, badge, aboard }, k) => {
       const side = (k - (figures.length - 1) / 2) * (figures.length > 2 ? 21 : 26);
       const scale = markScale * (figures.length > 2 ? 0.62 : inCity || figures.length > 1 ? 0.74 : 1);
@@ -875,7 +875,7 @@ interface Figure {
 }
 
 /** Was von den Einheiten eines Feldes zu sehen ist: je Art eine Figur. Ein Schiff steht für seine Ladung mit. */
-function figuresOn(state: GameState, units: Unit[], selected: number | undefined): Figure[] {
+function figuresOn(state: GameState, player: number, units: Unit[], selected: number | undefined): Figure[] {
   const ship = units.find((u) => isShip(u.type) && isWater(state.map.tiles[u.pos]!));
   if (ship) {
     const chosen = units.find((u) => u !== ship && u.id === selected);
@@ -885,7 +885,7 @@ function figuresOn(state: GameState, units: Unit[], selected: number | undefined
   return (['fighter', 'ship', 'civil'] as const).flatMap((slot) => {
     const group = units.filter((u) => slotOf(u.type) === slot);
     // Wer auf Befehle wartet, steht vorn, sonst der beste Verteidiger.
-    const unit = group.find((u) => u.id === selected) ?? group.find((u) => u.owner === 0 && needsOrders(u)) ?? defenderOf(state, group);
+    const unit = group.find((u) => u.id === selected) ?? group.find((u) => u.owner === player && needsOrders(u)) ?? defenderOf(state, group);
     return unit ? [{ unit, badge: group.length > 1 ? `×${group.length}` : '', aboard: false }] : [];
   });
 }

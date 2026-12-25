@@ -300,11 +300,12 @@ function captureCity(state: GameState, city: City, unit: Unit, events: GameEvent
 function checkElimination(state: GameState, player: number, by: number, events: GameEvent[]): void {
   if (isAlive(state, player)) return;
   state.units = state.units.filter((u) => u.owner !== player);
-  state.offers = state.offers.filter((o) => o !== player);
+  state.offers = state.offers.filter((o) => o.by !== player && o.to !== player);
   state.spies = state.spies.filter((s) => s.owner !== player);
   for (const r of state.relations) if (r.a === player || r.b === player) r.war = false;
   events.push({ type: 'eliminated', player });
-  if (player === 0) state.outcome ??= { reason: 'eliminated', player: by };
+  // Verloren ist die Partie erst, wenn kein Mensch mehr übrig ist. Bis dahin sieht der Besiegte zu.
+  if (!state.humans.some((p) => isAlive(state, p))) state.outcome ??= { reason: 'eliminated', player: by };
   else checkConquest(state, by);
 }
 

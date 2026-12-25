@@ -135,6 +135,21 @@ select {
 #overview svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
 #overview canvas { width: min(150px, 38vw); touch-action: none; }
 
+#partner {
+  position: fixed;
+  top: calc(52px + var(--top));
+  right: calc(8px + var(--right));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-width: 2px;
+  font-size: 14px;
+}
+#partner[hidden] { display: none; }
+#partner.off { color: var(--muted); border-style: dashed; }
+
 #toast {
   position: fixed;
   top: calc(56px + var(--top));
@@ -251,6 +266,7 @@ dialog .fine { color: var(--muted); font-size: 14px; }
     max-height: calc(100% - 68px - var(--top) - var(--bottom));
     overflow-y: auto;
   }
+  #partner { right: calc(324px + var(--right)); }
   #toast { left: calc((100vw - 300px) / 2); max-width: calc(100vw - 380px); }
   #hint { right: auto; bottom: calc(12px + var(--bottom)); width: min(400px, calc(100vw - 348px - var(--left) - var(--right))); }
 }
@@ -267,3 +283,18 @@ dialog .fine { color: var(--muted); font-size: 14px; }
   #top .round { padding: 0 2px; }
   #setup-civs button { gap: 5px; padding: 6px; font-size: 14px; }
 }
+
+.code { font-size: 34px; font-weight: 700; letter-spacing: .08em; text-align: center; font-variant-numeric: tabular-nums; user-select: all; -webkit-user-select: all; }
+#setup-cancel { position: relative; z-index: 1; }
+#next.calm { border-color: var(--ink); background: var(--paper); color: var(--ink); }
+#next.calm:active { background: #e3e9ea; }
+#online-body { display: grid; gap: 12px; }
+#online-body h3 span { font-weight: 400; }
+#online-body h3 { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+#join-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+#join-form label, #join-form p { grid-column: 1 / -1; }
+#join-form input { min-width: 0; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 8px; font: inherit; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; }
+#join-form input::placeholder { color: var(--muted); opacity: .6; }
+.problem { color: var(--signal); font-size: 15px; }
+.problem:empty { display: none; }
+#setup-against:not([hidden]) { display: grid; gap: 9px; }

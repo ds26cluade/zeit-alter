@@ -20,7 +20,7 @@ const W = 20;
 function field(war = true): GameState {
   const tiles = Array.from({ length: W * 9 }, () => ({ terrain: 'grass' as const }));
   return {
-    version: SAVE_VERSION, difficulty: 'normal', world: 'continent', length: 'short', seed: 0, rng: 5, turn: 30, nextId: 1, units: [], cities: [], routes: [], spies: [], offers: [], outcome: null,
+    version: SAVE_VERSION, difficulty: 'normal', world: 'continent', length: 'short', seed: 0, rng: 5, turn: 30, nextId: 1, units: [], cities: [], routes: [], spies: [], offers: [], humans: [0], outcome: null,
     map: { width: W, height: 9, tiles },
     relations: [{ a: 0, b: 1, met: true, war, since: 20, truce: 0 }],
     players: (['rome', 'egypt'] as const).map((civ) => ({ civ, techs: [], research: null, science: 0, gold: 0, founded: 0, explored: tiles.map(() => 1) })),
@@ -230,7 +230,7 @@ describe('Krieg und Frieden', () => {
     expect(relation(peace, 0, 1)).toMatchObject({ war: false, truce: 40 });
     s.units[0]!.owner = 1;
     expect(refuse(s, { type: 'makePeace', with: 1 })).toMatch(/lehnen ab/);
-    s.offers = [1];
+    s.offers = [{ by: 1, to: 0, turn: s.turn }];
     expect(relation(run(s, { type: 'makePeace', with: 1 }).state, 0, 1)!.war).toBe(false);
   });
 

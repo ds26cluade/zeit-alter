@@ -23,7 +23,7 @@ Routineklicks. Was sich nicht lohnt zu entscheiden, schlägt das Spiel vor.
 **Enthalten:** 1 Mensch gegen 1–3 Computervölker, zufällig erzeugte Karten mit Festland oder Inseln, 3, 5 oder 7 Zeitalter,
 45 Technologien, 33 Einheiten, 28 Gebäude, 3 Siegwege, automatisches Speichern.
 
-**Bewusst noch nicht enthalten:** Religion, große Persönlichkeiten, Mehrspieler. Diplomatie gibt es nur als Krieg und Frieden.
+**Bewusst noch nicht enthalten:** Religion, große Persönlichkeiten. Diplomatie gibt es nur als Krieg und Frieden.
 
 ## 3. Spielregeln
 
@@ -464,6 +464,19 @@ Jede Stadt hat eine Zufriedenheit. Sie ergibt sich jede Runde neu aus der Lage, 
   dorthin, wo es sich am meisten lohnt.
 - **Computervölker** spionieren nach denselben Regeln. Baut jemand am wissenschaftlichen Sieg, sabotieren sie dort.
 
+### 3.14 Zu zweit
+
+*Programmiert und örtlich getestet, im veröffentlichten Spiel sichtbar, sobald der Server eingerichtet ist (siehe [ONLINE.md](ONLINE.md)).*
+
+- Zwei Menschen spielen auf zwei Geräten in derselben Welt, dazu auf Wunsch ein oder zwei Computervölker. Einer eröffnet die Partie und wählt Karte, Länge und Gegner, der andere tritt mit einem sechsstelligen Raumcode oder über den Einladungslink bei und wählt sein Volk.
+- Beide ziehen **gleichzeitig**. Die Runde endet, wenn beide sie beendet haben, erst dann ziehen die Computervölker. Bis dahin lässt sich das eigene Rundenende zurücknehmen.
+- Wird man nach dem eigenen Rundenende vom Mitspieler angegriffen, ist die Runde wieder offen und man kann antworten.
+- Man muss nicht zur selben Zeit spielen. Der Server hebt die Partie auf und fasst bei der Rückkehr zusammen, was geschehen ist. Ist der andere einen ganzen Tag nicht da, darf man die Runde ohne ihn beenden.
+- Zwischen Menschen gilt Frieden erst, wenn beide zustimmen. Ein Angebot bleibt bis zum Ende der nächsten Runde stehen.
+- Der Schwierigkeitsgrad gilt nur für die Computervölker. Ist ein Mensch besiegt, sieht er zu, und der andere spielt weiter. Wer aussteigt, übergibt sein Volk dem Computer.
+- „Zurücknehmen“ gibt es zu zweit nicht, weil der andere den Zug schon gesehen haben kann.
+- Die eigene Partie bleibt daneben erhalten, bis zu sechs gemeinsame Partien können gleichzeitig laufen.
+
 ## 4. Bedienung auf dem iPhone
 
 ```
@@ -553,11 +566,16 @@ Drei Grundsätze:
 
 Gespeichert wird nach jeder Handlung auf dem Gerät (IndexedDB): ein automatischer Stand und drei
 eigene. Weil Browserdaten verloren gehen können, lässt sich ein Spielstand als Datei sichern und
-wieder laden. Es gibt keine Konten, keine Werbung und keine Datenübertragung.
+wieder laden. Es gibt keine Konten und keine Werbung. Wer für sich allein spielt, überträgt keine Daten.
+
+### 5.4 Partien zu zweit
+
+Ein kleiner Server führt dasselbe Regelwerk aus wie das Spiel und entscheidet, was gilt. Beide Geräte rechnen jeden bestätigten
+Zug nach. Gespeichert werden dort nur Spielstand, Raumcode und je Platz ein zufälliger Schlüssel. Einzelheiten stehen in [ONLINE.md](ONLINE.md).
 
 ## 6. Etappen
 
-**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln, der Handel, vier weitere Zeitalter, die Zufriedenheit und die Spione.
+**Stand:** Etappe 1 bis 4 sind programmiert, aus Etappe 5 die Schiffe und Inseln, der Handel, vier weitere Zeitalter, die Zufriedenheit und die Spione. Partien zu zweit sind programmiert, ihr Server ist noch nicht eingerichtet.
 
 Jede Etappe endet mit einem Stand, den du auf dem iPhone ausprobieren kannst.
 

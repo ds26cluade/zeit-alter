@@ -1,13 +1,16 @@
 import type { GameState } from '../engine/state';
 import { restore } from '../engine/validate';
 
-export type Slot = 'auto' | '1' | '2' | '3';
+/** Gemeinsame Partien liegen je Raum auf einem eigenen Platz. */
+export type Slot = 'auto' | '1' | '2' | '3' | `raum-${string}`;
 export const MANUAL_SLOTS: Slot[] = ['1', '2', '3'];
 
 export interface SaveRecord {
   slot: Slot;
   savedAt: number;
   state: GameState;
+  /** Nummer des letzten bestätigten Befehls einer gemeinsamen Partie. */
+  seq?: number;
 }
 
 const STORE = 'saves';
@@ -47,8 +50,8 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
   }
 }
 
-export async function saveSlot(slot: Slot, state: GameState): Promise<void> {
-  const record: SaveRecord = { slot, savedAt: Date.now(), state };
+export async function saveSlot(slot: Slot, state: GameState, seq?: number): Promise<void> {
+  const record: SaveRecord = { slot, savedAt: Date.now(), state, ...(seq === undefined ? {} : { seq }) };
   await run('readwrite', (s) => s.put(record));
 }
 
@@ -61,8 +64,16 @@ export async function listSaves(): Promise<SaveRecord[]> {
   });
 }
 
-export async function loadSlot(slot: Slot): Promise<GameState | null> {
-  return (await listSaves()).find((r) => r.slot === slot)?.state ?? null;
+export async function loadSave(slot: Slot): Promise<SaveRecord | null> {
+  const record = await run<SaveRecord | undefined>('readonly', (s) => s.get(slot));
+  const state = record && restore(record.state);
+  return state ? { ...record, state } : null;
+}
+
+export const loadSlot = async (slot: Slot): Promise<GameState | null> => (await loadSave(slot))?.state ?? null;
+
+export async function dropSave(slot: Slot): Promise<void> {
+  await run('readwrite', (s) => s.delete(slot));
 }
 
 /** Übergibt den Spielstand als Datei, auf dem iPhone über das Teilen-Menü. */

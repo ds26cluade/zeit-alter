@@ -17,7 +17,7 @@ import type { Grid } from './hex';
 import { isAir } from './air';
 import { canSail, isShip, isWater } from './sea';
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export interface Tile {
   terrain: TerrainId;
@@ -155,7 +155,14 @@ export interface Relation {
   truce: number;
 }
 
-/** `player` ist der Sieger. Bei `eliminated` hat er den Menschen ausgelöscht. */
+/** Friedensangebot von `by` an `to` aus der Runde `turn`. */
+export interface Offer {
+  by: number;
+  to: number;
+  turn: number;
+}
+
+/** `player` ist der Sieger. Bei `eliminated` hat er den letzten Menschen ausgelöscht. */
 export type Outcome = { reason: 'science' | 'time' | 'conquest' | 'eliminated'; player: number };
 
 /** Vollständiger Spielstand, enthält nur JSON-taugliche Werte. */
@@ -172,11 +179,12 @@ export interface GameState {
   length: LengthId;
   /** Wirkt nur auf die Computervölker. */
   difficulty: DifficultyId;
-  /** Spieler 0 ist der Mensch. */
   players: Player[];
+  /** Völker, die von Menschen geführt werden. In einer Partie für sich allein ist das Volk 0. */
+  humans: number[];
   relations: Relation[];
-  /** Völker, die dem Menschen gerade Frieden anbieten. */
-  offers: number[];
+  /** Offene Friedensangebote an Menschen. */
+  offers: Offer[];
   units: Unit[];
   cities: City[];
   routes: Route[];
@@ -186,6 +194,9 @@ export interface GameState {
   circled?: { player: number; turn: number };
   outcome: Outcome | null;
 }
+
+/** Führt ein Mensch dieses Volk? */
+export const isHuman = (state: GameState, player: number): boolean => state.humans.includes(player);
 
 /** Letzte Runde der Partie. */
 export const lastTurn = (state: GameState): number => LENGTHS[state.length].turns;

@@ -12,18 +12,24 @@ import { addUnit } from './units';
 
 export interface GameOptions {
   civ: CivId;
-  /** Anzahl der Computervölker, 0 bis 3. */
+  /** Volk eines zweiten Menschen in einer gemeinsamen Partie. Er spielt Volk 1. */
+  guest?: CivId;
+  /** Anzahl der Computervölker, 0 bis 3, zu zweit höchstens 2. */
   rivals: number;
   difficulty?: DifficultyId;
   world?: WorldId;
   length?: LengthId;
 }
 
-export function newGame(seed: number, { civ, rivals, difficulty = 'normal', world = 'continent', length = 'short' }: GameOptions = { civ: 'rome', rivals: 0 }): GameState {
+/** Alles, was man vor einer Partie wählt. */
+export type GameSetup = Required<Omit<GameOptions, 'guest'>>;
+
+export function newGame(seed: number, { civ, guest, rivals, difficulty = 'normal', world = 'continent', length = 'short' }: GameOptions = { civ: 'rome', rivals: 0 }): GameState {
+  const humans = guest ? [civ, guest] : [civ];
   const rng = new Rng(seed);
   const map = generateMap(rng, world);
-  const starts = pickStarts(map, rng, rivals + 1, world);
-  const civs = [civ, ...rng.shuffle(CIV_IDS.filter((c) => c !== civ)).slice(0, rivals)];
+  const starts = pickStarts(map, rng, rivals + humans.length, world);
+  const civs = [...humans, ...rng.shuffle(CIV_IDS.filter((c) => !humans.includes(c))).slice(0, rivals)];
   const state: GameState = {
     version: SAVE_VERSION,
     seed,
@@ -37,6 +43,7 @@ export function newGame(seed: number, { civ, rivals, difficulty = 'normal', worl
       civ: c, techs: ['ackerbau'], research: null, science: 0, gold: 20, founded: 0, explored: map.tiles.map(() => 0),
     })),
     relations: civs.flatMap((_, a) => civs.slice(a + 1).map((__, k) => ({ a, b: a + 1 + k, met: false, war: false, since: 1, truce: 0 }))),
+    humans: humans.map((_, p) => p),
     offers: [],
     units: [],
     cities: [],

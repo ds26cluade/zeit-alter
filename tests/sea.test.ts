@@ -23,7 +23,7 @@ function islands({ techs = ['toepferei', 'seefahrt'] as const, war = true }: { t
     return { terrain: land ? ('grass' as const) : ('coast' as const) };
   });
   return {
-    version: SAVE_VERSION, difficulty: 'normal', world: 'islands', length: 'short', seed: 0, rng: 5, turn: 30, nextId: 1, units: [], cities: [], routes: [], spies: [], offers: [], outcome: null,
+    version: SAVE_VERSION, difficulty: 'normal', world: 'islands', length: 'short', seed: 0, rng: 5, turn: 30, nextId: 1, units: [], cities: [], routes: [], spies: [], offers: [], humans: [0], outcome: null,
     map: { width: W, height: 7, tiles },
     relations: [{ a: 0, b: 1, met: true, war, since: 20, truce: 0 }],
     players: (['rome', 'egypt'] as const).map((civ) => ({ civ, techs: [...techs], research: null, science: 0, gold: 0, founded: 0, explored: tiles.map(() => 1) })),

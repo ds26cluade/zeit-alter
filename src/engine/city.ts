@@ -10,7 +10,7 @@ import { canGrow, mood, moodPercent } from './mood';
 import { isHarborSite, isShip, isWater } from './sea';
 import { spiesOf, spyLimit } from './spies';
 import { tradeGold } from './trade';
-import { cityById, playerYields, tileOwner } from './state';
+import { cityById, isHuman, playerYields, tileOwner } from './state';
 import type { City, Focus, GameState } from './state';
 
 export const CITY_SIGHT = 2;
@@ -130,7 +130,7 @@ export function cityYields(state: GameState, city: City): CityYields {
     percent.science += p?.science ?? 0;
   }
   // Der Schwierigkeitsgrad ändert nur die Erträge der Computervölker. Aus einem Ertrag wird dabei nie null.
-  const level = city.owner === 0 ? 100 : DIFFICULTIES[state.difficulty].percent;
+  const level = isHuman(state, city.owner) ? 100 : DIFFICULTIES[state.difficulty].percent;
   const scale = (n: number, p: number) => {
     const base = Math.floor((n * p) / 100);
     return base && Math.max(1, Math.round((base * level) / 100));

@@ -51,7 +51,8 @@ const isState = shape({
     explored: (e) => Array.isArray(e) && e.length === size && e.every((x) => x === 0 || x === 1),
   }))(v) && (v as unknown[]).length >= 1 && (v as unknown[]).length <= 4,
   relations: list(shape({ a: index, b: index, met: bool, war: bool, since: num, truce: num })),
-  offers: list(index),
+  humans: (v) => unique(index)(v) && (v as unknown[]).length >= 1,
+  offers: list(shape({ by: index, to: index, turn: num })),
   units: list(shape({
     id: num, type: key(UNITS), owner: index, pos: tile, hp: num, moves: nonNegative, goto: orNull(tile),
     skipped: bool, resting: bool, auto: bool, work: orNull(shape({ kind: key(WORKS), left: num })),
@@ -80,7 +81,8 @@ function upgrade(data: unknown): unknown {
   if (data.version === 6) return upgrade({ ...data, version: 7, length: 'short' });
   if (data.version === 7) return upgrade(addMood(data));
   if (data.version === 8) return upgrade({ ...data, version: 9, spies: [] });
-  if (data.version === 9) return addPaving(data);
+  if (data.version === 9) return upgrade(addPaving(data));
+  if (data.version === 10) return addHumans(data);
   return data;
 }
 
@@ -94,6 +96,11 @@ const addMood = (data: Obj): Obj => ({
 /** Straßen gehörten früher zu „Reiten“. Wer es beherrscht, behält sie. */
 const addPaving = (data: Obj): Obj => ({
   ...data, version: 10, players: each(data.players, (p) => (Array.isArray(p.techs) && p.techs.includes('reiten') ? { techs: [...p.techs, 'strassenbau'] } : {})),
+});
+
+/** Früher war Volk 0 immer der einzige Mensch, und Angebote nannten nur den Absender. */
+const addHumans = (data: Obj): Obj => ({
+  ...data, version: 11, humans: [0], offers: Array.isArray(data.offers) ? data.offers.map((by) => ({ by, to: 0, turn: data.turn })) : data.offers,
 });
 
 /** Partien aus Etappe 2 laufen ohne Gegner weiter. */
@@ -125,7 +132,8 @@ export function restore(raw: unknown): GameState | null {
     && state.routes.every((r) => ids.has(r.city) && state.cities.some((c) => c.id === r.to && c.pos === r.path.at(-1)))
     && new Set(state.routes.map((r) => r.city)).size === state.routes.length
     && state.spies.every((s) => s.owner < n && (s.city === null || ids.has(s.city)))
-    && state.offers.every((o) => o < n)
+    && state.humans.every((p) => p < n)
+    && state.offers.every((o) => o.by < n && o.to < n && o.by !== o.to)
     && state.relations.length === (n * (n - 1)) / 2
     && state.relations.every((r) => r.a < r.b && r.b < n)
     && (state.outcome?.player ?? 0) < n && (state.circled?.player ?? 0) < n;

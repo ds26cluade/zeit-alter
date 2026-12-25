@@ -7,6 +7,8 @@ Ein Spieler gegen Computergegner, offline spielbar, Installation über Safari au
 
 **Stand:** Etappe 5 mit Schiffen, Inseln, Handel, Zufriedenheit, Straßen, Spionen, Flugzeugen und sieben Zeitaltern. Ein bis drei Computervölker in drei Schwierigkeitsgraden, Festland oder Inseln, Handelswege, Kampf, Krieg und Frieden, Hinweise für den Einstieg und Töne.
 
+**In Vorbereitung:** Partien zu zweit auf zwei Geräten mit Raumcode. Spiel und Server sind fertig, die [Einrichtung bei Cloudflare](docs/ONLINE.md) steht noch aus.
+
 Das vollständige [Konzept](docs/KONZEPT.md) beschreibt Spielregeln, Bedienung, Technik und Etappen.
 
 ## Auf dem iPhone installieren

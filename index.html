@@ -39,6 +39,8 @@
       <canvas id="overview-map" role="img" aria-label="Übersicht der Welt mit dem sichtbaren Ausschnitt"></canvas>
     </aside>
 
+    <button id="partner" hidden></button>
+
     <div id="toast" role="status"></div>
 
     <aside id="hint" aria-live="polite" hidden>
@@ -77,6 +79,7 @@
         <button id="sound-toggle"></button>
         <button id="hints-toggle"></button>
       </div>
+      <button id="online-open" hidden>Zu zweit spielen</button>
       <button id="new-game">Neue Partie</button>
       <p class="fine">Karte Nr. <span id="seed"></span> · Etappe 5</p>
       <button data-close class="primary">Weiterspielen</button>
@@ -127,6 +130,7 @@
     <dialog id="setup" aria-labelledby="setup-title">
       <h2 tabindex="-1" autofocus id="setup-title">Neue Partie</h2>
       <p id="setup-intro">Es gewinnt, wer zuerst die Große Sternwarte baut, alle Hauptstädte erobert oder nach Runde 150 die meisten Punkte hat.</p>
+      <p id="setup-guest" hidden></p>
       <p>Welches Volk führst du?</p>
       <div id="setup-civs"></div>
       <p id="setup-trait" class="fine"></p>
@@ -138,16 +142,24 @@
         <div id="setup-length" class="triple"></div>
         <p id="setup-length-effect" class="fine"></p>
       </div>
-      <p>Wie viele Computervölker?</p>
-      <div id="setup-rivals" class="triple"></div>
-      <p>Wie stark sind sie?</p>
-      <div id="setup-difficulty" class="triple"></div>
-      <p id="setup-effect" class="fine"></p>
+      <div id="setup-against">
+        <p>Wie viele Computervölker?</p>
+        <div id="setup-rivals" class="triple"></div>
+        <p>Wie stark sind sie?</p>
+        <div id="setup-difficulty" class="triple"></div>
+        <p id="setup-effect" class="fine"></p>
+      </div>
       <p class="install" hidden>
         <b>Als App speichern:</b> In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen. Danach läuft das Spiel im Vollbild und ohne Internet.
       </p>
       <button id="setup-start" class="primary">Partie beginnen</button>
       <button id="setup-cancel" data-close>Abbrechen</button>
+    </dialog>
+
+    <dialog id="online" class="sheet" aria-labelledby="online-title">
+      <h2 tabindex="-1" autofocus id="online-title"></h2>
+      <div id="online-body"></div>
+      <button data-close>Schließen</button>
     </dialog>
 
     <dialog id="result" aria-labelledby="result-title">
@@ -181,6 +193,7 @@
         <li><b>Handel:</b> Städte mit Markt oder Hafen eröffnen für 30 Gold einen Handelsweg. Weite Wege zu fremden Völkern bringen am meisten. Ein Schiff auf dem Seeweg schützt ihn und bringt 2 Gold mehr. Krieg beendet den Handel mit dem Gegner.</li>
         <li><b>Spione:</b> Mit „Mathematik“ bilden Städte sie aus. In fremden Städten stehlen sie Technologien oder Gold, sabotieren oder stiften Unruhe. Tippe dazu auf eine fremde Stadt oder öffne „Spione“ im Menü. Bleiben sie zu Hause, schützen sie dein Volk. Noch besser schützt ein <b>Geheimdienst</b> ab „Bildung“: In seiner Stadt gelingt fremden Spionen viel weniger, und wer scheitert, fliegt in 9 von 10 Fällen auf. Er kostet 4 Gold je Runde, und jeder weitere ist teurer. Fliegt ein Spion auf, ist er verloren, und ein Friedensvertrag endet.</li>
         <li><b>Krieg und Frieden</b> findest du im Menü unter „Völker“. Im Frieden ist fremdes Gebiet gesperrt.</li>
+        <li id="help-online" hidden><b>Zu zweit</b> spielt ihr auf zwei Geräten über das Internet, im Menü unter „Zu zweit spielen“. Einer eröffnet die Partie, der andere tritt mit dem Raumcode bei. Ihr zieht gleichzeitig, und die Runde endet, wenn ihr beide fertig seid. Greift dich dein Mitspieler danach noch an, ist deine Runde wieder offen. Ist er einen Tag lang nicht da, kannst du ohne ihn weiterspielen. Dein Platz gehört zu der App, in der du beigetreten bist: Startest du das Spiel sonst vom Home-Bildschirm, gib den Code dort ein, statt auf den Link zu tippen.</li>
         <li><b>Arbeiter</b> verbessern Felder im eigenen Gebiet, auf Wunsch von selbst.</li>
         <li><b>Pioniere</b> bauen ab „Straßenbau“ Straßen. Tippe auf ein Ziel und dann auf „Straße hierher bauen“, oder lass sie mit „Straßen bauen“ selbst arbeiten: Sie verbinden deine Städte, bauen Straßen für Truppen bis an die Grenzen und Abkürzungen. „Straßenplan“ zeigt alle Vorschläge, dort wählst du eine einzelne aus.</li>
         <li><b>Eisenbahn und Autobahn:</b> In langen und epischen Partien bauen Pioniere ab „Eisenbahn“ Schienen für dreifaches Tempo, in epischen ab „Verbrennungsmotor“ Autobahnen für vierfaches. Eine Autobahn dauert zwei Runden je Feld, alles andere eine. Tippe auf ein Ziel und wähle, oder lass das Netz mit „Straßen bauen“ von selbst umrüsten. Im Gebiet eines Kriegsgegners sind beide nur so schnell wie eine Straße. Auf Straßen kommen alle Einheiten doppelt so weit.</li>

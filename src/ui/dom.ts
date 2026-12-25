@@ -26,5 +26,5 @@ export function ask(title: string, text: string, yes: string, onYes: () => void)
     dialog('confirm').close();
     onYes();
   };
-  dialog('confirm').showModal();
+  if (!dialog('confirm').open) dialog('confirm').showModal();
 }

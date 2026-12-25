@@ -9,7 +9,7 @@ import { UNITS } from '../data/units';
 import { isAir, rebaseObstacle } from './air';
 import { CITY_SIGHT, buildCost, buildObstacle, buyPrice, foundingObstacle, workableTiles } from './city';
 import { attack, autoFire, cityAttack, openPromotions } from './combat';
-import { declareWar, isAlive, makePeace, updateContacts, wantsPeace, warObstacle } from './diplomacy';
+import { declareWar, hasOffered, isAlive, makePeace, updateContacts, wantsPeace, warObstacle } from './diplomacy';
 import type { GameEvent } from './events';
 import { withinRange } from './hex';
 import { findPath } from './path';
@@ -20,7 +20,7 @@ import { nextRoad, roadObstacle } from './roads';
 import type { Road } from './roads';
 import { needsEscort } from './sea';
 import { callHome, sendSpy } from './spies';
-import { hasRoom, relation } from './state';
+import { hasRoom, isHuman, relation } from './state';
 import type { City, Focus, GameState, PromotionId, Unit } from './state';
 import { openRoute, routeOf } from './trade';
 import { settleTurn } from './turn';
@@ -77,7 +77,9 @@ type SpyCommand =
   | { type: 'sendSpy'; spyId: number; cityId: number; mission: MissionId }
   | { type: 'recallSpy'; spyId: number };
 
-export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | SpyCommand | { type: 'upgradeAll' } | { type: 'revealMap' } | { type: 'endTurn' };
+export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | SpyCommand | { type: 'upgradeAll' } | { type: 'revealMap' } | { type: 'endTurn' }
+  /** Gibt in einer gemeinsamen Partie das eigene Volk an den Computer ab. */
+  | { type: 'retire' };
 
 export type CommandResult =
   | { ok: true; state: GameState; events: GameEvent[] }
@@ -107,12 +109,13 @@ export function playAutomatically(prev: GameState, player: number): { state: Gam
   return { state, events };
 }
 
-/** Städte feuern, die Computervölker ziehen, dann werden die Erträge verrechnet. */
+/** Beendet die Runde für alle: Städte feuern, die Computervölker ziehen, dann werden die Erträge verrechnet. */
 function endTurn(state: GameState, player: number, events: GameEvent[]): null {
-  state.offers = [];
-  autoFire(state, player, events);
+  // Was ein Mensch in dieser Runde einem anderen anbietet, sieht der vielleicht erst in der nächsten.
+  state.offers = state.offers.filter((o) => isHuman(state, o.by) && o.turn === state.turn);
+  for (const p of new Set([player, ...state.humans])) autoFire(state, p, events);
   state.players.forEach((_, p) => {
-    if (p === player || state.outcome || !isAlive(state, p)) return;
+    if (p === player || isHuman(state, p) || state.outcome || !isAlive(state, p)) return;
     playTurn(state, p, events, (cmd) => perform(state, p, cmd, events) === null);
     if (!state.outcome) autoFire(state, p, events);
   });
@@ -127,6 +130,12 @@ function perform(state: GameState, player: number, cmd: Exclude<Command, { type:
     state.players[player]!.explored.fill(1);
     return null;
   }
+  if (cmd.type === 'retire') {
+    if (state.humans.length < 2 || !isHuman(state, player)) return 'Das geht nur in gemeinsamen Partien.';
+    state.humans = state.humans.filter((p) => p !== player);
+    state.offers = state.offers.filter((o) => o.by !== player && o.to !== player);
+    return null;
+  }
   if (cmd.type === 'upgradeAll') return upgradeAll(state, player, events);
   if (cmd.type === 'declareWar') {
     const obstacle = warObstacle(state, player, cmd.on);
@@ -135,12 +144,13 @@ function perform(state: GameState, player: number, cmd: Exclude<Command, { type:
   }
   if (cmd.type === 'makePeace') {
     if (!relation(state, player, cmd.with)?.war) return 'Es herrscht kein Krieg.';
-    if (cmd.with === 0) {
-      // Der Mensch entscheidet selbst.
-      if (!state.offers.includes(player)) state.offers.push(player);
+    const offered = hasOffered(state, cmd.with, player);
+    if (isHuman(state, cmd.with) && !offered) {
+      // Ein Mensch entscheidet selbst.
+      if (!hasOffered(state, player, cmd.with)) state.offers.push({ by: player, to: cmd.with, turn: state.turn });
       return null;
     }
-    if (!state.offers.includes(cmd.with) && !wantsPeace(state, cmd.with, player)) return `Die ${CIVS[state.players[cmd.with]!.civ].people} lehnen ab.`;
+    if (!offered && !wantsPeace(state, cmd.with, player)) return `Die ${CIVS[state.players[cmd.with]!.civ].people} lehnen ab.`;
     makePeace(state, player, cmd.with, events);
     return null;
   }
