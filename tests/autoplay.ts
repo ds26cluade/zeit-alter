@@ -9,7 +9,7 @@ import { isShip } from '../src/engine/sea';
 import { needsOrders } from '../src/engine/state';
 import { spiesOf } from '../src/engine/spies';
 import { ROUTE_COST } from '../src/engine/trade';
-import { upgradeObstacle, upgradeOption } from '../src/engine/upgrade';
+import { upgradeAllOption, upgradeObstacle, upgradeOption } from '../src/engine/upgrade';
 import type { GameState } from '../src/engine/state';
 
 export function must(state: GameState, cmd: Command, log?: GameEvent[]): GameState {
@@ -79,6 +79,7 @@ export function autoTurn(start: GameState, log?: GameEvent[]): GameState {
     const best = owner === 0 && s.players[0]!.gold >= ROUTE_COST ? suggestRoute(s, s.cities.find((c) => c.id === id)!) : null;
     if (best) s = must(s, { type: 'openRoute', cityId: id, to: best.to.id }, log);
   }
+  if ((upgradeAllOption(s, 0)?.price ?? Infinity) + 20 <= s.players[0]!.gold) s = must(s, { type: 'upgradeAll' }, log);
   for (const u of s.units.filter((x) => x.owner === 0)) {
     if (!upgradeObstacle(s, u) && upgradeOption(s, u)!.price + 20 <= s.players[0]!.gold) s = must(s, { type: 'upgrade', unitId: u.id }, log);
   }

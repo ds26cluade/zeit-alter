@@ -3,8 +3,9 @@ import type { UnitTypeId } from '../data/units';
 import { isAir } from '../engine/air';
 import { distance } from '../engine/hex';
 import { isShip } from '../engine/sea';
-import { needsOrders } from '../engine/state';
+import { needsOrders, roomFor } from '../engine/state';
 import type { GameState, Unit } from '../engine/state';
+import { upgradeAllOption } from '../engine/upgrade';
 import { show } from './choosers';
 
 const kindOf = (type: UnitTypeId): number => (UNITS[type].civil || type === 'scout' ? 0 : isShip(type) ? 2 : isAir(type) ? 3 : 1);
@@ -35,7 +36,7 @@ export function whereabouts(state: GameState, unit: Unit): string {
 /** Alle eigenen Einheiten auf einem Feld, zum Umschalten. */
 export function showStack(state: GameState, player: number, tile: number, selected: number | null, status: (u: Unit) => string, pick: (u: Unit) => void): void {
   const units = unitGroups(state, player).flatMap((g) => g.units).filter((u) => u.pos === tile && !isAir(u.type));
-  show('Einheiten auf diesem Feld', 'Platz ist für drei Kampfeinheiten, drei zivile und ein Schiff.', [{
+  show('Einheiten auf diesem Feld', `Platz ist für ${roomFor(state, tile, 'fighter')} Kampfeinheiten, 3 zivile und ein Schiff.`, [{
     options: units.map((u) => ({
       name: UNITS[u.type].name, right: u.hp < 100 ? `${u.hp} Leben` : '', detail: status(u), current: u.id === selected, pick: () => pick(u),
     })),
@@ -43,9 +44,13 @@ export function showStack(state: GameState, player: number, tile: number, select
 }
 
 /** Liste aller eigenen Einheiten. Die gewählte ist umrandet, ein Tipp springt zu ihr. */
-export function showUnits(state: GameState, player: number, selected: number | null, status: (u: Unit) => string, pick: (u: Unit) => void): void {
+export function showUnits(state: GameState, player: number, selected: number | null, status: (u: Unit) => string, pick: (u: Unit) => void, upgradeAll: () => void): void {
+  const all = upgradeAllOption(state, player);
   const groups = unitGroups(state, player);
-  show('Einheiten', groups.length ? 'Tippe auf eine Einheit, dann springt die Karte zu ihr.' : 'Du hast zurzeit keine Einheiten.', groups.map((g) => ({
+  show('Einheiten', groups.length ? 'Tippe auf eine Einheit, dann springt die Karte zu ihr.' : 'Du hast zurzeit keine Einheiten.', [...(all ? [{ options: [{
+    name: 'Alle modernisieren', right: `${all.price} Gold`, disabled: all.price > state.players[player]!.gold, pick: upgradeAll,
+    detail: `${all.plans.length === 1 ? '1 Einheit ist' : `${all.plans.length} Einheiten sind`} veraltet${all.price > state.players[player]!.gold ? ', dafür fehlt noch Gold' : ''}`,
+  }] }] : []), ...groups.map((g) => ({
     heading: g.heading,
     options: g.units.map((u) => ({
       name: UNITS[u.type].name,
@@ -54,5 +59,5 @@ export function showUnits(state: GameState, player: number, selected: number | n
       current: u.id === selected,
       pick: () => pick(u),
     })),
-  })));
+  }))]);
 }

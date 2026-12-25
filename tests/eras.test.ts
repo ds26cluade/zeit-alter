@@ -16,7 +16,7 @@ import { canResearch, researchOptions } from '../src/engine/research';
 import { lastTurn } from '../src/engine/state';
 import type { GameState } from '../src/engine/state';
 import { addUnit } from '../src/engine/units';
-import { successors, upgradeObstacle, upgradeOption } from '../src/engine/upgrade';
+import { successors, upgradeAllOption, upgradeObstacle, upgradeOption } from '../src/engine/upgrade';
 import { parseSave } from '../src/engine/validate';
 
 const early = TECH_IDS.filter((t) => TECHS[t].era < 3);
@@ -116,6 +116,38 @@ test('Modernisieren rüstet auf die beste verfügbare Fassung um und behält Leb
   expect(r.state.units.find((x) => x.id === u.id)).toMatchObject({ type: 'musketeer', hp: 60, xp: 20, promotions: ['attack'], moves: 0 });
   expect(r.state.players[0]!.gold).toBe(500 - price);
   expect(r.events).toContainEqual({ type: 'upgraded', unitId: u.id, owner: 0, from: 'warrior', to: 'musketeer' });
+});
+
+test('Alle modernisieren kostet eine Pauschale, auch für Einheiten in der Fremde und nach ihrem Zug', () => {
+  const s = founded('long', [...early, 'schiesspulver']);
+  s.units = [];
+  s.players[0]!.gold = 1000;
+  for (let n = 0; n < 4; n++) addUnit(s, 'spearman', 0, s.cities[0]!.pos);
+  const far = put(s, 'warrior', s.map.tiles.findIndex((t) => t.terrain === 'grass' && t.city === undefined));
+  Object.assign(far, { moves: 0, hp: 40, xp: 20, promotions: ['attack'] });
+  const foreign = addUnit(s, 'warrior', 0, s.cities[0]!.pos);
+  foreign.owner = 1;
+  const settler = addUnit(s, 'settler', 0, s.cities[0]!.pos);
+  // Musketiere gehören zur Renaissance, dem dritten Zeitalter nach der Antike.
+  expect(upgradeAllOption(s, 0)).toMatchObject({ price: 300, single: 4 * 130 + 150 });
+  const r = run(s, { type: 'upgradeAll' });
+  const type = (id: number) => r.state.units.find((u) => u.id === id)!.type;
+  expect(r.state.players[0]!.gold).toBe(700);
+  expect(r.state.units.find((u) => u.id === far.id)).toMatchObject({ type: 'musketeer', hp: 40, xp: 20, promotions: ['attack'], moves: 0 });
+  expect([type(foreign.id), type(settler.id)]).toEqual(['warrior', 'settler']);
+  expect(r.events.filter((e) => e.type === 'upgraded')).toHaveLength(5);
+  const again = applyCommand(r.state, 0, { type: 'upgradeAll' });
+  expect(!again.ok && again.reason).toMatch(/neuesten Stand/);
+  s.players[0]!.gold = 299;
+  const poor = applyCommand(s, 0, { type: 'upgradeAll' });
+  expect(!poor.ok && poor.reason).toMatch(/Gold/);
+});
+
+test('Alle modernisieren ist nie teurer als einzeln', () => {
+  const s = founded('long', [...early, 'schiesspulver']);
+  s.units = [];
+  const u = put(s, 'spearman');
+  expect(upgradeAllOption(s, 0)?.price).toBe(upgradeOption(s, u)!.price);
 });
 
 test('Modernisieren braucht Technik, Vorkommen, Gold, eigenes Gebiet und volle Bewegung', () => {

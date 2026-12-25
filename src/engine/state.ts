@@ -286,7 +286,14 @@ export function needsOrders(u: Unit): boolean {
 
 export type Slot = 'civil' | 'fighter' | 'ship';
 /** So viele eigene Einheiten jeder Art haben auf einem Feld Platz. */
-export const SLOTS: Record<Slot, number> = { civil: 3, fighter: 3, ship: 1 };
+const SLOTS: Record<Slot, number> = { civil: 3, fighter: 3, ship: 1 };
+/** Kampfeinheiten, die in einer Stadt mit Kaserne Platz haben. */
+export const BARRACKS_ROOM = 20;
+
+/** Platz für eigene Einheiten dieser Art auf dem Feld. */
+export function roomFor(state: GameState, tile: number, slot: Slot): number {
+  return slot === 'fighter' && cityAt(state, tile)?.buildings.includes('barracks') ? BARRACKS_ROOM : SLOTS[slot];
+}
 
 /** Platz, den eine Einheit auf dem Feld belegt. Flugzeuge stehen auf dem Flughafen und zählen nicht mit. */
 export const slotOf = (type: UnitTypeId): Slot | null =>
@@ -296,7 +303,7 @@ export const slotOf = (type: UnitTypeId): Slot | null =>
 export function hasRoom(state: GameState, owner: number, tile: number, coming: { type: UnitTypeId }[]): boolean {
   const there = state.units.filter((u) => u.pos === tile && u.owner === owner);
   const count = (list: { type: UnitTypeId }[], slot: Slot) => list.filter((u) => slotOf(u.type) === slot).length;
-  return (Object.keys(SLOTS) as Slot[]).every((s) => !count(coming, s) || count(there, s) + count(coming, s) <= SLOTS[s]);
+  return (Object.keys(SLOTS) as Slot[]).every((s) => !count(coming, s) || count(there, s) + count(coming, s) <= roomFor(state, tile, s));
 }
 
 /** Arbeiten, die ein Arbeiter auf dem Feld jetzt beginnen kann. */

@@ -36,17 +36,19 @@ export const maxCityHp = (city: City): number => (city.buildings.includes('walls
 
 /** Jede weitere Einheit in der Stadt erhöht ihre Stärke um so viel. */
 const RESERVE = 2;
+/** Mehr bringen auch viele nicht, sonst wäre eine volle Kaserne uneinnehmbar. */
+const RESERVE_MAX = 10;
 
 /** Kampfeinheiten in der Stadt, die stärkste zuerst. */
 const garrison = (state: GameState, city: City): Unit[] =>
   state.units.filter((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !isAir(u.type))
     .sort((a, b) => UNITS[b.type].strength - UNITS[a.type].strength);
 
-/** Verteidigungsstärke: Grundwert, Technologien, Mauer ein Fünftel der stärksten Einheit darin und 2 für jede weitere. */
+/** Verteidigungsstärke: Grundwert, Technologien, Mauer ein Fünftel der stärksten Einheit darin und 2 für jede weitere, höchstens 10. */
 export function cityStrength(state: GameState, city: City): number {
   const [guard, ...others] = garrison(state, city);
   return 13 + techLevel(state.players[city.owner]!) + (city.buildings.includes('walls') ? 8 : 0)
-    + (guard ? Math.round(UNITS[guard.type].strength / 5) + RESERVE * others.length : 0);
+    + (guard ? Math.round(UNITS[guard.type].strength / 5) + Math.min(RESERVE_MAX, RESERVE * others.length) : 0);
 }
 
 const cityFire = (state: GameState, city: City): number => 10 + techLevel(state.players[city.owner]!);

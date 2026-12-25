@@ -15,7 +15,7 @@ import { atWar, relation } from '../engine/state';
 import type { City, GameState, PromotionId, Unit } from '../engine/state';
 import { spiesOf } from '../engine/spies';
 import { ROUTE_COST, tradesWith } from '../engine/trade';
-import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
+import { upgradeAllOption, upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
 import { runOrders, shoreFor, suggestScouting } from '../engine/orders';
@@ -373,6 +373,8 @@ function commandSpies(state: GameState, me: number, act: Act): void {
 /** Rüstet mit übrigem Gold veraltete Truppen um, zuerst dort, wo Feinde stehen. */
 function modernize(state: GameState, me: number, act: Act): void {
   const reserve = 20;
+  const all = upgradeAllOption(state, me);
+  if (all && all.price + reserve <= state.players[me]!.gold) act({ type: 'upgradeAll' });
   const old = state.units.filter((u) => u.owner === me && !UNITS[u.type].civil && !upgradeObstacle(state, u))
     .map((u) => ({ u, danger: hostilesNear(state, me, u.pos, 4).length, price: upgradeOption(state, u)!.price }))
     .sort((a, b) => b.danger - a.danger || a.price - b.price || a.u.id - b.u.id);

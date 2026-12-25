@@ -85,6 +85,45 @@ describe('Mehrere Einheiten auf einem Feld', () => {
     expect(find(s, loot.id).owner).toBe(0);
   });
 
+  test('mit einer Kaserne haben 20 Kampfeinheiten in der Stadt Platz, aber nur dort', () => {
+    let s = islands();
+    const city = found(s, 0, at(3, 3));
+    for (let n = 0; n < 3; n++) put(s, 'warrior', 0, city.pos);
+    const extra = put(s, 'warrior', 0, at(3, 4));
+    expect(why(s, { type: 'station', unitId: extra.id, target: city.pos })).toBe('In dieser Stadt ist kein Platz mehr.');
+    s.cities[0]!.buildings.push('barracks');
+    s = run(s, { type: 'station', unitId: extra.id, target: city.pos });
+    expect(find(s, extra.id)).toMatchObject({ pos: city.pos, resting: true });
+    for (let n = 0; n < 15; n++) put(s, 'archer', 0, city.pos);
+    const last = put(s, 'warrior', 0, at(3, 4));
+    expect(freeSpot(s, 'warrior', 0, city.pos)).toBe(city.pos);
+    s = run(s, { type: 'moveUnit', unitId: last.id, target: city.pos });
+    expect(s.units.filter((u) => u.pos === city.pos)).toHaveLength(20);
+    // Die 21. passt nicht mehr, und zivile Einheiten haben weiter drei Plätze.
+    const late = put(s, 'warrior', 0, at(3, 4));
+    expect(findPath(s, late, city.pos)).toBeNull();
+    expect(freeSpot(s, 'warrior', 0, city.pos)).not.toBe(city.pos);
+    for (let n = 0; n < 3; n++) put(s, 'worker', 0, city.pos);
+    expect(findPath(s, put(s, 'worker', 0, at(3, 4)), city.pos)).toBeNull();
+    // Neben der Stadt gilt die alte Grenze.
+    for (let n = 0; n < 2; n++) put(s, 'archer', 0, at(3, 2));
+    expect(findPath(s, put(s, 'warrior', 0, at(3, 1)), at(3, 2))).not.toBeNull();
+    put(s, 'archer', 0, at(3, 2));
+    expect(findPath(s, put(s, 'warrior', 0, at(3, 1)), at(3, 2))).toBeNull();
+  });
+
+  test('eine volle Kaserne macht die Stadt höchstens um 10 stärker', () => {
+    const s = islands();
+    const city = found(s, 0, at(3, 3));
+    s.cities[0]!.buildings.push('barracks');
+    put(s, 'warrior', 0, city.pos);
+    const one = cityStrength(s, city);
+    for (let n = 0; n < 5; n++) put(s, 'warrior', 0, city.pos);
+    expect(cityStrength(s, city)).toBe(one + 10);
+    for (let n = 0; n < 14; n++) put(s, 'warrior', 0, city.pos);
+    expect(cityStrength(s, city)).toBe(one + 10);
+  });
+
   test('jede weitere Einheit macht die Stadt um 2 stärker', () => {
     const s = islands();
     const city = found(s, 0, at(3, 3));

@@ -96,8 +96,8 @@ Die allererste Partie spielt auf dem Festland.
   Nach der nächsten Technologie fragt sie wieder nach einem Auftrag.
 - **Verteidigung:** 200 Lebenspunkte und ein eigener Fernangriff je Runde mit Reichweite 2. Wer ihn nicht nutzt,
   schießt am Rundenende von selbst. Die Stadtstärke beträgt 13, plus 1 je Technologie (ab der Renaissance 2), plus ein
-  Fünftel der Stärke der stärksten Einheit darin und 2 für jede weitere. Eine angegriffene Stadt heilt in dieser Runde nicht.
-- **Besatzung:** In jeder Stadt können drei Kampfeinheiten stehen. In der Stadtansicht wählt man sie aus, sie ziehen dann von
+  Fünftel der Stärke der stärksten Einheit darin und 2 für jede weitere, zusammen höchstens 10. Eine angegriffene Stadt heilt in dieser Runde nicht.
+- **Besatzung:** In jeder Stadt können drei Kampfeinheiten stehen, mit einer Kaserne 20. In der Stadtansicht wählt man sie aus, sie ziehen dann von
   selbst hin und verschanzen sich. Solange die Stadt hält, sind sie dort geschützt. Fällt die Stadt, sind sie verloren.
 - **Flugzeuge:** Sie stehen in Städten mit Flughafen, höchstens zwei je Stadt, und nehmen der Besatzung keinen Platz weg.
   Einmal je Runde greifen sie ein sichtbares Ziel oder eine bekannte Stadt in Reichweite an, über Berge und Meer hinweg,
@@ -114,7 +114,7 @@ Die allererste Partie spielt auf dem Festland.
 | Palast | – | +3 Produktion, +3 Gold, +2 Forschung; nur Hauptstadt | Start |
 | Kornspeicher | 35 | +2 Nahrung | Töpferei |
 | Hafen | 50 | +1 Nahrung auf jedem Meeresfeld der Stadt, ein Handelsweg; nur am offenen Meer | Seefahrt |
-| Kaserne | 40 | neue Kampfeinheiten starten mit einer Beförderung | Bronze |
+| Kaserne | 40 | Platz für 20 Kampfeinheiten statt 3, neue starten mit einer Beförderung | Bronze |
 | Bibliothek | 45 | +1 Forschung je 2 Einwohner | Schrift |
 | Stadtmauer | 45 | +100 Lebenspunkte, +8 Stadtstärke | Mauerwerk |
 | Markt | 60 | +3 Gold, +25 % Gold, ein Handelsweg | Währung |
@@ -143,6 +143,7 @@ Die allererste Partie spielt auf dem Festland.
 ### 3.4 Einheiten
 
 Auf jedem Feld ist Platz für drei Kampfeinheiten, drei zivile Einheiten und ein Schiff desselben Volkes, auch in Städten.
+Nur in einer Stadt mit Kaserne haben 20 Kampfeinheiten Platz.
 Wird das Feld angegriffen, verteidigt die Einheit, die am längsten durchhält, auf dem Wasser zuerst das Schiff. Jeder Kampf
 trifft nur eine Einheit. Erst wenn keine Kampfeinheit mehr dort steht, rückt der Sieger vor und erbeutet die zivilen.
 
@@ -188,6 +189,11 @@ Fernkampf hat Reichweite 2. Nach 15 und weiteren 30 Erfahrungspunkten gibt es ei
 **Modernisieren:** Im eigenen Gebiet lässt sich eine Einheit, die in dieser Runde noch nichts getan hat, gegen Gold auf
 die beste verfügbare Fassung umrüsten. Das kostet 10 Gold und 2 Gold je Produktion Unterschied. Leben, Erfahrung und
 Beförderungen bleiben, danach ist die Runde für sie vorbei.
+
+**Alle modernisieren:** Für eine Pauschale werden alle veralteten Einheiten auf einmal umgerüstet, egal wie viele es sind, wo
+sie stehen und ob sie schon gezogen haben. Sie beträgt 100 Gold je Zeitalter der modernsten neuen Fassung (Klassik 100,
+Mittelalter 200 bis Raumfahrt 600). Ist es einzeln billiger, gilt dieser Preis. Auch hier fehlen Vorkommen: Ohne Eisen
+wird aus einem Krieger kein Schwertkämpfer. Computervölker nutzen die Pauschale genauso.
 
 - Krieger → Schwertkämpfer → Musketier → Schütze → Infanterie → Panzergrenadier
 - Speerkämpfer → Musketier, Bogenschütze → Armbrustschütze → Musketier

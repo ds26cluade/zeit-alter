@@ -19,7 +19,7 @@ import type { MoodReason } from '../engine/mood';
 import { canResearch, techCost, turnsToResearch } from '../engine/research';
 import { openSites, roadPlans } from '../engine/roads';
 import type { Road } from '../engine/roads';
-import { SLOTS, atWar, cityAt, hasRoom } from '../engine/state';
+import { BARRACKS_ROOM, atWar, cityAt, hasRoom, roomFor } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
 import { successors } from '../engine/upgrade';
@@ -193,7 +193,7 @@ export function showMood(state: GameState, city: City, act: { build: (id: BuildI
 }
 
 /** Einheiten, die eine Stadt ohne Besatzung bewachen könnten. */
-export function chooseGuard(state: GameState, city: City, act: { station: (unitId: number) => void; select: (unitId: number) => void; build: () => void }): void {
+export function chooseGuard(state: GameState, city: City, act: { station: (unitId: number) => void; select: (unitId: number) => void; build: () => void; barracks: () => void }): void {
   const strength = (u: Unit) => `Stärke ${UNITS[u.type].strength}, Leben ${u.hp}`;
   const present = garrisonOf(state, city).map((u): Option => ({ name: UNITS[u.type].name, right: 'auswählen', detail: strength(u), pick: () => act.select(u.id) }));
   const options = guards(state, city).slice(0, 8).map(({ unit, rounds: n }, k): Option => ({
@@ -204,14 +204,19 @@ export function chooseGuard(state: GameState, city: City, act: { station: (unitI
     pick: () => act.station(unit.id),
   }));
   const full = !hasRoom(state, city.owner, city.pos, [{ type: 'warrior' }]);
+  const inWork = city.build === 'barracks';
+  const turns = turnsToBuild(state, city, 'barracks');
+  const barracks: Option[] = city.buildings.includes('barracks') || buildObstacle(state, city, 'barracks') ? [] : [{
+    name: inWork ? 'Kaserne ist im Bau' : 'Kaserne bauen', right: turns === null ? '' : rounds(turns), detail: `Platz für ${BARRACKS_ROOM} Kampfeinheiten`, tip: full && !inWork, pick: inWork ? act.build : act.barracks,
+  }];
   // Kundschafter zählen nicht als Besatzung, belegen aber einen Platz.
   const note = full
-    ? 'Die Stadt ist voll. Zieh erst eine Kampfeinheit oder einen Kundschafter heraus, wenn du tauschen möchtest.'
-    : `Kampfeinheiten machen die Stadt stärker, die erste hebt auch die Zufriedenheit um 1. Platz ist für ${SLOTS.fighter}. Sie ziehen selbst hin und verschanzen sich.`;
+    ? `Die Stadt ist voll. ${barracks.length ? `Mit einer Kaserne haben ${BARRACKS_ROOM} Kampfeinheiten Platz.` : 'Zieh erst eine Kampfeinheit oder einen Kundschafter heraus, wenn du tauschen möchtest.'}`
+    : `Kampfeinheiten machen die Stadt stärker, die erste hebt auch die Zufriedenheit um 1. Platz ist für ${roomFor(state, city.pos, 'fighter')}. Sie ziehen selbst hin und verschanzen sich.`;
   show(`Besatzung für ${city.name}`, note, [
     ...(present.length ? [{ heading: 'In der Stadt', options: present }] : []),
     ...(options.length ? [{ heading: present.length ? 'Verstärkung holen' : 'Einheit holen', options }] : []),
-    { options: [{ name: 'Neue Einheit ausbilden', right: '', detail: options.length || full ? 'Bauauftrag ändern' : 'Zurzeit ist keine andere Kampfeinheit frei', pick: act.build }] },
+    { options: [...barracks, { name: 'Neue Einheit ausbilden', right: '', detail: options.length || full ? 'Bauauftrag ändern' : 'Zurzeit ist keine andere Kampfeinheit frei', pick: act.build }] },
   ]);
 }
 

@@ -24,7 +24,7 @@ import { hasRoom, relation } from './state';
 import type { City, Focus, GameState, PromotionId, Unit } from './state';
 import { openRoute, routeOf } from './trade';
 import { settleTurn } from './turn';
-import { upgradeUnit } from './upgrade';
+import { upgradeAll, upgradeUnit } from './upgrade';
 import { disembark, landingObstacle, landingPlan, march } from './units';
 import { markExplored, reveal } from './visibility';
 import { openWorks, startWork } from './worker';
@@ -77,7 +77,7 @@ type SpyCommand =
   | { type: 'sendSpy'; spyId: number; cityId: number; mission: MissionId }
   | { type: 'recallSpy'; spyId: number };
 
-export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | SpyCommand | { type: 'revealMap' } | { type: 'endTurn' };
+export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | SpyCommand | { type: 'upgradeAll' } | { type: 'revealMap' } | { type: 'endTurn' };
 
 export type CommandResult =
   | { ok: true; state: GameState; events: GameEvent[] }
@@ -127,6 +127,7 @@ function perform(state: GameState, player: number, cmd: Exclude<Command, { type:
     state.players[player]!.explored.fill(1);
     return null;
   }
+  if (cmd.type === 'upgradeAll') return upgradeAll(state, player, events);
   if (cmd.type === 'declareWar') {
     const obstacle = warObstacle(state, player, cmd.on);
     if (!obstacle) declareWar(state, player, cmd.on, events);

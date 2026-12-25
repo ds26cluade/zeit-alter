@@ -31,11 +31,11 @@ import {
   atWar, cityAt, exploredShare, knownResource, lastTurn, moveCost, needsOrders, playerYields, relation, score, tileOwner,
 } from '../engine/state';
 import { MISSIONS } from '../data/missions';
-import { SLOTS, hasRoom, wayOf } from '../engine/state';
+import { BARRACKS_ROOM, hasRoom, roomFor, slotOf, wayOf } from '../engine/state';
 import type { City, Focus, GameState, PromotionId, Spy, Unit } from '../engine/state';
 import { spiesOf, spyObstacle } from '../engine/spies';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
-import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
+import { upgradeAllOption, upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { VOYAGE_GOLD, voyagePath } from '../engine/voyage';
 import { visibleTiles } from '../engine/visibility';
 import { loadSlot, saveSlot } from '../storage/saves';
@@ -69,7 +69,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: Required<GameOptions> = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = '24';
+const NEWS = '25';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -512,6 +512,11 @@ export async function startApp(): Promise<void> {
         className: 'wide', sub: `${UNITS[modern.to].name}, Stärke ${UNITS[modern.to].ranged ?? UNITS[modern.to].strength}, für ${modern.price} Gold`, disabled: modern.price > game.players[PLAYER]!.gold,
       }));
     }
+    const all = modern && upgradeAllOption(game, PLAYER);
+    // Reicht das Gold nicht, steht der Preis nur in der Einheitenliste, sonst bliebe wenig Platz für die Karte.
+    if (all && all.plans.length > 1 && all.price <= game.players[PLAYER]!.gold) {
+      out.push(button('Alle modernisieren', confirmUpgradeAll, { className: 'wide', sub: `${all.plans.length} Einheiten für ${all.price} Gold` }));
+    }
     if (u.goto !== null || u.work || u.auto || u.task || u.resting) {
       const label = u.task?.kind === 'road' ? 'Bau abbrechen' : u.task?.kind === 'station' ? 'Marsch abbrechen' : u.task?.kind === 'land' ? 'Fahrt abbrechen' : u.task ? 'Selbst steuern' : u.auto && u.type === 'pioneer' ? 'Selbst steuern' : u.work ? 'Arbeit abbrechen' : u.auto ? 'Selbst steuern' : u.goto !== null ? 'Marsch abbrechen' : 'Wecken';
       out.push(button(label, command('cancelOrder')));
@@ -542,7 +547,7 @@ export async function startApp(): Promise<void> {
     const guard = garrisonOf(game, city);
     const coming = game.units.find((u) => u.owner === PLAYER && u.task?.kind === 'station' && u.goto === city.pos);
     out.push(guard.length
-      ? button(`Besatzung: ${guard.length} von ${SLOTS.fighter}`, () => openGuard(city), { sub: `Stadtstärke ${cityStrength(game, city)}` })
+      ? button(`Besatzung ${guard.length}/${roomFor(game, city.pos, 'fighter')}`, () => openGuard(city), { sub: `Stadtstärke ${cityStrength(game, city)}` })
       : button('Besatzung', () => (coming ? select({ unit: coming }, true) : openGuard(city)), { sub: coming ? `${UNITS[coming.type].name} ist unterwegs` : `keine · Stärke ${cityStrength(game, city)}` }));
     if (game.players[PLAYER]!.techs.includes('luftfahrt')) {
       const planes = planesAt(game, city.pos);
@@ -797,6 +802,7 @@ export async function startApp(): Promise<void> {
     const mine = (id: number) => cityById(id)?.owner === PLAYER;
     const met = (p: number) => p === PLAYER || !!relation(game, PLAYER, p)?.met;
     const out: string[] = [];
+    const upgrades = events.filter((e) => e.type === 'upgraded' && e.owner === PLAYER);
     for (const e of events) {
       if (e.type === 'built' && mine(e.cityId)) out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig`);
       else if (e.type === 'techDone' && e.player === PLAYER) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech, game.length) ? `: ${unlocks(e.tech, game.length)}` : ''}`);
@@ -826,7 +832,9 @@ export async function startApp(): Promise<void> {
       else if (e.type === 'routeClosed' && e.owner === PLAYER) out.push(`Handelsweg ${name(e.cityId)} – ${name(e.to)} ist beendet`);
       else if (e.type === 'routeRaided' && e.owner === PLAYER) out.push(`Die ${peopleOf(game, e.by)} plündern den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
       else if (e.type === 'routeRaided' && e.by === PLAYER) out.push(`Du plünderst den Handelsweg ${name(e.cityId)} – ${name(e.to)}`);
-      else if (e.type === 'upgraded' && e.owner === PLAYER) out.push(`Modernisiert: ${UNITS[e.from].name} wird ${UNITS[e.to].name}`);
+      else if (e.type === 'upgraded' && e.owner === PLAYER && upgrades.length > 1) {
+        if (e === upgrades[0]) out.push(`${upgrades.length} Einheiten modernisiert`);
+      } else if (e.type === 'upgraded' && e.owner === PLAYER) out.push(`Modernisiert: ${UNITS[e.from].name} wird ${UNITS[e.to].name}`);
       else if (e.type === 'met' && (e.a === PLAYER || e.b === PLAYER)) out.push(`Du begegnest den ${dative(e.a === PLAYER ? e.b : e.a)}`);
       else if (e.type === 'peaceMade' && met(e.a) && met(e.b)) {
         out.push(e.a === PLAYER || e.b === PLAYER ? `Frieden mit den ${dative(e.a === PLAYER ? e.b : e.a)}` : `Frieden zwischen ${dative(e.a)} und ${dative(e.b)}`);
@@ -1005,7 +1013,10 @@ export async function startApp(): Promise<void> {
       const canLand = k < 0 && unit && (!canJoin || distance(game.map, unit.pos, tile) === 1) && landingObstacle(game, unit, tile) === null;
       const full = k < 0 && unit && !canJoin && !canLand && unit.moves > 0 && !isAir(unit.type) && !hasRoom(game, PLAYER, tile, [unit, ...cargoOf(game, unit)]);
       select(choices[(k + 1) % choices.length]!);
-      if (full) toast('Dort ist kein Platz mehr: Auf ein Feld passen drei Kampfeinheiten, drei zivile und ein Schiff.');
+      if (full) {
+        const cramped = here?.owner === PLAYER && !here.buildings.includes('barracks') && slotOf(unit!.type) === 'fighter';
+        toast(`Dort ist kein Platz mehr: ${cramped ? `In die Stadt passen drei Kampfeinheiten, mit einer Kaserne ${BARRACKS_ROOM}` : `Auf ein Feld passen ${roomFor(game, tile, 'fighter')} Kampfeinheiten, 3 zivile und ein Schiff`}.`);
+      }
       if (canLand) {
         mover = { unitId: unit.id, target: tile, land: true };
         refresh();
@@ -1083,6 +1094,7 @@ export async function startApp(): Promise<void> {
       station: (unitId) => void execute({ type: 'station', unitId, target: city.pos }),
       select: (id) => select({ unit: unitById(id)! }),
       build: () => openBuild(city),
+      barracks: () => void execute({ type: 'setBuild', cityId: city.id, item: 'barracks' }),
     });
   }
 
@@ -1092,13 +1104,27 @@ export async function startApp(): Promise<void> {
   }
 
   /** Liste aller Einheiten. Zur gewählten springt die Karte immer, damit man sie sofort sieht. */
+  /** Fragt vor der großen Ausgabe nach und zeigt, was aus den Einheiten wird. */
+  function confirmUpgradeAll(): void {
+    const all = upgradeAllOption(game, PLAYER);
+    if (!all || animating) return;
+    const kinds = new Map<string, number>();
+    for (const { unit, to } of all.plans) {
+      const change = `${UNITS[unit.type].name} → ${UNITS[to].name}`;
+      kinds.set(change, (kinds.get(change) ?? 0) + 1);
+    }
+    const changes = [...kinds].map(([change, n]) => (n > 1 ? `${n} × ${change}` : change)).join(', ');
+    ask('Alle modernisieren?', `${changes}. Das kostet ${all.price} Gold${all.price < all.single ? ` statt einzeln ${all.single}` : ''}. Danach ziehen diese Einheiten erst in der nächsten Runde wieder.`,
+      `Für ${all.price} Gold modernisieren`, () => void execute({ type: 'upgradeAll' }));
+  }
+
   function openUnits(): void {
     if (animating) return;
     hints.finish('einheiten');
     showUnits(game, PLAYER, unitId, unitStatus, (u) => {
       select({ unit: u });
       flyTo(u.pos);
-    });
+    }, confirmUpgradeAll);
   }
 
   function openRoads(u: Unit): void {
@@ -1354,8 +1380,10 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     if (Number(getSetting('neues')) < 24) for (const u of game.units) if (u.owner === PLAYER && u.resting && !shipUnder(game, u) && shoreFor(game, u) !== null) u.resting = false;
     refresh();
     openNews('Neu in dieser Fassung', ...[
-      'Ferne Landung: Wähle ein beladenes Schiff und tippe auf ein Feld an einer Küste. Es fährt von selbst hin und setzt alle ab.',
-      'Nicht mehr auf dem Meer vergessen: Sind Pioniere und Kundschafter mit ihrem Auftrag fertig, kehren sie an Land zurück. Wer schon draußen festsitzt, kommt mit „Zurück an Land“ heim.',
+      'Kaserne: In einer Stadt mit Kaserne haben jetzt 20 Kampfeinheiten Platz statt drei. Du findest sie in der Stadt unter „Besatzung“.',
+      'Alle modernisieren: Für einen Pauschalbetrag rüstest du alle veralteten Einheiten auf einmal um. Tippe auf eine veraltete Einheit oder auf „Einheiten finden“ im Menü.',
+      ...(Number(getSetting('neues')) >= 24 ? [] : ['Ferne Landung: Wähle ein beladenes Schiff und tippe auf ein Feld an einer Küste. Es fährt von selbst hin und setzt alle ab.',
+      'Nicht mehr auf dem Meer vergessen: Sind Pioniere und Kundschafter mit ihrem Auftrag fertig, kehren sie an Land zurück. Wer schon draußen festsitzt, kommt mit „Zurück an Land“ heim.']),
       ...(Number(getSetting('neues')) >= 23 ? [] : ['Alle an Land: Liegt ein Schiff mit Truppen am Ufer, setzt ein neuer Knopf alle auf einmal ab. Pfeile auf der Karte zeigen vorher, wo.']),
       ...(Number(getSetting('neues')) >= 22 ? [] : ['Jahreszahl: Oben rechts siehst du jetzt, in welchem Jahr dein Reich gerade lebt. Die Geschichte beginnt 4000 v. Chr.']),
       ...(Number(getSetting('neues')) >= 21 ? [] : ['Standort: Neben dem Namen der gewählten Einheit bringt dich ein neuer Knopf auf der Karte direkt zu ihr.']),

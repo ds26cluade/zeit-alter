@@ -31,7 +31,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   palace: { name: 'Palast', cost: 0, effect: '+3 Produktion, +3 Gold, +2 Forschung', flat: { production: 3, gold: 3, science: 2 } },
   granary: { name: 'Kornspeicher', cost: 35, effect: '+2 Nahrung', tech: 'toepferei', flat: { food: 2 } },
   harbor: { name: 'Hafen', cost: 50, effect: '+1 Nahrung auf jedem Meeresfeld, ein Handelsweg', tech: 'seefahrt' },
-  barracks: { name: 'Kaserne', cost: 40, effect: 'Neue Kampfeinheiten starten mit Beförderung', tech: 'bronze', military: true },
+  barracks: { name: 'Kaserne', cost: 40, effect: 'Platz für 20 Kampfeinheiten, neue starten mit Beförderung', tech: 'bronze', military: true },
   library: { name: 'Bibliothek', cost: 45, effect: '+1 Forschung je 2 Einwohner', tech: 'schrift' },
   walls: { name: 'Stadtmauer', cost: 45, effect: '+100 Lebenspunkte, +8 Stadtstärke', tech: 'mauerwerk', military: true },
   market: { name: 'Markt', cost: 60, effect: '+3 Gold, dann +25 %, ein Handelsweg', tech: 'waehrung', flat: { gold: 3 }, percent: { gold: 25 } },

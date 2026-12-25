@@ -1,7 +1,7 @@
 import { UNITS } from '../data/units';
 import { neighbors } from './hex';
 import { boardingTiles, cargoOf, crossesShore, fullMoves, isShip, isWater, needsEscort } from './sea';
-import { SLOTS, STEP_PARTS, atWar, roundMoves, slotOf, stepCost, tileOwner } from './state';
+import { STEP_PARTS, atWar, roomFor, roundMoves, slotOf, stepCost, tileOwner } from './state';
 import type { GameState, Unit } from './state';
 import { visibleTiles } from './visibility';
 
@@ -27,7 +27,7 @@ export function knownCosts(state: GameState, unit: Unit, onlyKnown = false, esco
     if (!slot || !coming[slot] || o.pos === unit.pos) continue;
     const n = (taken[slot].get(o.pos) ?? 0) + 1;
     taken[slot].set(o.pos, n);
-    if (n + coming[slot] > SLOTS[slot]) blocked.add(o.pos);
+    if (n + coming[slot] > 1 && n + coming[slot] > roomFor(state, o.pos, slot)) blocked.add(o.pos);
   }
   // Fremdes Gebiet ist im Frieden gesperrt. Wer schon darin steht, darf hinauslaufen.
   const here = tileOwner(state, unit.pos);

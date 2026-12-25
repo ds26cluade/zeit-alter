@@ -197,8 +197,8 @@ export const HINTS: Hint[] = [
     when: (c) => !!c.city && c.game.players.length > 1 && c.game.turn >= 8 && !hasGarrison(c.game, c.city) && guards(c.game, c.city).length > 0,
   },
   {
-    id: 'modernisieren', button: 'Modernisieren', learned: ['upgrade'],
-    text: 'Diese Einheit ist veraltet. Im eigenen Gebiet rüstest du sie gegen Gold um. Tippe dafür auch auf ruhende Einheiten in deinen Städten.',
+    id: 'modernisieren', button: 'Modernisieren', learned: ['upgrade', 'upgradeAll'],
+    text: 'Diese Einheit ist veraltet. Im eigenen Gebiet rüstest du sie gegen Gold um. „Alle modernisieren“ macht das für alle auf einmal, zu einem Pauschalpreis.',
     when: (c) => !!c.unit && !upgradeObstacle(c.game, c.unit) && upgradeOption(c.game, c.unit)!.price <= c.game.players[c.player]!.gold,
   },
   {
