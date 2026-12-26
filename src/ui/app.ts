@@ -79,7 +79,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = HAS_SERVER ? '28' : '27';
+const NEWS = HAS_SERVER ? '29' : '28';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -1277,7 +1277,10 @@ export async function startApp(): Promise<void> {
   }
 
   function openResearch(): void {
-    chooseResearch(game, me, (tech) => void execute({ type: 'setResearch', tech }));
+    chooseResearch(game, me, (tech) => void execute({ type: 'setResearch', tech }), (tech, price) => {
+      ask(`${TECHS[tech].name} kaufen?`, `Das kostet ${price} von deinen ${game.players[me]!.gold} Gold. Die Technologie ist dann schon nächste Runde erforscht.`,
+        `Für ${price} Gold kaufen`, () => void execute({ type: 'buyResearch' }));
+    });
   }
 
   function onNext(): void {
@@ -1851,6 +1854,7 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     refresh();
     openNews('Neu in dieser Fassung', ...[
       ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 28 ? [] : ['Forschung kaufen: Tippe oben auf die Forschung. Mit genug Gold bezahlst du den Rest der laufenden Technologie, dann ist sie schon nächste Runde erforscht. Das ist teurer als ein Bauauftrag, lohnt sich also vor allem kurz vor dem Ziel.']),
       ...(Number(getSetting('neues')) >= 27 ? [] : ['Geheimdienst: Mit „Bildung“ baust du ihn in deinen Städten. Fremde Spione scheitern dort meist und fliegen fast immer auf. Er kostet 4 Gold je Runde, und jeder weitere wird teurer. Du findest ihn auch im Menü unter „Spione“.',
       'Nach dem Ende: Ist eine Partie vorbei, liegt die ganze Welt offen. Dann kannst du auch die Städte der anderen Völker ansehen.']),
       ...(Number(getSetting('neues')) >= 26 ? [] : ['Spione: Der rote Knopf legt freie Spione jetzt alle zusammen in einem Fenster vor und fragt danach nicht noch einmal. Mit „Alle einsetzen“ sucht sich jeder selbst den besten Auftrag.',

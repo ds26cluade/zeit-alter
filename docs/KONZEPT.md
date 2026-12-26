@@ -92,6 +92,10 @@ Die allererste Partie spielt auf dem Festland.
   geht das fehlende Gold von der Forschung ab.
 - **Kaufen:** Ein Bauauftrag lässt sich für 3 Gold je fehlender Produktion bezahlen und ist nächste Runde fertig.
   Die Große Sternwarte ist davon ausgenommen.
+- **Forschung kaufen:** Der Rest der laufenden Technologie lässt sich für 4 Gold je fehlendem Forschungspunkt bezahlen, sie ist dann
+  nächste Runde erforscht. Es bleibt bei höchstens einer Technologie je Runde. Der Preis steigt von selbst mit den Zeitaltern, weil spätere
+  Technologien mehr kosten. In Testpartien nahm ein Reich je Runde etwa halb so viel Gold wie Forschung ein, sein ganzes
+  Einkommen brächte also nur rund ein Achtel mehr Forschung. Computervölker kaufen nur aus echtem Überschuss (Rücklage 100 Gold): In 19 kurzen und langen Testpartien nie, in 10 epischen im Schnitt knapp zweimal.
 - **Waren verkaufen:** Ohne sinnvollen Bauauftrag wandelt eine Stadt 2 Produktion in 1 Gold um.
   Nach der nächsten Technologie fragt sie wieder nach einem Auftrag.
 - **Verteidigung:** 200 Lebenspunkte und ein eigener Fernangriff je Runde mit Reichweite 2. Wer ihn nicht nutzt,

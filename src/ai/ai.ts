@@ -9,6 +9,7 @@ import { power, wantsPeace, warObstacle } from '../engine/diplomacy';
 import type { GameEvent } from '../engine/events';
 import { distance, neighbors, withinRange } from '../engine/hex';
 import { findPath, reachEver } from '../engine/path';
+import { researchPrice } from '../engine/research';
 import { Rng } from '../engine/rng';
 import { canSail, cargoOf, isAfloat, isShip, isWater, needsEscort } from '../engine/sea';
 import { atWar, isHuman, relation } from '../engine/state';
@@ -25,6 +26,7 @@ import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestBase, sugg
 type Act = (cmd: Exclude<Command, { type: 'endTurn' }>) => boolean;
 
 const FIRST_WAR_TURN = 25;
+const RESEARCH_RESERVE = 100;
 
 /** Ein Computervolk zieht. Es nutzt dieselben Befehle wie der Mensch und nur sein eigenes Wissen. */
 export function playTurn(state: GameState, me: number, events: GameEvent[], act: Act): void {
@@ -356,6 +358,9 @@ function manageCities(state: GameState, me: number, act: Act): void {
     const price = buyPrice(state, c);
     if (price !== null && price <= state.players[me]!.gold - 10 && (price >= 30 || gold > 150)) act({ type: 'buy', cityId: c.id });
   }
+  // Echter Überschuss fließt in die Forschung, eine Rücklage für Truppen und Städte bleibt.
+  const price = researchPrice(state, me);
+  if (price !== null && price <= state.players[me]!.gold - RESEARCH_RESERVE) act({ type: 'buyResearch' });
 }
 
 /** Spione ohne Auftrag ziehen los. Baut jemand am Sieg, sabotiert ihn der nächste verfügbare Spion. */

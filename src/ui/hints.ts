@@ -3,6 +3,7 @@ import { isAir } from '../engine/air';
 import { neighbors } from '../engine/hex';
 import { UNITS } from '../data/units';
 import { buyPrice } from '../engine/city';
+import { researchPrice } from '../engine/research';
 import { hasGarrison, mood } from '../engine/mood';
 import { guards } from '../engine/orders';
 import { openPromotions } from '../engine/combat';
@@ -235,6 +236,11 @@ export const HINTS: Hint[] = [
     id: 'kaufen', button: 'Kaufen', learned: ['buy'],
     text: 'Du hast genug Gold, um diesen Auftrag zu kaufen. Dann ist er schon nächste Runde fertig.',
     when: (c) => !!c.city && (buyPrice(c.game, c.city) ?? Infinity) <= c.game.players[c.player]!.gold,
+  },
+  {
+    id: 'forschungkaufen', learned: ['buyResearch'],
+    text: 'Dein Gold reicht, um die laufende Forschung zu kaufen. Tippe dazu oben auf die Forschung.',
+    when: (c) => (researchPrice(c.game, c.player) ?? Infinity) <= c.game.players[c.player]!.gold,
   },
   {
     id: 'felder', learned: ['toggleTile'],

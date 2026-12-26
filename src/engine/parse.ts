@@ -47,6 +47,7 @@ const COMMANDS: Record<Exclude<Command['type'], 'endTurn' | 'retire' | 'revealMa
   declareWar: { on: player },
   makePeace: { with: player },
   setResearch: { tech: oneOf(TECHS) },
+  buyResearch: {},
   sendSpy: { spyId: id, cityId: id, mission: oneOf(MISSIONS) },
   recallSpy: { spyId: id },
   upgradeAll: {},

@@ -16,7 +16,7 @@ import { distance } from '../engine/hex';
 import { garrisonOf, guards } from '../engine/orders';
 import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
 import type { MoodReason } from '../engine/mood';
-import { canResearch, techCost, turnsToResearch } from '../engine/research';
+import { canResearch, researchPrice, techCost, turnsToResearch } from '../engine/research';
 import { openSites, roadPlans } from '../engine/roads';
 import type { Road } from '../engine/roads';
 import { BARRACKS_ROOM, atWar, cityAt, hasRoom, roomFor } from '../engine/state';
@@ -291,7 +291,7 @@ export function unlocks(tech: TechId, length: LengthId): string {
   return names.join(', ');
 }
 
-export function chooseResearch(state: GameState, player: number, pick: (tech: TechId) => void): void {
+export function chooseResearch(state: GameState, player: number, pick: (tech: TechId) => void, buy: (tech: TechId, price: number) => void): void {
   const p = state.players[player]!;
   const { science } = playerIncome(state, player);
   const tip = suggestResearch(state, player);
@@ -311,9 +311,23 @@ export function chooseResearch(state: GameState, player: number, pick: (tech: Te
       pick: () => pick(tech),
     };
   };
+  const price = researchPrice(state, player);
+  const offer: Option[] = [];
+  if (p.research && price !== null) {
+    const tech = p.research;
+    const turns = turnsToResearch(p, tech, science);
+    offer.push({
+      name: `${TECHS[tech].name} kaufen`,
+      right: `${price} Gold`,
+      detail: price > p.gold ? `Dir fehlen noch ${price - p.gold} Gold` : `Schon nächste Runde erforscht${turns === null ? '' : ` statt in ${turns} Runden`}`,
+      disabled: price > p.gold,
+      pick: () => buy(tech, price),
+    });
+  }
   const rank = (t: TechId) => (p.techs.includes(t) ? 2 : canResearch(state, player, t) ? 0 : 1);
   const open = TECH_IDS.filter((t) => rank(t) === 0).sort((a, b) => Number(b === tip) - Number(a === tip));
   show('Forschung', `${science} pro Runde, ${p.science} angesammelt`, [
+    { heading: 'Mit Gold beschleunigen', options: offer },
     { heading: 'Jetzt möglich', options: open.map(option) },
     ...ERAS.slice(0, LENGTHS[state.length].eras).map((era, k) => ({
       heading: `Später: ${era}`,

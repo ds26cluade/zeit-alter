@@ -13,7 +13,7 @@ import { declareWar, hasOffered, isAlive, makePeace, updateContacts, wantsPeace,
 import type { GameEvent } from './events';
 import { withinRange } from './hex';
 import { findPath } from './path';
-import { canResearch } from './research';
+import { canResearch, researchPrice, techCost } from './research';
 import { voyageObstacle } from './voyage';
 import { canExplore, runOrders, suggestScouting } from './orders';
 import { nextRoad, roadObstacle } from './roads';
@@ -77,7 +77,10 @@ type SpyCommand =
   | { type: 'sendSpy'; spyId: number; cityId: number; mission: MissionId }
   | { type: 'recallSpy'; spyId: number };
 
-export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId } | SpyCommand | { type: 'upgradeAll' } | { type: 'revealMap' } | { type: 'endTurn' }
+export type Command = UnitCommand | CityCommand | DiplomacyCommand | { type: 'setResearch'; tech: TechId }
+  /** Bezahlt den Rest der laufenden Forschung. Sie ist am Rundenende fertig. */
+  | { type: 'buyResearch' }
+  | SpyCommand | { type: 'upgradeAll' } | { type: 'revealMap' } | { type: 'endTurn' }
   /** Gibt in einer gemeinsamen Partie das eigene Volk an den Computer ab. */
   | { type: 'retire' };
 
@@ -157,6 +160,16 @@ function perform(state: GameState, player: number, cmd: Exclude<Command, { type:
   if (cmd.type === 'setResearch') {
     if (!canResearch(state, player, cmd.tech)) return 'Dafür fehlen noch Voraussetzungen.';
     state.players[player]!.research = cmd.tech;
+    return null;
+  }
+  if (cmd.type === 'buyResearch') {
+    const p = state.players[player]!;
+    if (!p.research) return 'Wähle zuerst eine Forschung.';
+    const price = researchPrice(state, player);
+    if (price === null) return 'Diese Forschung ist nächste Runde ohnehin fertig.';
+    if (p.gold < price) return 'Dafür reicht das Gold nicht.';
+    p.gold -= price;
+    p.science = techCost(p, p.research);
     return null;
   }
   if ('spyId' in cmd) {
