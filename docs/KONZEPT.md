@@ -101,6 +101,9 @@ Die allererste Partie spielt auf dem Festland.
 - **Verteidigung:** 200 Lebenspunkte und ein eigener Fernangriff je Runde mit Reichweite 2. Wer ihn nicht nutzt,
   schießt am Rundenende von selbst. Die Stadtstärke beträgt 13, plus 1 je Technologie (ab der Renaissance 2), plus ein
   Fünftel der Stärke der stärksten Einheit darin und 2 für jede weitere, zusammen höchstens 10. Eine angegriffene Stadt heilt in dieser Runde nicht.
+- **Schiffe vor der Stadt:** Eigene Schiffe im Hafen und auf den Wasserfeldern direkt neben der Stadt zählen zur Stadtstärke wie Einheiten
+  darin, mit derselben Obergrenze. Sie heben aber nicht die Zufriedenheit. Vor der Stadt lassen sie sich einzeln angreifen und versenken, dafür
+  gehen sie nicht mit ihr verloren. Computervölker legen ihre Schiffe im Krieg neben die Stadt, an der sich ihr Heer sammelt.
 - **Besatzung:** In jeder Stadt können drei Kampfeinheiten stehen, mit einer Kaserne 20. In der Stadtansicht wählt man sie aus, sie ziehen dann von
   selbst hin und verschanzen sich. Solange die Stadt hält, sind sie dort geschützt. Fällt die Stadt, sind sie verloren.
 - **Flugzeuge:** Sie stehen in Städten mit Flughafen, höchstens zwei je Stadt, und nehmen der Besatzung keinen Platz weg.

@@ -136,6 +136,35 @@ describe('Mehrere Einheiten auf einem Feld', () => {
     expect(cityStrength(s, city)).toBe(two - 2);
   });
 
+  test('Schiffe direkt neben der Stadt verteidigen mit, bis sie sinken', () => {
+    const s = islands();
+    const city = found(s, 0, at(3, 4));
+    const bare = cityStrength(s, city);
+    const near = neighbors(s.map, city.pos).filter((i) => s.map.tiles[i]!.terrain === 'coast');
+    // Ein Feld weiter draußen und fremde Schiffe zählen nicht.
+    put(s, 'galley', 0, at(3, 6));
+    expect(cityStrength(s, city)).toBe(bare);
+    const ship = put(s, 'galley', 0, near[0]!);
+    expect(cityStrength(s, city)).toBe(bare + 6);
+    put(s, 'warrior', 0, city.pos);
+    expect(cityStrength(s, city)).toBe(bare + 8);
+    s.units = s.units.filter((u) => u.id !== ship.id);
+    put(s, 'cog', 1, near[0]!);
+    expect(cityStrength(s, city)).toBe(bare + 4);
+  });
+
+  test('ein Angriff auf die Stadt trifft schwächer, solange ein Schiff davor liegt', () => {
+    const s = islands();
+    const city = found(s, 1, at(3, 9));
+    const cog = put(s, 'cog', 0, at(3, 7));
+    const ship = put(s, 'galley', 1, neighbors(s.map, city.pos).find((i) => s.map.tiles[i]!.terrain === 'coast')!);
+    const guarded = attackOptions(s, cog).get(city.pos)!.dealt;
+    // Das Schiff selbst ist ein eigenes Ziel.
+    expect(attackOptions(s, cog).get(ship.pos)!.target).toBe(ship);
+    s.units = s.units.filter((u) => u.id !== ship.id);
+    expect(attackOptions(s, cog).get(city.pos)!.dealt).toBeGreaterThan(guarded);
+  });
+
   test('zwei Arbeiter erledigen auf einem Feld nicht dasselbe', () => {
     const s = islands();
     found(s, 0, at(3, 3));

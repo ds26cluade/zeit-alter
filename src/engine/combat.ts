@@ -34,17 +34,21 @@ export function openPromotions(u: Unit): number {
 
 export const maxCityHp = (city: City): number => (city.buildings.includes('walls') ? 300 : 200);
 
-/** Jede weitere Einheit in der Stadt erhöht ihre Stärke um so viel. */
+/** Jede weitere Einheit in der Stadt und jedes weitere Schiff davor erhöht ihre Stärke um so viel. */
 const RESERVE = 2;
 /** Mehr bringen auch viele nicht, sonst wäre eine volle Kaserne uneinnehmbar. */
 const RESERVE_MAX = 10;
 
-/** Kampfeinheiten in der Stadt, die stärkste zuerst. */
+/** Eigene Schiffe im Hafen und auf den Wasserfeldern direkt neben der Stadt. */
+export const harborShips = (state: GameState, city: City): Unit[] =>
+  state.units.filter((u) => u.owner === city.owner && isShip(u.type) && distance(state.map, u.pos, city.pos) <= 1);
+
+/** Kampfeinheiten in der Stadt und Schiffe davor, die stärksten zuerst. */
 const garrison = (state: GameState, city: City): Unit[] =>
-  state.units.filter((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !isAir(u.type))
+  [...harborShips(state, city), ...state.units.filter((u) => u.pos === city.pos && u.owner === city.owner && !UNITS[u.type].civil && !isAir(u.type) && !isShip(u.type))]
     .sort((a, b) => UNITS[b.type].strength - UNITS[a.type].strength);
 
-/** Verteidigungsstärke: Grundwert, Technologien, Mauer ein Fünftel der stärksten Einheit darin und 2 für jede weitere, höchstens 10. */
+/** Verteidigungsstärke: Grundwert, Technologien, Mauer, ein Fünftel der stärksten Einheit darin oder davor und 2 für jede weitere, höchstens 10. */
 export function cityStrength(state: GameState, city: City): number {
   const [guard, ...others] = garrison(state, city);
   return 13 + techLevel(state.players[city.owner]!) + (city.buildings.includes('walls') ? 8 : 0)

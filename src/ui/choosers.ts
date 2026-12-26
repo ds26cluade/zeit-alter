@@ -13,6 +13,7 @@ import { UNITS } from '../data/units';
 import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
 import { HANGAR, isAir, planesAt, rebaseOptions } from '../engine/air';
 import { distance } from '../engine/hex';
+import { harborShips } from '../engine/combat';
 import { garrisonOf, guards } from '../engine/orders';
 import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
 import type { MoodReason } from '../engine/mood';
@@ -198,6 +199,7 @@ export function showMood(state: GameState, city: City, act: { build: (id: BuildI
 export function chooseGuard(state: GameState, city: City, act: { station: (unitId: number) => void; select: (unitId: number) => void; build: () => void; barracks: () => void }): void {
   const strength = (u: Unit) => `Stärke ${UNITS[u.type].strength}, Leben ${u.hp}`;
   const present = garrisonOf(state, city).map((u): Option => ({ name: UNITS[u.type].name, right: 'auswählen', detail: strength(u), pick: () => act.select(u.id) }));
+  const ships = harborShips(state, city).map((u): Option => ({ name: UNITS[u.type].name, right: 'auswählen', detail: `${strength(u)}, ${u.pos === city.pos ? 'im Hafen' : 'vor der Stadt'}`, pick: () => act.select(u.id) }));
   const options = guards(state, city).slice(0, 8).map(({ unit, rounds: n }, k): Option => ({
     name: UNITS[unit.type].name,
     right: rounds(n),
@@ -217,6 +219,7 @@ export function chooseGuard(state: GameState, city: City, act: { station: (unitI
     : `Kampfeinheiten machen die Stadt stärker, die erste hebt auch die Zufriedenheit um 1. Platz ist für ${roomFor(state, city.pos, 'fighter')}. Sie ziehen selbst hin und verschanzen sich.`;
   show(`Besatzung für ${city.name}`, note, [
     ...(present.length ? [{ heading: 'In der Stadt', options: present }] : []),
+    ...(ships.length ? [{ heading: 'Schiffe an der Stadt', options: ships }] : []),
     ...(options.length ? [{ heading: present.length ? 'Verstärkung holen' : 'Einheit holen', options }] : []),
     { options: [...barracks, { name: 'Neue Einheit ausbilden', right: '', detail: options.length || full ? 'Bauauftrag ändern' : 'Zurzeit ist keine andere Kampfeinheit frei', pick: act.build }] },
   ]);

@@ -79,7 +79,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = HAS_SERVER ? '29' : '28';
+const NEWS = HAS_SERVER ? '30' : '29';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -408,10 +408,15 @@ export async function startApp(): Promise<void> {
       : `Bewegung ${decimal(u.moves)} von ${fullMoves(game, u, u.pos)}`;
   }
 
+  /** Eigene Stadt, neben der das Schiff auf dem Wasser liegt. */
+  const portOf = (u: Unit): City | undefined =>
+    (isShip(u.type) && !cityAt(game, u.pos) ? game.cities.find((c) => c.owner === u.owner && distance(game.map, c.pos, u.pos) === 1) : undefined);
+
   function describeUnit(u: Unit): { title: string; text: string } {
     const city = cityAt(game, u.pos);
     const lane = game.routes.find((r) => escortOf(game, r)?.id === u.id);
-    const place = city ? city.name : lane ? `sichert Handelsweg, +${ESCORT_GOLD} Gold` : describeTile(u.pos).title;
+    const port = portOf(u);
+    const place = city ? city.name : port ? `schützt ${port.name}${lane ? ` und einen Handelsweg, +${ESCORT_GOLD} Gold` : ''}` : lane ? `sichert Handelsweg, +${ESCORT_GOLD} Gold` : describeTile(u.pos).title;
     return { title: `${UNITS[u.type].name}${u.hp < 100 ? `, ${u.hp} Leben` : ''}`, text: `${unitStatus(u)} · ${place}` };
   }
 
@@ -553,7 +558,7 @@ export async function startApp(): Promise<void> {
       out.push(button(label, command('cancelOrder')));
     }
     if (needsOrders(u)) {
-      out.push(button(isAir(u.type) ? 'Bereitschaft' : shipUnder(game, u) ? 'An Bord bleiben' : UNITS[u.type].civil ? 'Schlafen' : isWater(game.map.tiles[u.pos]!) ? 'Ankern' : needsEscort(u.type) && cityAt(game, u.pos) ? 'Stationieren' : 'Verschanzen', command('restUnit')));
+      out.push(button(isAir(u.type) ? 'Bereitschaft' : shipUnder(game, u) ? 'An Bord bleiben' : UNITS[u.type].civil ? 'Schlafen' : isWater(game.map.tiles[u.pos]!) ? 'Ankern' : needsEscort(u.type) && cityAt(game, u.pos) ? 'Stationieren' : 'Verschanzen', command('restUnit'), portOf(u) ? { sub: `schützt ${portOf(u)!.name}` } : {}));
       // Bei der letzten offenen Einheit übernimmt der große Knopf das Aussetzen.
       if (waitingUnits().length > 1 || pending) out.push(button('Aussetzen', command('skipUnit')));
     }
@@ -1854,6 +1859,7 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     refresh();
     openNews('Neu in dieser Fassung', ...[
       ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 29 ? [] : ['Schiffe schützen Städte: Eigene Schiffe direkt neben einer Stadt machen sie jetzt genauso stärker wie Truppen darin. Du findest sie in der Stadt unter „Besatzung“. Der Gegner kann sie aber vorher versenken.']),
       ...(Number(getSetting('neues')) >= 28 ? [] : ['Forschung kaufen: Tippe oben auf die Forschung. Mit genug Gold bezahlst du den Rest der laufenden Technologie, dann ist sie schon nächste Runde erforscht. Das ist teurer als ein Bauauftrag, lohnt sich also vor allem kurz vor dem Ziel.']),
       ...(Number(getSetting('neues')) >= 27 ? [] : ['Geheimdienst: Mit „Bildung“ baust du ihn in deinen Städten. Fremde Spione scheitern dort meist und fliegen fast immer auf. Er kostet 4 Gold je Runde, und jeder weitere wird teurer. Du findest ihn auch im Menü unter „Spione“.',
       'Nach dem Ende: Ist eine Partie vorbei, liegt die ganze Welt offen. Dann kannst du auch die Städte der anderen Völker ansehen.']),
