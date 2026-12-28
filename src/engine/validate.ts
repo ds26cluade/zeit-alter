@@ -43,7 +43,7 @@ const isState = shape({
     height: (h) => h === MAP_HEIGHT,
     tiles: list(shape({
       terrain: key(TERRAIN), resource: optional(key(RESOURCES)), improvement: optional(key({ farm: 1, mine: 1, pasture: 1 })),
-      forest: optional(bool), road: optional(bool), way: optional(key({ rail: 1, motorway: 1 })), city: optional(num),
+      forest: optional(bool), road: optional(bool), way: optional(key({ rail: 1, motorway: 1 })), tunnel: optional(bool), fort: optional(bool), city: optional(num),
     })),
   })(v) && (v as { tiles: unknown[] }).tiles.length === size,
   players: (v) => list(shape({
@@ -55,7 +55,7 @@ const isState = shape({
   offers: list(shape({ by: index, to: index, turn: num })),
   units: list(shape({
     id: num, type: key(UNITS), owner: index, pos: tile, hp: num, moves: nonNegative, goto: orNull(tile),
-    skipped: bool, resting: bool, auto: bool, work: orNull(shape({ kind: key(WORKS), left: num })),
+    skipped: bool, resting: bool, auto: bool, work: orNull(shape({ kind: key(WORKS), left: num, tile: optional(tile) })),
     task: optional((v) => (isObj(v) && v.kind === 'land' ? shape({ kind: key({ land: 1 }), tile }) : isObj(v) && v.kind === 'road' ? shape({ kind: key({ road: 1 }), from: tile, to: tile, direct: optional((d) => d === true), way: optional(key(SPEED)) }) : shape({ kind: key({ explore: 1, station: 1, circle: 1 }) }))(v)),
     xp: nonNegative, dug: nonNegative, acted: bool, flown: optional(bool), lap: optional(num), promotions: unique(key({ attack: 1, defense: 1, healing: 1 })),
   })),

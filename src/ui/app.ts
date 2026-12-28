@@ -33,7 +33,7 @@ import {
   atWar, cityAt, exploredShare, knownResource, lastTurn, moveCost, needsOrders, playerYields, relation, score, tileOwner,
 } from '../engine/state';
 import { MISSIONS } from '../data/missions';
-import { BARRACKS_ROOM, hasRoom, isHuman, roomFor, slotOf, wayOf } from '../engine/state';
+import { BARRACKS_ROOM, hasRoom, isHuman, isUndug, roomFor, slotOf, wayOf } from '../engine/state';
 import type { City, Focus, GameState, PromotionId, Spy, Unit } from '../engine/state';
 import { spiesOf, spyObstacle } from '../engine/spies';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
@@ -46,7 +46,7 @@ import type { Entry, RoomView } from '../online/protocol';
 import { HAS_SERVER, createRoom, joinRoom, lookUp, socketUrl } from '../online/server';
 import { dropSave, loadSave, loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
-import { chooseBase, chooseBuild, chooseGuard, chooseHangar, chooseResearch, chooseRoad, chooseRoute, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
+import { chooseBase, chooseBuild, chooseGuard, chooseHangar, chooseResearch, chooseRoad, chooseRoute, chooseWork, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed, yearName } from './format';
 import { attachGestures } from './gestures';
@@ -63,9 +63,9 @@ import { showStack, showUnits } from './units';
 import { showAllCities, showCity } from './epilogue';
 import { chooseIdleSpies, chooseMission, chooseTarget, showSpies, spyStatus } from './spies';
 import { canExplore, garrisonOf, shoreFor, suggestScouting } from '../engine/orders';
-import { missingRoads, nextRoad, openSites, roadObstacle, roadPath, roadPlans } from '../engine/roads';
+import { buildTime, missingRoads, nextRoad, openSites, roadObstacle, roadPath, roadPlans } from '../engine/roads';
 import type { Road, RoadPlan } from '../engine/roads';
-import { openWorks, pavingTurns } from '../engine/worker';
+import { openWorks } from '../engine/worker';
 import { getSetting, setSetting } from './settings';
 import { play as playSound, setSound, setupSound, soundFor, soundOn } from './sound';
 
@@ -79,7 +79,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = HAS_SERVER ? '30' : '29';
+const NEWS = HAS_SERVER ? '31' : '30';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -112,7 +112,7 @@ export async function startApp(): Promise<void> {
   /** Mit `land` gehen die Einheiten an Bord des gewählten Schiffs dort an Land. */
   let pending: { target: number; path: PathStep[]; land?: true } | null = null;
   /** Zuvor gewählte Einheit, die auf das gerade angetippte eigene Feld ziehen könnte. */
-  let mover: { unitId: number; target: number; land?: true } | null = null;
+  let mover: { unitId: number; target: number; land?: true; dig?: true } | null = null;
   /** Stand vor dem letzten Zug, solange er sich zurücknehmen lässt. */
   let undoState: GameState | null = null;
   /** Vorgemerkter Angriff der gewählten Einheit oder Stadt. */
@@ -256,14 +256,15 @@ export async function startApp(): Promise<void> {
     if (!missing.length) return null;
     if (path.indexOf(u.pos) > path.indexOf(missing[0]!)) path = path.reverse();
     const tiles = path.slice(path.indexOf(u.pos) + 1);
-    return tiles.length ? tiles.map((tile) => ({ tile, turn: missing.length * pavingTurns(road.way ?? 'road') - (u.moves > 0 ? 1 : 0) })) : null;
+    return tiles.length ? tiles.map((tile) => ({ tile, turn: buildTime(game, missing, road.way) - (u.moves > 0 ? 1 : 0) })) : null;
   }
 
   /** Knöpfe, mit denen ein Pionier bis zu diesem Feld baut. Kennt er die Eisenbahn, lohnt sich eine bloße Straße nicht mehr. */
   function roadAction(u: Unit, target: number): HTMLElement[] {
     if (u.type !== 'pioneer') return [];
     const { techs } = game.players[me]!;
-    const ways = (['rail', 'motorway'] as const).filter((w) => techs.includes(WORKS[w].tech));
+    const dig = isUndug(game.map.tiles[target]!);
+    const ways = (['rail', 'motorway'] as const).filter((w) => !(dig && w === 'motorway') && techs.includes(WORKS[w].tech));
     const choices = (ways.length ? ways : (['road'] as const)).map((way) => {
       const road: Road = { from: u.pos, to: target, way };
       return { way, road, obstacle: roadObstacle(game, u, road) };
@@ -271,11 +272,12 @@ export async function startApp(): Promise<void> {
     const open = choices.filter((c) => !c.obstacle);
     // Geht gar nichts, genügt ein Knopf mit dem Grund.
     return (open.length ? open : choices.slice(-1)).map(({ way, road, obstacle }) => {
-      const length = obstacle ? 0 : openSites(game, u, road)!.length * pavingTurns(way);
-      return button(`${WORKS[way].name} hierher bauen`, () => {
+      const sites = obstacle ? [] : openSites(game, u, road)!;
+      const tunnels = sites.some((i) => isUndug(game.map.tiles[i]!));
+      return button(`${dig ? 'Tunnel' : WORKS[way].name} hierher bauen`, () => {
         select({ unit: u });
         void execute({ type: 'buildRoad', unitId: u.id, target, way });
-      }, { className: 'wide strong', disabled: obstacle !== null, sub: obstacle ?? `${WORKS[way].effect}, dauert etwa ${rounds(length)}` });
+      }, { className: 'wide strong', disabled: obstacle !== null, sub: obstacle ?? `${dig ? '' : `${tunnels ? 'samt Tunnel' : WORKS[way].effect}, `}dauert etwa ${rounds(buildTime(game, sites, way))}` });
     });
   }
 
@@ -382,7 +384,7 @@ export async function startApp(): Promise<void> {
     return {
       title: [
         TERRAIN[t.terrain].name, t.forest && FOREST.name, resource && RESOURCES[resource].name,
-        t.improvement && WORKS[t.improvement].name, t.road && !cityAt(game, i) && WORKS[wayOf(t)!].name,
+        t.improvement && WORKS[t.improvement].name, t.fort && WORKS.fort.name, t.tunnel && WORKS.tunnel.name, t.road && !(t.tunnel && !t.way) && !cityAt(game, i) && WORKS[wayOf(t)!].name,
       ].filter(Boolean).join(', '),
       text: `${parts.join(', ') || 'Kein Ertrag'} · ${cost === null ? (isWater(t) ? 'befahrbar mit Seefahrt' : 'nicht betretbar') : `Bewegung ${cost}`}${owner !== null && owner !== me ? ` · Gebiet der ${peopleOf(game, owner)}` : ''}`,
     };
@@ -393,8 +395,9 @@ export async function startApp(): Promise<void> {
     const goal = u.goto !== null || u.task?.kind === 'circle' || u.task?.kind === 'land' ? orderPath(u)?.at(-1) : null;
     const road = roadOf(u);
     const left = road ? (openSites(game, u, road)?.length ?? 0) : 0;
-    const plan = road && 'city' in road && road.kind !== 'upgrade' ? ROAD_WORK[road.kind] : `baut eine ${WORKS[road?.way ?? 'road'].name}`;
-    return road ? `${plan}, noch ${left === 1 ? '1 Feld' : `${left} Felder`}`
+    const plan = road && 'city' in road && road.kind !== 'upgrade' ? ROAD_WORK[road.kind] : road && isUndug(game.map.tiles[road.to]!) ? 'baut einen Tunnel' : `baut eine ${WORKS[road?.way ?? 'road'].name}`;
+    return u.work?.kind === 'tunnel' ? `gräbt einen Tunnel, noch ${rounds(u.work.left)}`
+      : road ? `${plan}, noch ${left === 1 ? '1 Feld' : `${left} Felder`}`
       : u.task?.kind === 'station' && goal ? `zieht als Besatzung nach ${cityAt(game, u.goto!)?.name ?? ''}, noch ${rounds(roundsUntil(u, goal))}`
       : u.task?.kind === 'circle' ? `umrundet die Welt${goal ? `, noch ${rounds(roundsUntil(u, goal))}` : ''}`
       : u.task?.kind === 'land' ? `fährt zur Landung${goal ? `, noch ${rounds(roundsUntil(u, goal))}` : ''}`
@@ -443,7 +446,7 @@ export async function startApp(): Promise<void> {
     const units = scene.visible.has(tile) ? game.units.filter((u) => u.pos === tile && u.owner !== me) : [];
     const u = defenderOf(game, units);
     if (!u) return null;
-    const more = units.length > 1 ? ` · ${units.length - 1} weitere` : '';
+    const more = `${game.map.tiles[tile]!.fort ? ' · in einer Festung' : ''}${units.length > 1 ? ` · ${units.length - 1} weitere` : ''}`;
     const strength = UNITS[u.type].civil ? 'unbewaffnet' : `Stärke ${UNITS[u.type].strength - (isAfloat(game.map, u) ? SEA_PENALTY : 0)} · Leben ${u.hp}`;
     return { owner: u.owner, title: `${UNITS[u.type].name} der ${peopleOf(game, u.owner)}`, text: `${strength}${more} · ${relationText(game, me, u.owner)}` };
   }
@@ -534,6 +537,7 @@ export async function startApp(): Promise<void> {
       const knows = (way: WayId) => game.players[me]!.techs.includes(WORKS[way].tech);
       out.push(button('Straßen bauen', command('automate'), { className: 'strong', disabled: !plans.length, sub: !plans.length ? 'alles fertig' : knows('motorway') ? 'samt Autobahn' : knows('rail') ? 'samt Eisenbahn' : 'von selbst' }));
       if (plans.length) out.push(button('Straßenplan', () => openRoads(u), { sub: plans.length === 1 ? '1 Vorschlag' : `${plans.length} Vorschläge` }));
+      if (u.moves > 0 && !isWater(game.map.tiles[u.pos]!)) out.push(button('Bauwerke', () => openWork(u), { sub: 'Tunnel, Festung' }));
     }
     if (canExplore(u) && free && suggestScouting(game, u) !== null) {
       out.push(button('Erkunden', command('explore'), { className: 'strong', sub: 'zieht selbst los' }));
@@ -693,8 +697,9 @@ export async function startApp(): Promise<void> {
       if (m) {
         const { target } = mover!;
         const { land } = mover!;
+        const dig = mover!.dig;
         const aboard = !isShip(m.type) && isWater(game.map.tiles[target]!) && game.units.some((u) => u.owner === me && u.pos === target && isShip(u.type));
-        actions.push(button(land ? 'Truppen hier an Land setzen' : `${UNITS[m.type].name} ${aboard ? 'an Bord bringen' : isAir(m.type) ? 'hierher verlegen' : 'hierher ziehen'}`, () => {
+        if (!dig) actions.push(button(land ? 'Truppen hier an Land setzen' : `${UNITS[m.type].name} ${aboard ? 'an Bord bringen' : isAir(m.type) ? 'hierher verlegen' : 'hierher ziehen'}`, () => {
           select({ unit: m });
           void execute({ type: land ? 'land' : 'moveUnit', unitId: m.id, target });
         }, { className: 'wide strong' }));
@@ -889,8 +894,8 @@ export async function startApp(): Promise<void> {
       else if (e.type === 'spyFailed' && e.owner === me) out.push(e.caught ? `Dein Spion in ${name(e.cityId)} ist aufgeflogen` : `${name(e.cityId)}: Dein Spion scheitert und versucht es erneut`);
       else if (e.type === 'spyFailed' && e.on === me && e.caught) out.push(`Du enttarnst in ${name(e.cityId)} einen Spion der ${peopleOf(game, e.owner)}`);
       else if (e.type === 'cityFounded' && mine(e.cityId)) out.push(`${name(e.cityId)} gegründet`);
-      else if (e.type === 'workDone' && unitById(e.unitId)?.owner === me && !unitById(e.unitId)!.auto && !unitById(e.unitId)!.task) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
-      else if (e.type === 'roadDone' && e.owner === me) out.push(`Die ${WORKS[e.way].name}${cityAt(game, e.tile) ? ` nach ${cityAt(game, e.tile)!.name}` : ''} ist fertig`);
+      else if (e.type === 'workDone' && unitById(e.unitId)?.owner === me && !unitById(e.unitId)!.auto && !unitById(e.unitId)!.task && !events.some((x) => x.type === 'roadDone' && x.unitId === e.unitId)) out.push(`${WORKS[e.kind].name}: Arbeit beendet`);
+      else if (e.type === 'roadDone' && e.owner === me) out.push(`${game.map.tiles[e.tile]!.tunnel ? 'Der Tunnel' : `Die ${WORKS[e.way].name}`}${cityAt(game, e.tile) ? ` nach ${cityAt(game, e.tile)!.name}` : ''} ist fertig`);
       else if (e.type === 'roadsDone' && e.owner === me) out.push(`Dein Pionier hat alle wichtigen Straßen gebaut${unitById(e.unitId)?.goto != null ? ' und kehrt an Land zurück' : ''}`);
       else if (e.type === 'explored' && e.owner === me) out.push(`${UNITS[unitById(e.unitId)!.type].name}: Hier gibt es nichts mehr zu entdecken${unitById(e.unitId)!.goto !== null ? ', die Einheit kehrt an Land zurück' : ''}`);
       else if (e.type === 'landed' && e.owner === me) out.push(e.count === 1 ? 'Eine Einheit ist an Land gegangen' : `${e.count} Einheiten sind an Land gegangen`);
@@ -1122,6 +1127,12 @@ export async function startApp(): Promise<void> {
       const barred = unit && owner !== null && owner !== me && !atWar(game, me, owner) && game.players[me]!.explored[tile];
       const enemy = unit && targetAt(game, me, tile) && scene.visible.has(tile);
       select({ tile });
+      if (unit?.type === 'pioneer' && game.players[me]!.explored[tile] && isUndug(game.map.tiles[tile]!)) {
+        mover = { unitId: unit.id, target: tile, dig: true };
+        hints.finish('tunnel');
+        refresh();
+        return;
+      }
       if (barred) toast(`Im Frieden ist das Gebiet der ${peopleOf(game, owner)} gesperrt.`);
       else if (unit && isAir(unit.type)) toast(enemy ? 'Außerhalb der Reichweite. Verlege das Flugzeug in eine nähere Stadt.' : 'Flugzeuge greifen rot markierte Ziele an. In andere Städte kommen sie mit „Verlegen“.');
       else if (unit && !isShip(unit.type) && !canSail(game, me) && game.players[me]!.explored[tile] && isWater(game.map.tiles[tile]!)) {
@@ -1209,6 +1220,12 @@ export async function startApp(): Promise<void> {
 
   function openRoads(u: Unit): void {
     chooseRoad(game, u, (road) => void execute({ type: 'buildRoad', unitId: u.id, from: road.from, target: road.to, ...(road.direct ? { direct: true } : {}), ...(road.way ? { way: road.way } : {}) }));
+  }
+
+  function openWork(u: Unit): void {
+    hints.finish('tunnel');
+    showHint();
+    chooseWork(game, u, (kind) => void execute({ type: 'work', unitId: u.id, kind }), () => toast('Tippe auf das Gebirge, durch das der Weg führen soll.'));
   }
 
   function openBases(u: Unit): void {
@@ -1859,6 +1876,7 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     refresh();
     openNews('Neu in dieser Fassung', ...[
       ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 30 ? [] : ['Pioniere können mehr: Ab „Ingenieurwesen“ graben sie Tunnel, durch die alle übers Gebirge kommen. Wähle einen Pionier und tippe auf ein Gebirge. Unter „Bauwerke“ findest du auch Festungen für deine Truppen, das Aufforsten und den Abriss von Straßen.']),
       ...(Number(getSetting('neues')) >= 29 ? [] : ['Schiffe schützen Städte: Eigene Schiffe direkt neben einer Stadt machen sie jetzt genauso stärker wie Truppen darin. Du findest sie in der Stadt unter „Besatzung“. Der Gegner kann sie aber vorher versenken.']),
       ...(Number(getSetting('neues')) >= 28 ? [] : ['Forschung kaufen: Tippe oben auf die Forschung. Mit genug Gold bezahlst du den Rest der laufenden Technologie, dann ist sie schon nächste Runde erforscht. Das ist teurer als ein Bauauftrag, lohnt sich also vor allem kurz vor dem Ziel.']),
       ...(Number(getSetting('neues')) >= 27 ? [] : ['Geheimdienst: Mit „Bildung“ baust du ihn in deinen Städten. Fremde Spione scheitern dort meist und fliegen fast immer auf. Er kostet 4 Gold je Runde, und jeder weitere wird teurer. Du findest ihn auch im Menü unter „Spione“.',

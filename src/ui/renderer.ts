@@ -181,6 +181,8 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
 
   for (const i of known) {
     if (detailed && map.tiles[i]!.improvement) drawImprovement(c, map.tiles[i]!, at(i).x, at(i).y);
+    if (map.tiles[i]!.fort) drawFort(c, at(i).x, at(i).y);
+    if (map.tiles[i]!.tunnel) drawTunnel(c, at(i).x, at(i).y);
     const r = knownResource(state.players[player]!, map.tiles[i]!);
     if (r && detailed) drawResource(c, r, at(i).x, at(i).y + 15);
   }
@@ -357,6 +359,44 @@ function drawRoads(c: Ctx, scene: Scene, known: number[], seen: (i: number) => b
     line(ways.motorway, INK, 10.5);
     line(ways.motorway, '#f2a33a', 7.5);
     line(ways.motorway, '#fff', 1.8);
+  }
+  c.restore();
+}
+
+/** Festung im Grundriss: ein Wall mit vier Bastionen, groß genug, um hinter einer Figur hervorzuschauen. */
+function drawFort(c: Ctx, x: number, y: number): void {
+  c.save();
+  c.translate(x, y);
+  c.beginPath();
+  for (let k = 0; k < 4; k++) {
+    const turn = (k * Math.PI) / 2;
+    for (const [a, r] of [[0.3, 20], [0.55, 31], [1.02, 31], [1.27, 20]] as const) c.lineTo(Math.cos(turn + a) * r, Math.sin(turn + a) * r * 0.86);
+  }
+  c.closePath();
+  c.fillStyle = '#d8cdb6';
+  c.fill();
+  c.strokeStyle = '#fff';
+  c.lineWidth = 5;
+  c.stroke();
+  c.strokeStyle = INK;
+  c.lineWidth = 2.4;
+  c.stroke();
+  c.restore();
+}
+
+/** Tunnelportal vor dem Berg. */
+function drawTunnel(c: Ctx, x: number, y: number): void {
+  c.save();
+  c.translate(x, y + 3);
+  for (const [r, color] of [[12, '#fff'], [10.5, '#8d8371'], [7, INK]] as const) {
+    c.beginPath();
+    c.moveTo(-r, 9);
+    c.lineTo(-r, 0);
+    c.arc(0, 0, r, Math.PI, 0);
+    c.lineTo(r, 9);
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
   }
   c.restore();
 }

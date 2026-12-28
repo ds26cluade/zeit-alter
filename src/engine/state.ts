@@ -13,6 +13,7 @@ import type { ResourceId, TerrainId, Yields } from '../data/terrain';
 import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
 import type { WorldId } from '../data/worlds';
+import { neighbors } from './hex';
 import type { Grid } from './hex';
 import { isAir } from './air';
 import { canSail, isShip, isWater } from './sea';
@@ -27,6 +28,9 @@ export interface Tile {
   road?: true;
   /** Ausgebaute Straße. */
   way?: 'rail' | 'motorway';
+  /** Durch dieses Gebirge führt ein Tunnel. */
+  tunnel?: true;
+  fort?: true;
   /** Stadt, zu deren Gebiet das Feld gehört. */
   city?: number;
 }
@@ -50,7 +54,8 @@ export interface Unit {
   /** Verschanzt oder schlafend, bis ein neuer Befehl kommt. */
   resting: boolean;
   /** Laufender Auftrag eines Arbeiters. */
-  work: { kind: WorkId; left: number } | null;
+  /** `tile` steht nur beim Tunnel dabei, denn den gräbt der Pionier vom Nachbarfeld aus. */
+  work: { kind: WorkId; left: number; tile?: number } | null;
   /** Arbeiter sucht sich seine Aufträge selbst, ein Pionier verbindet die eigenen Städte. */
   auto: boolean;
   /** Auftrag über mehrere Runden: eine Straße bauen, die Karte erkunden, in eine Stadt ziehen und sie bewachen die Welt umrunden oder die Ladung an Land bringen. */
@@ -206,6 +211,7 @@ export const techLevel = (player: Player): number => player.techs.reduce((n, t) 
 
 /** Bewegungskosten des Feldes zu Fuß und ohne Straße, `null` heißt nicht betretbar. */
 export function moveCost(tile: Tile, civ?: CivId): number | null {
+  if (tile.tunnel) return 1;
   const base = TERRAIN[tile.terrain].moveCost;
   return base !== null && tile.forest && civ !== 'celts' ? Math.max(base, FOREST.moveCost) : base;
 }
@@ -317,21 +323,32 @@ export function hasRoom(state: GameState, owner: number, tile: number, coming: {
   return (Object.keys(SLOTS) as Slot[]).every((s) => !count(coming, s) || count(there, s) + count(coming, s) <= roomFor(state, tile, s));
 }
 
-/** Arbeiten, die ein Arbeiter auf dem Feld jetzt beginnen kann. */
+/** Gebirge, durch das noch kein Weg führt. */
+export const isUndug = (t: Tile): boolean => t.terrain === 'mountain' && !t.tunnel;
+
+/** Arbeiten, die auf dem Feld jetzt möglich sind, von Arbeitern oder Pionieren. */
 export function possibleWorks(state: GameState, player: number, tile: number): WorkId[] {
   const t = state.map.tiles[tile]!;
   const p = state.players[player]!;
+  const owner = tileOwner(state, tile);
+  const own = owner === player;
+  const foreign = !own && owner !== null;
+  if (isUndug(t)) return !foreign && p.techs.includes(WORKS.tunnel.tech) ? ['tunnel'] : [];
   if (cityAt(state, tile) || moveCost(t) === null) return [];
-  const own = tileOwner(state, tile) === player;
-  const foreign = !own && tileOwner(state, tile) !== null;
+  const enemy = foreign && atWar(state, player, owner);
   const fits: Record<WorkId, boolean> = {
-    farm: own && !t.improvement && !t.forest && (t.terrain === 'grass' || t.terrain === 'plains') && knownResource(p, t) !== 'horses',
-    mine: own && !t.improvement && t.terrain === 'hill',
-    pasture: own && t.improvement !== 'pasture' && !t.forest && knownResource(p, t) === 'horses',
+    farm: own && !t.fort && !t.improvement && !t.forest && (t.terrain === 'grass' || t.terrain === 'plains') && knownResource(p, t) !== 'horses',
+    mine: own && !t.fort && !t.improvement && t.terrain === 'hill',
+    pasture: own && !t.fort && t.improvement !== 'pasture' && !t.forest && knownResource(p, t) === 'horses',
     clear: own && !!t.forest,
     road: !foreign && !t.road,
     rail: !foreign && !t.way,
     motorway: !foreign && t.way !== 'motorway',
+    tunnel: false,
+    // Zwischen zwei Festungen bleibt mindestens ein Feld frei.
+    fort: !foreign && !t.fort && !t.tunnel && !t.improvement && !neighbors(state.map, tile).some((n) => state.map.tiles[n]!.fort),
+    plant: own && !t.forest && !t.fort && !t.improvement && (t.terrain === 'grass' || t.terrain === 'plains' || t.terrain === 'tundra'),
+    raze: (!foreign || enemy) && ((!!t.road && !t.tunnel) || !!t.fort || (enemy && !!t.improvement)),
   };
   return (Object.keys(fits) as WorkId[]).filter((w) => fits[w] && p.techs.includes(WORKS[w].tech));
 }

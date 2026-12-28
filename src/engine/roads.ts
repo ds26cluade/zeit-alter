@@ -2,9 +2,10 @@ import { SPEED, WORKS } from '../data/improvements';
 import type { WayId } from '../data/improvements';
 import { TECHS } from '../data/techs';
 import { distance, neighbors, withinRange } from './hex';
-import { atWar, cityAt, moveCost, possibleWorks, speedAt, tileOwner } from './state';
+import { atWar, cityAt, isUndug, moveCost, possibleWorks, speedAt, tileOwner } from './state';
 import type { City, GameState, Unit } from './state';
 import { hostilesNear } from './units';
+import { pavingTurns } from './worker';
 
 /** Planungskosten eines Feldes: Vorhandene Straßen sind fast umsonst, neue Felder teuer, schweres Gelände etwas teurer. */
 const PAVED = 1;
@@ -13,18 +14,23 @@ const UNPAVED = 8;
 const PAVED_DIRECT = 7;
 /** Beim Ausbau folgt die neue Strecke meist der alten Straße. */
 const REBUILD = 7;
+/** Ein Tunnel dauert so lange wie fünf Felder Straße. Vorher lohnt sich der Umweg. */
+const DIG = 45;
 
 /** Günstigste Strecken der gewünschten Art ab einem Feld über bekanntes Land, ohne fremdes Gebiet. */
 function survey(state: GameState, player: number, from: number, way: WayId = 'road', direct = false): { dist: Int32Array; prev: Int32Array } {
   const { map } = state;
-  const { explored } = state.players[player]!;
+  const { explored, techs } = state.players[player]!;
+  const digs = techs.includes(WORKS.tunnel.tech);
   const dist = new Int32Array(map.tiles.length).fill(-1);
   const prev = new Int32Array(map.tiles.length).fill(-1);
   const cost = (i: number): number | null => {
     const t = map.tiles[i]!;
     const owner = tileOwner(state, i);
     const terrain = moveCost(t);
-    if (!explored[i] || terrain === null || (owner !== null && owner !== player)) return null;
+    if (!explored[i] || (owner !== null && owner !== player)) return null;
+    if (digs && isUndug(t)) return DIG;
+    if (terrain === null) return null;
     if (!t.road) return UNPAVED + terrain;
     if (way !== 'road' && speedAt(state, i) < SPEED[way]) return REBUILD;
     return direct ? PAVED_DIRECT : PAVED;
@@ -58,9 +64,13 @@ export function roadPath(state: GameState, player: number, { from, to, direct, w
   return dist[to]! < 0 ? null : trace(prev, from, to);
 }
 
-/** Felder des Verlaufs, denen noch ein Weg dieser Art fehlt. */
+/** Felder des Verlaufs, denen noch ein Weg dieser Art oder ein Tunnel fehlt. */
 export const missingRoads = (state: GameState, player: number, path: number[], way: WayId = 'road'): number[] =>
-  path.filter((i) => possibleWorks(state, player, i).includes(way));
+  path.filter((i) => possibleWorks(state, player, i).some((w) => w === way || w === 'tunnel'));
+
+/** Runden, die der Bau dieser Felder ohne Laufwege dauert. */
+export const buildTime = (state: GameState, sites: number[], way: WayId = 'road'): number =>
+  sites.reduce((n, i) => n + (isUndug(state.map.tiles[i]!) ? WORKS.tunnel.turns : pavingTurns(way)), 0);
 
 /** Alle Felder, die über Straßen mit diesem verbunden sind, mit der Zahl der Schritte dorthin. */
 function roadSteps(state: GameState, from: number): Map<number, number> {
@@ -212,6 +222,7 @@ export function roadObstacle(state: GameState, unit: Unit, road: Road): string |
   if (!state.map.tiles[road.to] || !state.map.tiles[road.from]) return 'Dorthin führt kein Landweg.';
   const work = WORKS[road.way ?? 'road'];
   if (!canPave(state, unit.owner, road.way)) return `Dafür fehlt noch „${TECHS[work.tech].name}“.`;
+  if (isUndug(state.map.tiles[road.to]!) && !state.players[unit.owner]!.techs.includes(WORKS.tunnel.tech)) return `Für Tunnel fehlt noch „${TECHS[WORKS.tunnel.tech].name}“.`;
   const owner = tileOwner(state, road.to);
   if (owner !== null && owner !== unit.owner) return cityAt(state, road.to) ? 'Der Bau endet an der Grenze.' : 'In fremdem Gebiet kannst du nicht bauen.';
   const sites = openSites(state, unit, road);

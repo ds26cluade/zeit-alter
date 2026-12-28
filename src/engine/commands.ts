@@ -234,8 +234,8 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
     case 'foundCity':
       return foundCity(state, unit, events);
     case 'work':
-      if (unit.type !== 'worker') return 'Das können nur Arbeiter.';
-      if (unit.moves <= 0) return 'Der Arbeiter ist für diese Runde erschöpft.';
+      if (unit.type !== 'worker' && unit.type !== 'pioneer') return 'Das können nur Arbeiter und Pioniere.';
+      if (unit.moves <= 0) return `${unit.type === 'worker' ? 'Der Arbeiter' : 'Der Pionier'} ist für diese Runde erschöpft.`;
       if (!openWorks(state, unit).includes(cmd.kind)) return 'Das geht auf diesem Feld nicht.';
       clearOrders(unit);
       startWork(unit, cmd.kind);
@@ -332,6 +332,7 @@ function foundCity(state: GameState, unit: Unit, events: GameEvent[]): string | 
   const center = state.map.tiles[unit.pos]!;
   delete center.forest;
   delete center.improvement;
+  delete center.fort;
   center.road = true;
   center.city = city.id;
   const area = withinRange(state.map, unit.pos, 1);

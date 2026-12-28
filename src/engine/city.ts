@@ -241,6 +241,7 @@ export function nextClaim(state: GameState, city: City): number | null {
 /** Grund, warum hier keine Stadt entstehen kann, oder `null`. */
 export function foundingObstacle(state: GameState, player: number, tile: number): string | null {
   if (isWater(state.map.tiles[tile]!)) return 'Städte brauchen festen Boden.';
+  if (state.map.tiles[tile]!.terrain === 'mountain') return 'Im Gebirge ist kein Platz für eine Stadt.';
   if (state.cities.some((c) => distance(state.map, c.pos, tile) < MIN_CITY_DISTANCE)) return 'Zu nah an einer anderen Stadt.';
   const owner = tileOwner(state, tile);
   return owner !== null && owner !== player ? 'Das Gebiet gehört einem anderen Volk.' : null;

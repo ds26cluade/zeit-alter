@@ -5,7 +5,7 @@ import { findPath, reachEver, roundsUntil } from './path';
 import { nextRoad, openSites } from './roads';
 import { isAir } from './air';
 import { cargoOf, isAfloat, isWater, needsEscort } from './sea';
-import { possibleWorks } from './state';
+import { isUndug, possibleWorks } from './state';
 import type { City, GameState, Unit } from './state';
 import { disembark, landingPlan, landingRoute, march } from './units';
 import { voyagePath } from './voyage';
@@ -128,6 +128,17 @@ function circle(state: GameState, unit: Unit, events: GameEvent[]): void {
   }
 }
 
+/** Feld, von dem aus der Pionier hier baut: das Feld selbst, vor einem Gebirge das nächste begehbare daneben. */
+function standFor(state: GameState, unit: Unit, site: number): number | null {
+  if (!isUndug(state.map.tiles[site]!)) return site === unit.pos || findPath(state, unit, site) ? site : null;
+  const spots = neighbors(state.map, site).filter((i) => !isWater(state.map.tiles[i]!));
+  if (spots.includes(unit.pos)) return unit.pos;
+  return spots.flatMap((i) => {
+    const path = findPath(state, unit, i);
+    return path ? [{ i, n: roundsUntil(unit, path.at(-1)!), steps: path.length }] : [];
+  }).sort((a, b) => a.n - b.n || a.steps - b.steps || a.i - b.i)[0]?.i ?? null;
+}
+
 /** Pionier: zum nächsten offenen Feld der Straße gehen und dort bauen. */
 function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
   if ((!unit.auto && !unit.task) || unit.work) return;
@@ -148,9 +159,10 @@ function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
     return;
   }
   // Wo schon jemand an der Straße baut, wird kein Zweiter gebraucht.
-  const busy = new Set(state.units.filter((u) => u.id !== unit.id && u.owner === unit.owner && u.work && isWay(u.work.kind)).map((u) => u.pos));
-  const site = sites?.find((i) => !busy.has(i) && (i === unit.pos || findPath(state, unit, i)));
-  if (site === undefined) {
+  const busy = new Set(state.units.filter((u) => u.id !== unit.id && u.owner === unit.owner && u.work && (isWay(u.work.kind) || u.work.kind === 'tunnel')).map((u) => u.work!.tile ?? u.pos));
+  let stand: number | null = null;
+  const site = sites?.find((i) => !busy.has(i) && (stand = standFor(state, unit, i)) !== null);
+  if (site === undefined || stand === null) {
     // Automatische Pioniere warten, bis das Feld frei ist, andere fragen nach.
     if (unit.auto || sites?.every((i) => busy.has(i))) {
       // Gewartet wird an Land.
@@ -162,13 +174,17 @@ function pave(state: GameState, unit: Unit, events: GameEvent[]): void {
     events.push({ type: 'orderBlocked', unitId: unit.id, owner: unit.owner, reason: 'terrain' });
     return;
   }
-  if (site !== unit.pos && unit.moves > 0) {
-    unit.goto = site;
+  if (stand !== unit.pos && unit.moves > 0) {
+    unit.goto = stand;
     march(state, unit, events);
     unit.goto = null;
   }
   // Der letzte Schritt darf alle Bewegungspunkte kosten, sonst stünde er im Wald jede zweite Runde still.
-  if (unit.pos !== site) return;
+  if (unit.pos !== stand) return;
+  if (stand !== site) {
+    startWork(unit, 'tunnel', site);
+    return;
+  }
   // Neue Strecken entstehen gleich als Eisenbahn, sobald das ebenso schnell geht.
   const way = road.way ?? 'road';
   startWork(unit, way === 'road' && possibleWorks(state, unit.owner, site).includes('rail') ? 'rail' : way);

@@ -60,7 +60,7 @@ Sechseckfelder. Unbekanntes ist verdeckt, bereits Gesehenes ohne Sichtkontakt is
 | Wüste | 0 | 0 | 0 | 1 | |
 | Hügel | 0 | 2 | 0 | 2 | +3 Kampfstärke für Verteidiger |
 | Meer | 1 | 0 | 1 | 1 | erst mit Seefahrt befahrbar, von Städten nutzbar |
-| Gebirge | 0 | 0 | 0 | – | nicht betretbar, Sichthindernis |
+| Gebirge | 0 | 0 | 0 | – | nur durch Tunnel betretbar, Sichthindernis |
 
 **Bewegung:** Eine Einheit darf jedes begehbare Feld betreten, solange sie noch Bewegungspunkte hat,
 auch wenn das Feld mehr kostet als übrig ist. Ferne Ziele läuft sie in den nächsten Runden selbst an.
@@ -220,7 +220,7 @@ Schaden = 30 × e^(0,04 × (eigene Stärke − gegnerische Stärke)) × Zufall(0
 
 Gleich starke Einheiten nehmen sich also rund 30 Punkte ab. Ein Schwertkämpfer (36) fügt einem
 Krieger (20) rund 57 zu und erhält rund 16. Fernkämpfer erleiden keinen Gegenschaden.
-Verschanzen gibt +3 pro Runde, höchstens +6.
+Verschanzen gibt +3 pro Runde, höchstens +6. Eine Festung gibt +6 und heilt 20 je Runde, auch dem Feind.
 
 **Vor jedem Angriff siehst du die Schadensspanne für beide Seiten.** Das Ergebnis steht mit dem
 Spielstand fest: Neu laden ändert den Zufall nicht.
@@ -262,8 +262,12 @@ Spielstand fest: Neu laden ändert den Zufall nicht.
 | Straße | 2, Pionier 1 | Bewegungskosten halbiert | überall außer in fremdem Gebiet |
 | Eisenbahn | nur Pionier, 1 | Bewegungskosten auf ein Drittel | wie Straße, ab „Eisenbahn“ |
 | Autobahn | nur Pionier, 2 | Bewegungskosten auf ein Viertel | wie Straße, ab „Verbrennungsmotor“ |
+| Tunnel | nur Pionier, 5 | Gebirge wird betretbar, samt Straße oder Eisenbahn | Gebirge außer in fremdem Gebiet, ab „Ingenieurwesen“ |
+| Festung | nur Pionier, 4 | +6 Verteidigung, 20 Heilung | freies Land außer in fremdem Gebiet, nicht neben einer Festung, ab „Mauerwerk“ |
+| Aufforsten | nur Pionier, 8 | Wald: +1 Produktion, +3 Verteidigung | freies Grasland, Ebene, Tundra, ab „Bildung“ |
+| Abriss | nur Pionier, 1 | entfernt Straße und Festung | eigenes und freies Land, im Krieg beim Gegner samt Feldausbau |
 
-Alles außer Straßen geht nur im eigenen Gebiet. Arbeiter lassen sich pro Auftrag steuern oder arbeiten
+Felder bestellen, Wald roden und Aufforsten geht nur im eigenen Gebiet. Arbeiter lassen sich pro Auftrag steuern oder arbeiten
 automatisch. Automatische Arbeiter lassen den Wald stehen.
 
 **Pioniere** gibt es ab „Straßenbau“. Sie sind zivil, so schnell wie Kundschafter und können:
@@ -279,6 +283,12 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
 
   Wo Feinde stehen, plant er keine Straße an die Grenze. „Straßenplan“ zeigt alle Vorschläge, dort lässt sich auch eine
   einzelne Straße auswählen.
+- **Tunnel graben:** Man tippt auf ein Gebirge. Gegraben wird vom Nachbarfeld aus, bei mehreren Bergen hintereinander von
+  innen weiter. Wer die Eisenbahn kennt, legt gleich Schienen hinein. In der Planung zählt ein Tunnel wie fünf Felder
+  Straße, deshalb gräbt der Pionier von selbst nur, wo der Umweg weiter wäre. Ein Tunnel verdeckt weiter die Sicht, trägt
+  weder Stadt noch Festung und lässt sich nicht abreißen.
+- **Bauwerke:** Festung, Aufforsten und Abriss auf dem Feld, auf dem er steht. Computervölker graben Tunnel, bauen aber
+  keine Festungen.
 - **Erkunden:** Er deckt die Karte von selbst auf, bis ein Feind auftaucht oder nichts Erreichbares mehr fehlt. Das können
   auch Kundschafter.
 
@@ -306,17 +316,17 @@ Rundenende an Bewegung verfällt, deshalb lohnt sich auch ein Umweg über eine S
 | | Bronze | Bergbau | 40 | Speerkämpfer, Kaserne |
 | | Seefahrt | Töpferei | 45 | Fahrt übers Meer (Kampfeinheiten mit Geleit), Galeere, Hafen |
 | | Straßenbau | Bergbau | 45 | Pionier, Straße |
-| Klassik | Mauerwerk | Bergbau | 110 | Stadtmauer, Theater |
+| Klassik | Mauerwerk | Bergbau | 110 | Stadtmauer, Theater, Festung |
 | | Reiten | Tierzucht | 130 | Reiter |
 | | Eisen | Bronze | 150 | Schwertkämpfer, Eisen sichtbar |
 | | Währung | Schrift | 140 | Markt |
 | | Philosophie | Schrift | 160 | Tempel |
 | | Mathematik | Schrift, Mauerwerk | 180 | Katapult |
-| Mittelalter | Ingenieurwesen | Mathematik | 650 | Werkstatt |
+| Mittelalter | Ingenieurwesen | Mathematik | 650 | Werkstatt, Tunnel |
 | | Rittertum | Reiten, Eisen | 560 | Ritter |
 | | Mechanik | Mathematik, Eisen | 560 | Armbrustschütze |
 | | Navigation | Mathematik, Seefahrt | 560 | Kogge, schnellere Fahrt übers Meer |
-| | Bildung | Philosophie, Währung | 780 | Universität, Geheimdienst |
+| | Bildung | Philosophie, Währung | 780 | Universität, Geheimdienst, Aufforsten |
 | | Astronomie | Bildung, Ingenieurwesen | 1400 | kurz: Projekt „Große Sternwarte“, sonst: Akademie |
 | Renaissance | Buchdruck | Bildung | 1500 | Druckerei |
 | | Schießpulver | Mechanik, Ingenieurwesen | 1500 | Musketier |

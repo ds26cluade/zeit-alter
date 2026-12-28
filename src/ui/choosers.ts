@@ -3,7 +3,7 @@ import { BUILDINGS, BUILD_IDS, PROJECTS, buildDef, isBuilding, isUnit } from '..
 import type { BuildId } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import { WORKS } from '../data/improvements';
-import type { WayId } from '../data/improvements';
+import type { WayId, WorkId } from '../data/improvements';
 import { LENGTHS } from '../data/lengths';
 import type { LengthId } from '../data/lengths';
 import { ERAS, TECHS, TECH_IDS } from '../data/techs';
@@ -25,6 +25,7 @@ import type { City, GameState, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
 import { successors } from '../engine/upgrade';
 import type { RouteOption } from '../engine/trade';
+import { openWorks, workTurns } from '../engine/worker';
 import { $, dialog, el } from './dom';
 import { rounds, signed } from './format';
 import { peopleOf } from './peoples';
@@ -75,7 +76,7 @@ function buildDetail(id: BuildId): string {
   if (!isUnit(id)) return PROJECTS[id].effect;
   if (id === 'settler') return 'Gründet eine Stadt, kostet 1 Einwohner';
   if (id === 'worker') return 'Verbessert die Felder um deine Städte';
-  if (id === 'pioneer') return 'Baut Straßen über weite Strecken und erkundet';
+  if (id === 'pioneer') return 'Baut Straßen, Tunnel und Festungen und erkundet';
   const u = UNITS[id];
   const bonus = id === 'spearman' ? ', +10 gegen Reiter' : u.siege ? ', +10 gegen Städte' : '';
   if (u.air) return `Reichweite ${u.air}, Angriff ${u.ranged}, Luftkampf ${u.strength}${u.intercepts ? ', fängt Flugzeuge ab' : bonus}`;
@@ -244,6 +245,28 @@ export function chooseRoad(state: GameState, unit: Unit, pick: (road: Road) => v
   });
   show('Straßenplan', 'Tippe auf eine Strecke, dann baut der Pionier sie. Mit „Straßen bauen“ baut er alle der Reihe nach. Straßen darf jeder benutzen, auch ein Feind.',
     (['road', 'rail', 'motorway'] as const).map((way) => ({ heading: ROAD_HEADINGS[way], options: options.filter((o) => o.way === way).slice(0, 8) })));
+}
+
+/** Was ein Pionier außer langen Straßen baut. Auch was gerade nicht geht, steht mit dem Grund dabei. */
+export function chooseWork(state: GameState, unit: Unit, pick: (kind: WorkId) => void, dig: () => void): void {
+  const { techs } = state.players[unit.owner]!;
+  const open = openWorks(state, unit);
+  const missing = (kind: WorkId) => (techs.includes(WORKS[kind].tech) ? null : `Dafür fehlt noch „${TECHS[WORKS[kind].tech].name}“`);
+  const option = (kind: WorkId, more: Partial<Option>): Option =>
+    ({ name: WORKS[kind].name, right: rounds(workTurns(unit, kind)), detail: WORKS[kind].effect, pick: () => pick(kind), ...more });
+  const tunnel = missing('tunnel');
+  show('Bauwerke', 'In einer Festung sind deine Truppen auch fern der Städte gut geschützt. Erobert sie der Feind, nützt sie ihm.', [
+    // Eine Eisenbahn entsteht so schnell wie eine Straße.
+    { heading: 'Auf diesem Feld', options: open.filter((k) => k !== 'road' || !open.includes('rail')).map((k) => option(k, {})) },
+    ...(tunnel ? [] : [{ heading: 'Im Gebirge', options: [option('tunnel', { detail: 'Weg durchs Gebirge. Danach auf ein Gebirge tippen', pick: dig })] }]),
+    {
+      heading: 'Hier nicht möglich',
+      options: [
+        ...(tunnel ? [option('tunnel', { detail: tunnel, disabled: true })] : []),
+        ...(['fort', 'plant', 'raze'] as const).filter((k) => !open.includes(k)).map((k) => option(k, { detail: missing(k) ?? `Geht ${WORKS[k].where}`, disabled: true })),
+      ],
+    },
+  ]);
 }
 
 /** Städte, in die ein Flugzeug verlegt werden kann, die günstigste zuerst. */

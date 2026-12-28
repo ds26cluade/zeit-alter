@@ -143,6 +143,11 @@ export const HINTS: Hint[] = [
     when: (c) => ready(c.unit) && c.unit.type === 'worker',
   },
   {
+    id: 'tunnel', button: 'Bauwerke',
+    text: 'Pioniere können jetzt Tunnel graben: Tippe auf ein Gebirge. Unter „Bauwerke“ findest du auch Festungen für deine Truppen.',
+    when: (c) => ready(c.unit) && c.unit.type === 'pioneer' && !c.pending && c.game.players[c.player]!.techs.includes('ingenieurwesen'),
+  },
+  {
     id: 'eisenbahn', button: 'Straßen bauen', learned: ['automate', 'buildRoad'],
     text: 'Pioniere können jetzt Eisenbahnen bauen, auf denen alle dreimal so weit kommen. Mit „Straßen bauen“ rüsten sie dein Netz von selbst um.',
     when: (c) => ready(c.unit) && c.unit.type === 'pioneer' && !c.pending && c.game.players[c.player]!.techs.includes('eisenbahn'),

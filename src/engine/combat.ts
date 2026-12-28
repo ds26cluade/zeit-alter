@@ -18,6 +18,8 @@ import { reveal, visibleTiles } from './visibility';
 const SPREAD = 0.15;
 const RANGE = 2;
 const PROMOTION_BONUS = 5;
+/** Schutz für alle, die in einer Festung stehen. */
+const FORT_BONUS = 6;
 /** Flugabwehr trifft nur halb so gut wie ein Kampf am Boden. */
 const FLAK = 0.5;
 
@@ -72,6 +74,7 @@ function defenseStrength(state: GameState, u: Unit, against?: Unit | City): numb
   let s = UNITS[u.type].strength + 3 * u.dug - (isAfloat(state.map, u) ? SEA_PENALTY : 0);
   if (isAir(u.type)) return airStrength(u);
   if (t.forest || t.terrain === 'hill') s += 3;
+  if (t.fort) s += FORT_BONUS;
   if (u.promotions.includes('defense')) s += PROMOTION_BONUS;
   if (u.type === 'spearman' && against && 'type' in against && UNITS[against.type].mounted) s += 10;
   return s;
@@ -376,7 +379,7 @@ export function recover(state: GameState): void {
     if (u.hp < 100 && (!u.acted || medic)) {
       const city = cityAt(state, u.pos);
       const home = state.cities.some((c) => c.id === state.map.tiles[u.pos]!.city && c.owner === u.owner);
-      u.hp = Math.min(100, u.hp + (city ? 20 : home ? 15 : 10) + (medic ? 10 : 0));
+      u.hp = Math.min(100, u.hp + (city || state.map.tiles[u.pos]!.fort ? 20 : home ? 15 : 10) + (medic ? 10 : 0));
     }
     u.dug = u.resting && !u.acted && !UNITS[u.type].civil && !isAir(u.type) && !isWater(state.map.tiles[u.pos]!) ? Math.min(2, u.dug + 1) : 0;
     u.acted = false;
