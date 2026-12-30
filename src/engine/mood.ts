@@ -1,6 +1,7 @@
 import { BUILDINGS } from '../data/buildings';
 import { needsEscort } from './sea';
 import { AGITATION } from './spies';
+import { inhabitants } from './state';
 import type { City, GameState } from './state';
 import { raiderOf } from './trade';
 
@@ -44,7 +45,7 @@ export function moodParts(state: GameState, city: City): [MoodReason, number][] 
     ['garrison', hasGarrison(state, city) ? 1 : 0],
     ['trade', trades(state, city) ? 1 : 0],
     ['grace', city.grace ?? 0],
-    ['people', -city.pop],
+    ['people', -inhabitants(state, city)],
     ['war', -weariness(state, city.owner)],
     ['conquest', -conquest],
     ['agitation', state.turn < (city.agitated ?? 0) ? -AGITATION : 0],

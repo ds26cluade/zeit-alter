@@ -1,6 +1,8 @@
 import { isWay } from '../data/improvements';
+import { cityYields } from './city';
 import type { GameEvent } from './events';
 import { distance, neighbors } from './hex';
+import { mood } from './mood';
 import { findPath, reachEver, roundsUntil } from './path';
 import { nextRoad, openSites } from './roads';
 import { isAir } from './air';
@@ -31,6 +33,24 @@ export function suggestScouting(state: GameState, unit: Unit): number | null {
 /** Landeinheiten, die in der Stadt stehen. */
 export const garrisonOf = (state: GameState, city: City): Unit[] =>
   state.units.filter((u) => u.pos === city.pos && u.owner === city.owner && needsEscort(u.type));
+
+/** Eigene Siedler, die in dieser Stadt mithelfen könnten, der nächste zuerst. Wer schon irgendwo mithilft, bleibt dort. */
+export function settlersFor(state: GameState, city: City): { unit: Unit; rounds: number }[] {
+  return state.units
+    .filter((u) => u.owner === city.owner && u.type === 'settler' && u.task?.kind !== 'station')
+    .flatMap((unit) => {
+      if (unit.pos === city.pos) return [{ unit, rounds: 0 }];
+      const path = findPath(state, unit, city.pos);
+      return path ? [{ unit, rounds: roundsUntil(unit, path.at(-1)!) }] : [];
+    })
+    .sort((a, b) => a.rounds - b.rounds || a.unit.id - b.unit.id);
+}
+
+/** Zufriedenheit und Überschuss an Nahrung, wenn noch ein Siedler mithilft. */
+export function withHelper(state: GameState, city: City, unit: Unit): { mood: number; surplus: number } {
+  const next = { ...state, units: [...state.units.filter((u) => u.id !== unit.id), { ...unit, pos: city.pos, goto: null, task: { kind: 'station' as const } }] };
+  return { mood: mood(next, city), surplus: cityYields(next, city).surplus };
+}
 
 /** Eigene Kampfeinheiten, die in die Stadt ziehen können, die nächste zuerst. Die letzte Einheit einer anderen Stadt bleibt dort. */
 export function guards(state: GameState, city: City): { unit: Unit; rounds: number }[] {

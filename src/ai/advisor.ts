@@ -15,7 +15,7 @@ import { mood } from '../engine/mood';
 import { canSail, isShip, isWater, needsEscort } from '../engine/sea';
 import { researchOptions } from '../engine/research';
 import { LENGTHS } from '../data/lengths';
-import { atWar, knownResource, lastTurn, moveCost, playerYields, possibleWorks } from '../engine/state';
+import { atWar, inhabitants, knownResource, lastTurn, moveCost, playerYields, possibleWorks } from '../engine/state';
 import type { City, GameState, Spy, Unit } from '../engine/state';
 import { frontRoads, nextLink, upgrades } from '../engine/roads';
 import { hangarObstacle, isAir, rebaseOptions } from '../engine/air';
@@ -191,12 +191,12 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
     && !units.some((u) => u.type === 'pioneer') && !planned((id) => id === 'pioneer') && (nextLink(state, owner) || frontRoads(state, owner).length || upgrades(state, owner, 'rail').length)) return 'pioneer';
 
   // Kurz bevor eine größere Stadt an ihre Grenze stößt, sorgt sie für ihre Einwohner.
-  const comfort = city.pop >= 5 && mood(state, city) <= 1 ? COMFORT.find(can) : undefined;
+  const comfort = inhabitants(state, city) >= 5 && mood(state, city) <= 1 ? COMFORT.find(can) : undefined;
   if (comfort) return comfort;
 
   // Nur wenige wichtige Städte bekommen einen Geheimdienst, zuerst die Hauptstadt.
   const agencies = cities.filter((c) => c.buildings.includes('agency')).length + planned((id) => id === 'agency');
-  if (can('agency') && income >= 15 && city.buildings.length > 5 && (agencies ? agencies < cities.length / 5 && city.pop >= 8 : city.buildings.includes('palace'))
+  if (can('agency') && income >= 15 && city.buildings.length > 5 && (agencies ? agencies < cities.length / 5 && inhabitants(state, city) >= 8 : city.buildings.includes('palace'))
     && state.relations.some((r) => r.met && (r.a === owner || r.b === owner))) return 'agency';
 
   // Truppen über die Grundsicherung hinaus wechseln sich mit Gebäuden ab.
@@ -217,7 +217,7 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
     if (fleet < Math.max(wantedShips, lanes / 2) && city.buildings.length > 1) return ship;
   }
   const wet = state.map.tiles.filter((t) => t.city === city.id && isWater(t)).length;
-  if (wet >= 4 && city.pop >= 3 && can('harbor')) return 'harbor';
+  if (wet >= 4 && inhabitants(state, city) >= 3 && can('harbor')) return 'harbor';
 
   if (can('spy') && city.buildings.length > 2 && !planned((id) => id === 'spy') && state.cities.some((c) => !spyObstacle(state, owner, c))) return 'spy';
 
@@ -315,7 +315,7 @@ export function suggestMission(state: GameState, spy: Spy, only?: City): { city:
     const worth: [MissionId, number][] = [
       ['sabotage', isGoal(city.build) ? 200 : war ? 30 : 10],
       ['research', tech ? 60 + 20 * TECHS[tech].era : 0],
-      ['gold', 25 + 3 * city.pop],
+      ['gold', 25 + 3 * inhabitants(state, city)],
       ['unrest', war ? 45 : 15],
     ];
     for (const [mission, value] of worth) {

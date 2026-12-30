@@ -33,7 +33,7 @@ import {
   atWar, cityAt, exploredShare, knownResource, lastTurn, moveCost, needsOrders, playerYields, relation, score, tileOwner,
 } from '../engine/state';
 import { MISSIONS } from '../data/missions';
-import { BARRACKS_ROOM, hasRoom, isHuman, isUndug, roomFor, slotOf, wayOf } from '../engine/state';
+import { BARRACKS_ROOM, hasRoom, helpersOf, inhabitants, isHuman, isUndug, roomFor, slotOf, wayOf } from '../engine/state';
 import type { City, Focus, GameState, PromotionId, Spy, Unit } from '../engine/state';
 import { spiesOf, spyObstacle } from '../engine/spies';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, raiderOf, routeOf, routeOptions, routeYield, tradesWith } from '../engine/trade';
@@ -46,7 +46,7 @@ import type { Entry, RoomView } from '../online/protocol';
 import { HAS_SERVER, createRoom, joinRoom, lookUp, socketUrl } from '../online/server';
 import { dropSave, loadSave, loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
-import { chooseBase, chooseBuild, chooseGuard, chooseHangar, chooseResearch, chooseRoad, chooseRoute, chooseWork, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
+import { chooseBase, chooseBuild, chooseGuard, chooseHangar, chooseResearch, chooseRoad, chooseRoute, chooseWork, helperEffect, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed, yearName } from './format';
 import { attachGestures } from './gestures';
@@ -79,7 +79,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = HAS_SERVER ? '31' : '30';
+const NEWS = HAS_SERVER ? '32' : '31';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -398,6 +398,7 @@ export async function startApp(): Promise<void> {
     const plan = road && 'city' in road && road.kind !== 'upgrade' ? ROAD_WORK[road.kind] : road && isUndug(game.map.tiles[road.to]!) ? 'baut einen Tunnel' : `baut eine ${WORKS[road?.way ?? 'road'].name}`;
     return u.work?.kind === 'tunnel' ? `gräbt einen Tunnel, noch ${rounds(u.work.left)}`
       : road ? `${plan}, noch ${left === 1 ? '1 Feld' : `${left} Felder`}`
+      : u.type === 'settler' && u.task?.kind === 'station' ? (goal ? `zieht zum Mithelfen nach ${cityAt(game, u.goto!)?.name ?? ''}, noch ${rounds(roundsUntil(u, goal))}` : 'hilft als Einwohner mit')
       : u.task?.kind === 'station' && goal ? `zieht als Besatzung nach ${cityAt(game, u.goto!)?.name ?? ''}, noch ${rounds(roundsUntil(u, goal))}`
       : u.task?.kind === 'circle' ? `umrundet die Welt${goal ? `, noch ${rounds(roundsUntil(u, goal))}` : ''}`
       : u.task?.kind === 'land' ? `fährt zur Landung${goal ? `, noch ${rounds(roundsUntil(u, goal))}` : ''}`
@@ -429,8 +430,10 @@ export async function startApp(): Promise<void> {
     const growth = grow !== null ? `wächst in ${rounds(grow)}` : surplus < 0 ? 'hungert' : mood(game, city) < 0 ? 'Unruhe, wächst nicht' : 'wächst nicht';
     const border = Math.ceil((borderCost(city.claimed) - city.border) / (city.buildings.includes('temple') ? 2 : 1));
     const damaged = city.hp < maxCityHp(city) ? ` · Leben ${city.hp} von ${maxCityHp(city)}` : '';
-    if (game.outcome) return { title: `${city.name}${city.owner === me ? '' : ` der ${peopleOf(game, city.owner)}`}, ${people(city.pop)}`, text: `Stärke ${cityStrength(game, city)} · ${city.buildings.length} Gebäude` };
-    return { title: `${city.name}, ${people(city.pop)}`, text: damaged ? growth + damaged : nextClaim(game, city) === null ? growth : `${growth} · Gebiet in ${Math.max(1, border)}` };
+    if (game.outcome) return { title: `${city.name}${city.owner === me ? '' : ` der ${peopleOf(game, city.owner)}`}, ${people(inhabitants(game, city))}`, text: `Stärke ${cityStrength(game, city)} · ${city.buildings.length} Gebäude` };
+    const helpers = helpersOf(game, city).length;
+    const helped = helpers ? ` · mit ${helpers === 1 ? '1 Siedler' : `${helpers} Siedlern`}` : '';
+    return { title: `${city.name}, ${people(inhabitants(game, city))}`, text: (damaged ? growth + damaged : nextClaim(game, city) === null ? growth : `${growth} · Gebiet in ${Math.max(1, border)}`) + helped };
   }
 
   /** Fremde Einheit oder Stadt auf einem Feld, soweit man sie gerade sieht. */
@@ -496,12 +499,20 @@ export async function startApp(): Promise<void> {
     const command = (type: 'skipUnit' | 'restUnit' | 'cancelOrder' | 'foundCity' | 'automate' | 'explore' | 'circle') => () => void execute({ type, unitId: u.id });
     if (u.type === 'settler') {
       const obstacle = foundingObstacle(game, me, u.pos);
-      out.push(button('Stadt gründen', command('foundCity'), {
+      const helping = u.task?.kind === 'station';
+      // In einer Stadt lässt sich keine zweite gründen.
+      if (!helping && !cityAt(game, u.pos)) out.push(button('Stadt gründen', command('foundCity'), {
         className: 'wide strong',
         disabled: obstacle !== null || u.moves <= 0,
         ...(obstacle ? { sub: obstacle } : scene.site === u.pos ? { sub: 'Guter Platz' } : {}),
       }));
       const { site } = scene;
+      // In einer Stadt hilft er gleich dort mit, sonst in der nächsten, wenn es keinen guten Bauplatz mehr gibt.
+      const here = cityAt(game, u.pos);
+      if (!helping && u.goto === null && !pending && (here || site === null)) {
+        const near = here ?? game.cities.filter((c) => c.owner === me).sort((a, b) => distance(game.map, a.pos, u.pos) - distance(game.map, b.pos, u.pos) || a.id - b.id).find((c) => findPath(game, u, c.pos));
+        if (near) out.push(helpAction(u, near));
+      }
       if (site !== null && site !== u.pos && u.goto === null && !pending) {
         out.push(button('Zum empfohlenen Platz ziehen', () => void execute({ type: 'moveUnit', unitId: u.id, target: site }), { className: 'wide' }));
       }
@@ -558,7 +569,7 @@ export async function startApp(): Promise<void> {
       out.push(button('Alle modernisieren', confirmUpgradeAll, { className: 'wide', sub: `${all.plans.length} Einheiten für ${all.price} Gold` }));
     }
     if (u.goto !== null || u.work || u.auto || u.task || u.resting) {
-      const label = u.task?.kind === 'road' ? 'Bau abbrechen' : u.task?.kind === 'station' ? 'Marsch abbrechen' : u.task?.kind === 'land' ? 'Fahrt abbrechen' : u.task ? 'Selbst steuern' : u.auto && u.type === 'pioneer' ? 'Selbst steuern' : u.work ? 'Arbeit abbrechen' : u.auto ? 'Selbst steuern' : u.goto !== null ? 'Marsch abbrechen' : 'Wecken';
+      const label = u.task?.kind === 'road' ? 'Bau abbrechen' : u.task?.kind === 'station' ? (u.goto === null ? 'Mithilfe beenden' : 'Marsch abbrechen') : u.task?.kind === 'land' ? 'Fahrt abbrechen' : u.task ? 'Selbst steuern' : u.auto && u.type === 'pioneer' ? 'Selbst steuern' : u.work ? 'Arbeit abbrechen' : u.auto ? 'Selbst steuern' : u.goto !== null ? 'Marsch abbrechen' : 'Wecken';
       out.push(button(label, command('cancelOrder')));
     }
     if (needsOrders(u)) {
@@ -567,6 +578,15 @@ export async function startApp(): Promise<void> {
       if (waitingUnits().length > 1 || pending) out.push(button('Aussetzen', command('skipUnit')));
     }
     return out;
+  }
+
+  /** Siedler als zusätzlichen Einwohner in eine eigene Stadt schicken. */
+  function helpAction(u: Unit, city: City): HTMLElement {
+    const path = city.pos === u.pos ? null : findPath(game, u, city.pos);
+    return button(`In ${city.name} mithelfen`, () => {
+      select({ unit: u });
+      void execute({ type: 'station', unitId: u.id, target: city.pos });
+    }, { className: 'wide', sub: `${path ? `Ankunft in ${rounds(roundsUntil(u, path.at(-1)!))}, ` : ''}${helperEffect(game, city, u)}` });
   }
 
   function cityActions(city: City): HTMLElement[] {
@@ -583,9 +603,9 @@ export async function startApp(): Promise<void> {
       }));
     }
     const value = mood(game, city);
-    out.push(button(`Zufriedenheit ${moodValue(value)}`, () => openMood(city), { sub: moodText(value, city.pop) }));
+    out.push(button(`Zufriedenheit ${moodValue(value)}`, () => openMood(city), { sub: moodText(value, inhabitants(game, city)) }));
     const guard = garrisonOf(game, city);
-    const coming = game.units.find((u) => u.owner === me && u.task?.kind === 'station' && u.goto === city.pos);
+    const coming = game.units.find((u) => u.owner === me && u.task?.kind === 'station' && u.type !== 'settler' && u.goto === city.pos);
     out.push(guard.length
       ? button(`Besatzung ${guard.length}/${roomFor(game, city.pos, 'fighter')}`, () => openGuard(city), { sub: `Stadtstärke ${cityStrength(game, city)}` })
       : button('Besatzung', () => (coming ? select({ unit: coming }, true) : openGuard(city)), { sub: coming ? `${UNITS[coming.type].name} ist unterwegs` : `keine · Stärke ${cityStrength(game, city)}` }));
@@ -704,6 +724,8 @@ export async function startApp(): Promise<void> {
           void execute({ type: land ? 'land' : 'moveUnit', unitId: m.id, target });
         }, { className: 'wide strong' }));
         actions.push(...roadAction(m, target));
+        const home = m.type === 'settler' ? cityAt(game, target) : undefined;
+        if (home?.owner === me) actions.push(helpAction(m, home));
         if (needsEscort(m.type) && cityAt(game, target)?.owner === me) {
           actions.push(button(`${UNITS[m.type].name} hier stationieren`, () => {
             select({ unit: m });
@@ -884,7 +906,7 @@ export async function startApp(): Promise<void> {
     for (const e of events) {
       if (e.type === 'built' && mine(e.cityId)) out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig`);
       else if (e.type === 'techDone' && e.player === me) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech, game.length) ? `: ${unlocks(e.tech, game.length)}` : ''}`);
-      else if (e.type === 'cityStarved' && mine(e.cityId)) out.push(`${name(e.cityId)} hungert und verliert einen Einwohner`);
+      else if (e.type === 'cityStarved' && mine(e.cityId)) out.push(e.unitId === undefined ? `${name(e.cityId)} hungert und verliert einen Einwohner` : `${name(e.cityId)} hungert, ein Siedler hilft dort nicht mehr mit`);
       else if (e.type === 'unrest' && mine(e.cityId)) out.push(`Unruhe in ${name(e.cityId)}: ${unrestCause(game, cityById(e.cityId)!)}`);
       else if (e.type === 'calm' && mine(e.cityId)) out.push(`In ${name(e.cityId)} ist wieder Ruhe`);
       else if (e.type === 'spyArrived' && e.owner === me) out.push(`Dein Spion ist in ${name(e.cityId)} angekommen`);
@@ -1876,6 +1898,7 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     refresh();
     openNews('Neu in dieser Fassung', ...[
       ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 31 ? [] : ['Siedler helfen mit: Stationiere einen Siedler in einer deiner Städte, dann zählt er dort als Einwohner. Er bearbeitet ein Feld, braucht aber auch Nahrung. Du kannst ihn jederzeit wieder losschicken.']),
       ...(Number(getSetting('neues')) >= 30 ? [] : ['Pioniere können mehr: Ab „Ingenieurwesen“ graben sie Tunnel, durch die alle übers Gebirge kommen. Wähle einen Pionier und tippe auf ein Gebirge. Unter „Bauwerke“ findest du auch Festungen für deine Truppen, das Aufforsten und den Abriss von Straßen.']),
       ...(Number(getSetting('neues')) >= 29 ? [] : ['Schiffe schützen Städte: Eigene Schiffe direkt neben einer Stadt machen sie jetzt genauso stärker wie Truppen darin. Du findest sie in der Stadt unter „Besatzung“. Der Gegner kann sie aber vorher versenken.']),
       ...(Number(getSetting('neues')) >= 28 ? [] : ['Forschung kaufen: Tippe oben auf die Forschung. Mit genug Gold bezahlst du den Rest der laufenden Technologie, dann ist sie schon nächste Runde erforscht. Das ist teurer als ein Bauauftrag, lohnt sich also vor allem kurz vor dem Ziel.']),

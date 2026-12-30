@@ -10,7 +10,7 @@ import { learnTech, techCost } from './research';
 import { runOrders } from './orders';
 import { fullMoves } from './sea';
 import { advanceSpies } from './spies';
-import { lastTurn, score } from './state';
+import { helpersOf, lastTurn, score } from './state';
 import type { City, GameState } from './state';
 import { plunderRoutes } from './trade';
 import { addUnit, freeSpot, march } from './units';
@@ -26,7 +26,7 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
   const yields = state.cities.map((c) => cityYields(state, c));
   const growing = state.cities.map((c) => canGrow(state, c));
   state.cities.forEach((city, k) => {
-    feed(city, yields[k]!.surplus, growing[k]!, events);
+    feed(state, city, yields[k]!.surplus, growing[k]!, events);
     city.production += yields[k]!.production;
     finishBuild(state, city, events);
     growBorder(state, city);
@@ -72,21 +72,28 @@ function leader(state: GameState): number {
   return ranked[0]!.p;
 }
 
-function feed(city: City, surplus: number, growing: boolean, events: GameEvent[]): void {
+function feed(state: GameState, city: City, surplus: number, growing: boolean, events: GameEvent[]): void {
   city.food += surplus;
+  const helpers = helpersOf(state, city);
+  const cost = growthCost(city.pop + helpers.length);
   if (city.food < 0) {
     city.food = 0;
-    if (city.pop > 1) {
+    // Der Siedler geht, bevor jemand verhungert.
+    const helper = helpers.at(-1);
+    if (helper) {
+      delete helper.task;
+      events.push({ type: 'cityStarved', cityId: city.id, unitId: helper.id });
+    } else if (city.pop > 1) {
       city.pop--;
       events.push({ type: 'cityStarved', cityId: city.id });
     }
-  } else if (city.food >= growthCost(city.pop)) {
+  } else if (city.food >= cost) {
     if (!growing) {
       // Der volle Speicher wartet, bis die Stadt wieder zufrieden ist.
-      city.food = growthCost(city.pop);
+      city.food = cost;
       return;
     }
-    city.food -= growthCost(city.pop);
+    city.food -= cost;
     city.pop++;
     events.push({ type: 'cityGrew', cityId: city.id });
   }

@@ -282,6 +282,14 @@ export function playerYields(player: Player, tile: Tile): Yields {
 }
 
 export const cityAt = (state: GameState, tile: number): City | undefined => state.cities.find((c) => c.pos === tile);
+/** Siedler, der in dieser Stadt stationiert ist und dort als Einwohner mithilft. */
+export const isHelper = (u: Unit, city: City): boolean =>
+  u.type === 'settler' && u.pos === city.pos && u.owner === city.owner && u.goto === null && u.task?.kind === 'station';
+export const helpersOf = (state: GameState, city: City): Unit[] => state.units.filter((u) => isHelper(u, city));
+
+/** Alle, die in der Stadt leben, samt mithelfenden Siedlern. Nur was die Stadt auf Dauer verliert, rechnet allein mit `pop`. */
+export const inhabitants = (state: GameState, city: City): number => city.pop + helpersOf(state, city).length;
+
 export const cityById = (state: GameState, id: number | undefined): City | undefined => state.cities.find((c) => c.id === id);
 
 /** Spieler, dem das Feld gehört. */
@@ -370,7 +378,7 @@ export function score(state: GameState, player: number) {
   const cities = state.cities.filter((c) => c.owner === player);
   const ids = new Set(cities.map((c) => c.id));
   const parts = {
-    people: 3 * cities.reduce((n, c) => n + c.pop, 0),
+    people: 3 * cities.reduce((n, c) => n + inhabitants(state, c), 0),
     cities: 5 * cities.length,
     techs: 4 * (state.players[player]!.techs.length - 1),
     land: state.map.tiles.filter((t) => t.city !== undefined && ids.has(t.city)).length,

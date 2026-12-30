@@ -10,7 +10,7 @@ import { yieldsAt } from '../engine/city';
 import { isAir } from '../engine/air';
 import { defenderOf, maxCityHp, openPromotions } from '../engine/combat';
 import { mood } from '../engine/mood';
-import { atWar, cityAt, knownResource, needsOrders, slotOf, speedAt } from '../engine/state';
+import { atWar, cityAt, inhabitants, knownResource, needsOrders, slotOf, speedAt } from '../engine/state';
 import { isShip, isWater } from '../engine/sea';
 import type { City, GameState, Tile, Unit } from '../engine/state';
 import { HEX } from './camera';
@@ -226,7 +226,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
 
   // Beim Herauszoomen schrumpfen Figuren und Wegmarken langsamer als die Karte.
   const markScale = Math.max(1, 0.62 / cam.zoom);
-  for (const city of state.cities) if (seen(city.pos)) drawCity(c, city, at(city.pos).x, at(city.pos).y, colorOf(state, city.owner));
+  for (const city of state.cities) if (seen(city.pos)) drawCity(c, city, inhabitants(state, city), at(city.pos).x, at(city.pos).y, colorOf(state, city.owner));
   if (scene.site !== null) drawSite(c, at(scene.site).x, at(scene.site).y, markScale);
   if (scene.selected && scene.path) {
     // Ein weiter Weg kann auf der einen Seite hinaus- und auf der anderen wieder hereinführen.
@@ -272,7 +272,7 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   }
   for (const city of state.cities) {
     if (!seen(city.pos)) continue;
-    drawCityLabel(c, city, at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42, colorOf(state, city.owner), city.owner === player && !city.build, city.owner === player && mood(state, city) < 0, state.spies.some((s) => s.owner === player && s.arrived && s.city === city.id));
+    drawCityLabel(c, city, String(inhabitants(state, city)), at(city.pos).x, at(city.pos).y + 21, markScale, cam.zoom > 0.42, colorOf(state, city.owner), city.owner === player && !city.build, city.owner === player && mood(state, city) < 0, state.spies.some((s) => s.owner === player && s.arrived && s.city === city.id));
   }
   if (scene.selected) for (const tile of scene.landing) drawLanding(c, at(scene.selected.pos), at(tile, at(scene.selected.pos).x), markScale);
   for (const i of scene.targets) drawTarget(c, at(i).x, at(i).y, i === scene.aim);
@@ -511,7 +511,7 @@ function drawHealth(c: Ctx, share: number, y: number, width: number): void {
 }
 
 /** Stadt als Gruppe von Gebäudegrundrissen, wie auf einer Landeskarte. */
-function drawCity(c: Ctx, city: City, x: number, y: number, color: string): void {
+function drawCity(c: Ctx, city: City, pop: number, x: number, y: number, color: string): void {
   c.save();
   c.translate(x, y);
   c.beginPath();
@@ -523,7 +523,7 @@ function drawCity(c: Ctx, city: City, x: number, y: number, color: string): void
   c.lineWidth = city.buildings.includes('walls') ? 5 : 2;
   c.stroke();
   const spots = [[0, 0], [-10, -5], [9, -8], [-6, 9], [10, 7], [-1, -14], [-15, 5], [3, 15], [16, -1]] as const;
-  for (const [k, [px, py]] of spots.slice(0, Math.min(9, 3 + city.pop)).entries()) {
+  for (const [k, [px, py]] of spots.slice(0, Math.min(9, 3 + pop)).entries()) {
     const h = (n: number) => hash2(city.pos, k * 7 + n, 23);
     c.save();
     c.translate(px, py);
@@ -537,14 +537,13 @@ function drawCity(c: Ctx, city: City, x: number, y: number, color: string): void
   c.restore();
 }
 
-function drawCityLabel(c: Ctx, city: City, x: number, y: number, scale: number, named: boolean, color: string, waiting: boolean, restless: boolean, spied: boolean): void {
+function drawCityLabel(c: Ctx, city: City, pop: string, x: number, y: number, scale: number, named: boolean, color: string, waiting: boolean, restless: boolean, spied: boolean): void {
   c.save();
   c.translate(x, y);
   c.scale(scale, scale);
   c.font = '700 13px -apple-system, system-ui, sans-serif';
   c.textBaseline = 'middle';
   const name = named ? city.name : '';
-  const pop = String(city.pop);
   const popW = Math.max(19, c.measureText(pop).width + 10);
   const w = popW + (name ? c.measureText(name).width + 13 : 0);
   c.beginPath();
@@ -985,7 +984,7 @@ function drawUnit(c: Ctx, u: Unit, x: number, y: number, scale: number, { civ, o
     return;
   }
   // Kleines Zeichen für den laufenden Auftrag: Restrunden, Automatik, Marsch oder Ruhe.
-  const badge = openPromotions(u) > 0 ? '★' : u.work ? String(u.work.left) : u.auto ? 'A' : u.goto !== null ? '›' : u.resting ? 'z' : '';
+  const badge = openPromotions(u) > 0 ? '★' : u.work ? String(u.work.left) : u.auto ? 'A' : u.goto !== null ? '›' : u.resting ? 'z' : u.type === 'settler' && u.task?.kind === 'station' ? '+' : '';
   if (badge) {
     c.translate(14, -14);
     c.beginPath();

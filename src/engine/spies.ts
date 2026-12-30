@@ -5,7 +5,7 @@ import type { TechId } from '../data/techs';
 import type { GameEvent } from './events';
 import { canResearch, learnTech } from './research';
 import { Rng } from './rng';
-import { cityById, relation } from './state';
+import { cityById, inhabitants, relation } from './state';
 import type { City, GameState, Spy } from './state';
 
 /** So lange ist ein Spion in eine andere Stadt unterwegs. */
@@ -102,7 +102,7 @@ export function advanceSpies(state: GameState, events: GameEvent[]): void {
     let amount = 0;
     if (spy.mission === 'gold') {
       const victim = state.players[city.owner]!;
-      amount = Math.min(Math.floor(victim.gold), 15 + 5 * city.pop);
+      amount = Math.min(Math.floor(victim.gold), 15 + 5 * inhabitants(state, city));
       victim.gold -= amount;
       state.players[owner]!.gold += amount;
     } else if (spy.mission === 'sabotage') {

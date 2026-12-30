@@ -10,7 +10,7 @@ import { canGrow, mood, moodPercent } from './mood';
 import { isHarborSite, isShip, isWater } from './sea';
 import { spiesOf, spyLimit } from './spies';
 import { tradeGold } from './trade';
-import { cityById, isHuman, playerYields, tileOwner } from './state';
+import { cityById, inhabitants, isHuman, playerYields, tileOwner } from './state';
 import type { City, Focus, GameState } from './state';
 
 export const CITY_SIGHT = 2;
@@ -40,7 +40,7 @@ export function yieldsAt(state: GameState, city: City, tile: number): Yields {
 
 /** Felder, die die Stadt bearbeiten darf. */
 export function workableTiles(state: GameState, city: City): number[] {
-  return withinRange(state.map, city.pos, workRadius(city.pop)).filter(
+  return withinRange(state.map, city.pos, workRadius(inhabitants(state, city))).filter(
     (i) => i !== city.pos && state.map.tiles[i]!.city === city.id,
   );
 }
@@ -50,19 +50,20 @@ export function workableTiles(state: GameState, city: City): number[] {
  * Ertrag, zuletzt wird gegen Nahrung getauscht, bis die Stadt nicht mehr hungert.
  */
 export function assignCitizens(state: GameState, city: City): { tiles: number[]; scholars: number } {
+  const pop = inhabitants(state, city);
   // Wächst die Stadt ohnehin nicht, muss sie nur satt werden. Der Rest arbeitet.
   const w = canGrow(state, city) ? WEIGHTS[city.focus] : { ...WEIGHTS[city.focus], food: 0.3, surplus: 0 };
   const available = workableTiles(state, city).map((i) => ({ i, y: yieldsAt(state, city, i) }));
   const value = (y: { food: number; production: number; gold: number }) => y.food * w.food + y.production * w.production + y.gold * w.gold;
   available.sort((a, b) => value(b.y) - value(a.y) || a.i - b.i);
-  const fixed = available.filter((a) => city.locked.includes(a.i)).slice(0, city.pop);
+  const fixed = available.filter((a) => city.locked.includes(a.i)).slice(0, pop);
   const free = available.filter((a) => !fixed.includes(a));
   const flatFood = 2 + city.buildings.reduce((n, b) => n + (BUILDINGS[b].flat?.food ?? 0), 0);
 
   const fill = (slots: number) => {
     const chosen = free.slice(0, slots);
     const spare = free.slice(slots);
-    const surplus = () => flatFood + [...fixed, ...chosen].reduce((n, a) => n + a.y.food, 0) - 2 * city.pop;
+    const surplus = () => flatFood + [...fixed, ...chosen].reduce((n, a) => n + a.y.food, 0) - 2 * pop;
     while (surplus() < w.surplus) {
       let best: { out: number; into: number; loss: number } | null = null;
       chosen.forEach((c, out) =>
@@ -80,19 +81,19 @@ export function assignCitizens(state: GameState, city: City): { tiles: number[];
     return { tiles: [...fixed, ...chosen].map((a) => a.i), surplus: surplus() };
   };
 
-  const open = city.pop - fixed.length;
+  const open = pop - fixed.length;
   let slots = Math.min(open, free.length);
   let result = fill(slots);
   if (city.focus === 'science') {
     // Bis zur Hälfte der Einwohner forscht, solange die Stadt sich ernähren kann.
-    while (city.pop - fixed.length - slots < Math.floor(city.pop / 2) && slots > 0) {
+    while (pop - fixed.length - slots < Math.floor(pop / 2) && slots > 0) {
       const next = fill(slots - 1);
       if (next.surplus < 0) break;
       slots--;
       result = next;
     }
   }
-  return { tiles: result.tiles, scholars: city.pop - result.tiles.length };
+  return { tiles: result.tiles, scholars: pop - result.tiles.length };
 }
 
 export interface CityYields {
@@ -105,17 +106,18 @@ export interface CityYields {
 }
 
 export function cityYields(state: GameState, city: City): CityYields {
+  const pop = inhabitants(state, city);
   const { tiles, scholars } = assignCitizens(state, city);
-  const sum = { food: 2, production: 1, gold: 0, science: city.pop + scholars * SCHOLAR_SCIENCE };
+  const sum = { food: 2, production: 1, gold: 0, science: pop + scholars * SCHOLAR_SCIENCE };
   for (const i of tiles) {
     const y = yieldsAt(state, city, i);
     sum.food += y.food;
     sum.production += y.production;
     sum.gold += y.gold;
   }
-  if (city.buildings.includes('library')) sum.science += Math.floor(city.pop / 2);
+  if (city.buildings.includes('library')) sum.science += Math.floor(pop / 2);
   sum.gold += tradeGold(state, city);
-  const spirit = 100 + moodPercent(mood(state, city), city.pop);
+  const spirit = 100 + moodPercent(mood(state, city), pop);
   const percent = { production: spirit, gold: spirit, science: spirit };
   let upkeep = 0;
   for (const b of city.buildings) {
@@ -139,7 +141,7 @@ export function cityYields(state: GameState, city: City): CityYields {
   const trading = city.build === 'trade';
   return {
     food: sum.food,
-    surplus: sum.food - 2 * city.pop,
+    surplus: sum.food - 2 * pop,
     production: trading ? 0 : production,
     gold: scale(sum.gold, percent.gold) + (trading ? Math.floor(production / 2) : 0) - upkeep,
     science: scale(sum.science, percent.science),
@@ -217,7 +219,7 @@ export function buyPrice(state: GameState, city: City): number | null {
 export function turnsToGrow(state: GameState, city: City): number | null {
   if (!canGrow(state, city)) return null;
   const { surplus } = cityYields(state, city);
-  return surplus > 0 ? Math.max(1, Math.ceil((growthCost(city.pop) - city.food) / surplus)) : null;
+  return surplus > 0 ? Math.max(1, Math.ceil((growthCost(inhabitants(state, city)) - city.food) / surplus)) : null;
 }
 
 /** Nächstes Feld, um das die Stadtgrenze wächst. */

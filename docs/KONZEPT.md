@@ -82,6 +82,11 @@ Die allererste Partie spielt auf dem Festland.
   Das Stadtfeld liefert immer 2 Nahrung und 1 Produktion.
 - **Wachstum:** Jeder Einwohner verbraucht 2 Nahrung. Der Überschuss füllt einen Speicher;
   die nächste Größe kostet `8 + 6 × (Einwohner − 1)`.
+- **Mithelfende Siedler:** Ein Siedler lässt sich in einer eigenen Stadt stationieren und zählt dort in allem als ein
+  Einwohner: Feld, Forschung, Nahrung, Zufriedenheit, Wachstumskosten, Umkreis und Punkte. Er bleibt eine Einheit und kann
+  jederzeit wieder losziehen. Mehr als drei zivile Einheiten passen nicht in eine Stadt. Hungert sie, hört zuerst ein
+  Siedler auf mitzuhelfen. Fällt sie, wird er wie jeder Siedler zum Arbeiter des Eroberers. Computervölker nutzen das,
+  wenn sie keinen Bauplatz mehr finden.
 - **Forschung:** Jeder Einwohner bringt 1 Forschung. Wer kein Feld bearbeitet, ist Gelehrter und bringt 2 weitere.
   Der Schwerpunkt Forschung macht bis zur Hälfte der Einwohner zu Gelehrten.
 - **Gebiet:** Eine neue Stadt besitzt die sechs Nachbarfelder. Danach wächst das Gebiet Feld für Feld bis zum

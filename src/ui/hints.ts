@@ -13,6 +13,7 @@ import type { Command } from '../engine/commands';
 import { ROUTE_COST } from '../engine/trade';
 import { voyageObstacle } from '../engine/voyage';
 import { upgradeObstacle, upgradeOption } from '../engine/upgrade';
+import { inhabitants } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
 import { getSetting, setSetting } from './settings';
 
@@ -128,6 +129,11 @@ export const HINTS: Hint[] = [
     when: (c) => c.next === 'Runde beenden',
   },
   {
+    id: 'mithelfen', button: 'In ', learned: ['station'],
+    text: 'Für eine neue Stadt ist hier kein guter Platz mehr. Dafür kann der Siedler in einer Stadt als Einwohner mithelfen.',
+    when: (c) => ready(c.unit) && c.unit.type === 'settler' && own(c).length > 0 && c.site === null && !c.pending,
+  },
+  {
     id: 'siedeln', button: 'Zum empfohlenen',
     text: 'Mehr Städte bedeuten mehr von allem. Die grüne Fahne zeigt einen guten Platz für die nächste.',
     when: (c) => c.unit?.type === 'settler' && own(c).length > 0 && c.site !== null && c.site !== c.unit.pos,
@@ -215,7 +221,7 @@ export const HINTS: Hint[] = [
   {
     id: 'zufriedenheit', button: 'Zufriedenheit',
     text: 'Diese Stadt wächst nicht mehr, weil ihre Einwohner unzufrieden sind. Tippe auf „Zufriedenheit“, um zu sehen, was hilft.',
-    when: (c) => !!c.city && c.city.pop > 1 && mood(c.game, c.city) <= 0,
+    when: (c) => !!c.city && inhabitants(c.game, c.city) > 1 && mood(c.game, c.city) <= 0,
   },
   {
     id: 'handel', button: 'Handelsweg', learned: ['openRoute'],

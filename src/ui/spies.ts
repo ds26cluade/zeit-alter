@@ -5,6 +5,7 @@ import type { MissionId } from '../data/missions';
 import { TECHS } from '../data/techs';
 import { SPY_TRAVEL, caughtPercent, missionChance, spiesOf, spyObstacle, stealable } from '../engine/spies';
 import { buildCost, buildObstacle, turnsToBuild } from '../engine/city';
+import { inhabitants } from '../engine/state';
 import type { City, GameState, Spy } from '../engine/state';
 import { show } from './choosers';
 import type { Option } from './choosers';
@@ -52,7 +53,7 @@ export function showSpies(state: GameState, player: number, act: SpyActions): vo
 function chooseProtection(state: GameState, cities: City[], act: SpyActions): void {
   const capital = (c: City) => Number(c.buildings.includes('palace'));
   const has = (c: City) => c.buildings.includes('agency');
-  const options = [...cities].sort((a, b) => Number(has(a)) - Number(has(b)) || capital(b) - capital(a) || b.pop - a.pop || a.id - b.id).map((c): Option => {
+  const options = [...cities].sort((a, b) => Number(has(a)) - Number(has(b)) || capital(b) - capital(a) || inhabitants(state, b) - inhabitants(state, a) || a.id - b.id).map((c): Option => {
     const turns = turnsToBuild(state, c, 'agency');
     const inWork = c.build === 'agency';
     return {
@@ -82,7 +83,7 @@ export function chooseTarget(state: GameState, spy: Spy, act: SpyActions): void 
   const cities = state.cities.filter((c) => !spyObstacle(state, spy.owner, c));
   const option = (c: City): Option => ({
     name: c.name,
-    right: `${c.pop} Einw.`,
+    right: `${inhabitants(state, c)} Einw.`,
     detail: [c.capitalOf === c.owner ? 'Hauptstadt' : '', c.id === tip?.city.id ? `lohnt für: ${MISSIONS[tip.mission].name}` : '', c.id === spy.city ? 'hier ist er gerade' : ''].filter(Boolean).join(', ') || relationText(state, spy.owner, c.owner),
     tip: c.id === tip?.city.id,
     current: c.id === spy.city,

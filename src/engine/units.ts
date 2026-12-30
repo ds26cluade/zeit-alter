@@ -135,7 +135,8 @@ export function march(state: GameState, unit: Unit, events: GameEvent[]): void {
   const target = unit.goto;
   advance(state, unit, events);
   if (!stationed || unit.goto !== null) return;
-  // Angekommen verschanzt sich die Einheit, aufgehalten fragt sie nach neuen Befehlen.
+  // Angekommen hilft ein Siedler mit, solange der Auftrag besteht. Andere verschanzen sich, Aufgehaltene fragen nach neuen Befehlen.
+  if (unit.type === 'settler' && unit.pos === target) return;
   delete unit.task;
   unit.resting = unit.pos === target;
 }

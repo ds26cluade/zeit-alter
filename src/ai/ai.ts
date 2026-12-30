@@ -19,7 +19,7 @@ import { ROUTE_COST, tradesWith } from '../engine/trade';
 import { upgradeAllOption, upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
-import { runOrders, shoreFor, suggestScouting } from '../engine/orders';
+import { runOrders, shoreFor, suggestScouting, withHelper } from '../engine/orders';
 import { nextRoad } from '../engine/roads';
 import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestBase, suggestEscort, suggestMission, suggestRaid, suggestRoute, suggestSite, troopReach } from './advisor';
 
@@ -122,7 +122,14 @@ function moveCivilian(state: GameState, u: Unit, events: GameEvent[], act: Act):
   }
   const site = suggestSite(state, u.owner, u.pos, u);
   if (site === null) {
-    act({ type: 'restUnit', unitId: u.id });
+    // Ohne Bauplatz hilft der Siedler in der nächsten Stadt mit, die ihn ernähren kann und danach noch wächst.
+    if (u.task?.kind === 'station') return;
+    const near = citiesOf(state, u.owner).sort((a, b) => distance(state.map, a.pos, u.pos) - distance(state.map, b.pos, u.pos) || a.id - b.id);
+    const home = near.find((c) => {
+      const next = withHelper(state, c, u);
+      return next.mood > 0 && next.surplus >= 0;
+    });
+    if (!home || !act({ type: 'station', unitId: u.id, target: home.pos })) act({ type: 'restUnit', unitId: u.id });
     return;
   }
   if (site !== u.pos) act({ type: 'moveUnit', unitId: u.id, target: site });

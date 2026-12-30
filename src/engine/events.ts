@@ -13,7 +13,7 @@ export type GameEvent =
   | { type: 'turnStarted'; turn: number }
   | { type: 'cityFounded'; cityId: number }
   | { type: 'cityGrew'; cityId: number }
-  | { type: 'cityStarved'; cityId: number }
+  | { type: 'cityStarved'; cityId: number; /** Statt eines Einwohners hört dieser Siedler auf mitzuhelfen. */ unitId?: number }
   | { type: 'unrest'; cityId: number }
   | { type: 'calm'; cityId: number }
   | { type: 'built'; cityId: number; item: BuildId }

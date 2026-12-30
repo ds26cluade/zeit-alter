@@ -14,13 +14,13 @@ import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine
 import { HANGAR, isAir, planesAt, rebaseOptions } from '../engine/air';
 import { distance } from '../engine/hex';
 import { harborShips } from '../engine/combat';
-import { garrisonOf, guards } from '../engine/orders';
+import { garrisonOf, guards, settlersFor, withHelper } from '../engine/orders';
 import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
 import type { MoodReason } from '../engine/mood';
 import { canResearch, researchPrice, techCost, turnsToResearch } from '../engine/research';
 import { openSites, roadPlans } from '../engine/roads';
 import type { Road } from '../engine/roads';
-import { BARRACKS_ROOM, atWar, cityAt, hasRoom, roomFor } from '../engine/state';
+import { BARRACKS_ROOM, atWar, cityAt, hasRoom, helpersOf, roomFor } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
 import { successors } from '../engine/upgrade';
@@ -74,7 +74,7 @@ export function show(title: string, note: string, groups: { heading?: string; op
 function buildDetail(id: BuildId): string {
   if (isBuilding(id)) return BUILDINGS[id].effect;
   if (!isUnit(id)) return PROJECTS[id].effect;
-  if (id === 'settler') return 'Gründet eine Stadt, kostet 1 Einwohner';
+  if (id === 'settler') return 'Gründet eine Stadt oder hilft in einer mit, kostet 1 Einwohner';
   if (id === 'worker') return 'Verbessert die Felder um deine Städte';
   if (id === 'pioneer') return 'Baut Straßen, Tunnel und Festungen und erkundet';
   const u = UNITS[id];
@@ -196,6 +196,13 @@ export function showMood(state: GameState, city: City, act: { build: (id: BuildI
     : `Die Stadt kann wachsen. Ab ${signed(FEAST_MOOD)} und ${FEAST_POP} Einwohnern bringt sie ${FEAST_PERCENT} % mehr.`, [{ heading: 'Was hilft', options: helps }], parts.map(([r, n]) => [MOOD_REASONS[r], signed(n)]));
 }
 
+/** Was ein mithelfender Siedler in dieser Stadt ändert. */
+export function helperEffect(state: GameState, city: City, unit: Unit): string {
+  const next = withHelper(state, city, unit);
+  return next.surplus < 0 ? '+1 Einwohner, die Stadt hungert dann' : next.mood < 0 ? '+1 Einwohner, macht die Stadt unruhig'
+    : next.mood === 0 ? '+1 Einwohner, dann wächst sie nicht weiter' : '+1 Einwohner, solange er bleibt';
+}
+
 /** Einheiten, die eine Stadt ohne Besatzung bewachen könnten. */
 export function chooseGuard(state: GameState, city: City, act: { station: (unitId: number) => void; select: (unitId: number) => void; build: () => void; barracks: () => void }): void {
   const strength = (u: Unit) => `Stärke ${UNITS[u.type].strength}, Leben ${u.hp}`;
@@ -207,6 +214,10 @@ export function chooseGuard(state: GameState, city: City, act: { station: (unitI
     detail: strength(unit),
     tip: k === 0 && !present.length,
     pick: () => act.station(unit.id),
+  }));
+  const settled = helpersOf(state, city).map((u): Option => ({ name: UNITS[u.type].name, right: 'auswählen', detail: 'hilft als Einwohner mit', pick: () => act.select(u.id) }));
+  const settlers = settlersFor(state, city).slice(0, 4).map(({ unit, rounds: n }): Option => ({
+    name: UNITS[unit.type].name, right: n ? rounds(n) : 'schon da', detail: helperEffect(state, city, unit), pick: () => act.station(unit.id),
   }));
   const full = !hasRoom(state, city.owner, city.pos, [{ type: 'warrior' }]);
   const inWork = city.build === 'barracks';
@@ -222,6 +233,7 @@ export function chooseGuard(state: GameState, city: City, act: { station: (unitI
     ...(present.length ? [{ heading: 'In der Stadt', options: present }] : []),
     ...(ships.length ? [{ heading: 'Schiffe an der Stadt', options: ships }] : []),
     ...(options.length ? [{ heading: present.length ? 'Verstärkung holen' : 'Einheit holen', options }] : []),
+    ...(settled.length + settlers.length ? [{ heading: 'Siedler als Einwohner', options: [...settled, ...settlers] }] : []),
     { options: [...barracks, { name: 'Neue Einheit ausbilden', right: '', detail: options.length || full ? 'Bauauftrag ändern' : 'Zurzeit ist keine andere Kampfeinheit frei', pick: act.build }] },
   ]);
 }

@@ -20,7 +20,7 @@ import { nextRoad, roadObstacle } from './roads';
 import type { Road } from './roads';
 import { needsEscort } from './sea';
 import { callHome, sendSpy } from './spies';
-import { hasRoom, isHuman, relation } from './state';
+import { hasRoom, inhabitants, isHuman, relation } from './state';
 import type { City, Focus, GameState, PromotionId, Unit } from './state';
 import { openRoute, routeOf } from './trade';
 import { settleTurn } from './turn';
@@ -258,11 +258,12 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
     }
     case 'station': {
       const city = state.cities.find((c) => c.pos === cmd.target);
-      if (!needsEscort(unit.type)) return 'Eine Stadt bewachen nur Kampfeinheiten an Land.';
+      if (!needsEscort(unit.type) && unit.type !== 'settler') return 'Stationieren lassen sich nur Kampfeinheiten an Land und Siedler.';
       if (city?.owner !== unit.owner) return 'Das geht nur in eigenen Städten.';
       if (unit.pos === cmd.target) {
         clearOrders(unit);
-        unit.resting = true;
+        if (unit.type === 'settler') unit.task = { kind: 'station' };
+        else unit.resting = true;
         return null;
       }
       if (!findPath(state, unit, cmd.target)) return hasRoom(state, unit.owner, cmd.target, [unit]) ? 'Dorthin führt kein Weg.' : 'In dieser Stadt ist kein Platz mehr.';
@@ -380,7 +381,7 @@ function runCity(state: GameState, city: City, cmd: CityCommand, events: GameEve
       }
       if (!workableTiles(state, city).includes(cmd.tile)) return 'Dieses Feld kann die Stadt nicht bearbeiten.';
       // Mehr Felder als Einwohner geht nicht, das älteste wird wieder frei.
-      city.locked = [...city.locked, cmd.tile].slice(-city.pop);
+      city.locked = [...city.locked, cmd.tile].slice(-inhabitants(state, city));
       return null;
     }
   }
