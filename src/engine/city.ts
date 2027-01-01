@@ -8,6 +8,7 @@ import { hangarObstacle, isAir } from './air';
 import { distance, neighbors, withinRange } from './hex';
 import { canGrow, mood, moodPercent } from './mood';
 import { isHarborSite, isShip, isWater } from './sea';
+import { shaftGold } from './shafts';
 import { spiesOf, spyLimit } from './spies';
 import { tradeGold } from './trade';
 import { cityById, inhabitants, isHuman, playerYields, tileOwner } from './state';
@@ -116,7 +117,7 @@ export function cityYields(state: GameState, city: City): CityYields {
     sum.gold += y.gold;
   }
   if (city.buildings.includes('library')) sum.science += Math.floor(pop / 2);
-  sum.gold += tradeGold(state, city);
+  sum.gold += tradeGold(state, city) + shaftGold(state, city);
   const spirit = 100 + moodPercent(mood(state, city), pop);
   const percent = { production: spirit, gold: spirit, science: spirit };
   let upkeep = 0;

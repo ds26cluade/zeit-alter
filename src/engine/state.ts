@@ -54,12 +54,12 @@ export interface Unit {
   /** Verschanzt oder schlafend, bis ein neuer Befehl kommt. */
   resting: boolean;
   /** Laufender Auftrag eines Arbeiters. */
-  /** `tile` steht nur beim Tunnel dabei, denn den gräbt der Pionier vom Nachbarfeld aus. */
+  /** `tile` steht nur bei Tunnel und Bergmine dabei, denn die gräbt der Pionier vom Nachbarfeld aus. */
   work: { kind: WorkId; left: number; tile?: number } | null;
   /** Arbeiter sucht sich seine Aufträge selbst, ein Pionier verbindet die eigenen Städte. */
   auto: boolean;
   /** Auftrag über mehrere Runden: eine Straße bauen, die Karte erkunden, in eine Stadt ziehen und sie bewachen die Welt umrunden oder die Ladung an Land bringen. */
-  task?: { kind: 'road'; from: number; to: number; direct?: true; way?: WayId } | { kind: 'explore' } | { kind: 'station' } | { kind: 'circle' } | { kind: 'land'; tile: number };
+  task?: { kind: 'road'; from: number; to: number; direct?: true; way?: WayId } | { kind: 'explore' } | { kind: 'station' } | { kind: 'circle' } | { kind: 'land'; tile: number } | { kind: 'shaft'; tile: number };
   xp: number;
   promotions: PromotionId[];
   /** Runden in Verschanzung, höchstens 2. */
@@ -266,7 +266,8 @@ export function knownResource(player: Player, tile: Tile): ResourceId | undefine
 export function tileYields(tile: Tile, resource: ResourceId | undefined): Yields {
   const t = TERRAIN[tile.terrain];
   const r = resource ? RESOURCES[resource] : { food: 0, production: 0, gold: 0 };
-  const built = tile.improvement;
+  // Bergminen brauchen keinen Einwohner, ihr Gold rechnet die Stadt selbst.
+  const built = tile.terrain === 'mountain' ? undefined : tile.improvement;
   return {
     food: t.food + r.food + (built === 'farm' ? 1 : 0),
     production: t.production + r.production + (tile.forest ? FOREST.production : 0) + (built && built !== 'farm' ? 1 : 0),
@@ -341,7 +342,8 @@ export function possibleWorks(state: GameState, player: number, tile: number): W
   const owner = tileOwner(state, tile);
   const own = owner === player;
   const foreign = !own && owner !== null;
-  if (isUndug(t)) return !foreign && p.techs.includes(WORKS.tunnel.tech) ? ['tunnel'] : [];
+  const shaft = own && t.terrain === 'mountain' && !t.improvement;
+  if (isUndug(t)) return (['tunnel', 'shaft'] as const).filter((w) => (w === 'shaft' ? shaft : !foreign) && p.techs.includes(WORKS[w].tech));
   if (cityAt(state, tile) || moveCost(t) === null) return [];
   const enemy = foreign && atWar(state, player, owner);
   const fits: Record<WorkId, boolean> = {
@@ -353,6 +355,7 @@ export function possibleWorks(state: GameState, player: number, tile: number): W
     rail: !foreign && !t.way,
     motorway: !foreign && t.way !== 'motorway',
     tunnel: false,
+    shaft,
     // Zwischen zwei Festungen bleibt mindestens ein Feld frei.
     fort: !foreign && !t.fort && !t.tunnel && !t.improvement && !neighbors(state.map, tile).some((n) => state.map.tiles[n]!.fort),
     plant: own && !t.forest && !t.fort && !t.improvement && (t.terrain === 'grass' || t.terrain === 'plains' || t.terrain === 'tundra'),

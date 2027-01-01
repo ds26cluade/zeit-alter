@@ -1,4 +1,5 @@
-import { isWay } from '../data/improvements';
+import { WORKS, isWay } from '../data/improvements';
+import { TECHS } from '../data/techs';
 import { cityYields } from './city';
 import type { GameEvent } from './events';
 import { distance, neighbors } from './hex';
@@ -7,6 +8,7 @@ import { findPath, reachEver, roundsUntil } from './path';
 import { nextRoad, openSites } from './roads';
 import { isAir } from './air';
 import { cargoOf, isAfloat, isWater, needsEscort } from './sea';
+import { isShaft, shaftCities } from './shafts';
 import { isUndug, possibleWorks } from './state';
 import type { City, GameState, Unit } from './state';
 import { disembark, landingPlan, landingRoute, march } from './units';
@@ -67,6 +69,7 @@ export function guards(state: GameState, city: City): { unit: Unit; rounds: numb
 export function runOrders(state: GameState, unit: Unit, events: GameEvent[]): void {
   if (unit.task?.kind === 'explore') explore(state, unit, events);
   else if (unit.task?.kind === 'circle') circle(state, unit, events);
+  else if (unit.task?.kind === 'shaft') digShaft(state, unit, unit.task.tile, events);
   else if (unit.task?.kind === 'land') bringAshore(state, unit, unit.task.tile, events);
   else if (unit.type === 'pioneer') pave(state, unit, events);
   else runWorker(state, unit, events);
@@ -157,6 +160,55 @@ function standFor(state: GameState, unit: Unit, site: number): number | null {
     const path = findPath(state, unit, i);
     return path ? [{ i, n: roundsUntil(unit, path.at(-1)!), steps: path.length }] : [];
   }).sort((a, b) => a.n - b.n || a.steps - b.steps || a.i - b.i)[0]?.i ?? null;
+}
+
+/** Gebirge im eigenen Gebiet, in dem dieser Pionier eine Bergmine bauen kann, das einträglichste zuerst, dann das nächste. */
+export function shaftSites(state: GameState, unit: Unit): { tile: number; cities: City[]; rounds: number }[] {
+  const taken = new Set(state.units.flatMap((u) => (u.id !== unit.id && u.owner === unit.owner && u.task?.kind === 'shaft' ? [u.task.tile] : [])));
+  return state.map.tiles.flatMap((t, tile) => {
+    if (t.terrain !== 'mountain' || taken.has(tile) || !possibleWorks(state, unit.owner, tile).includes('shaft')) return [];
+    const stand = standFor(state, unit, tile);
+    if (stand === null) return [];
+    const path = stand === unit.pos ? null : findPath(state, unit, stand);
+    return [{ tile, cities: shaftCities(state, tile), rounds: WORKS.shaft.turns + (path ? roundsUntil(unit, path.at(-1)!) - 1 : 0) }];
+  }).sort((a, b) => b.cities.length - a.cities.length || a.rounds - b.rounds || a.tile - b.tile);
+}
+
+/** Grund, warum der Pionier dort keine Bergmine bauen kann, oder `null`. */
+export function shaftObstacle(state: GameState, unit: Unit, tile: number): string | null {
+  if (unit.type !== 'pioneer') return 'Das können nur Pioniere.';
+  const t = state.map.tiles[tile];
+  if (t?.terrain !== 'mountain') return 'Bergminen gibt es nur im Gebirge.';
+  if (isShaft(t)) return 'Hier ist schon eine Bergmine.';
+  const { tech } = WORKS.shaft;
+  if (!state.players[unit.owner]!.techs.includes(tech)) return `Dafür fehlt noch „${TECHS[tech].name}“.`;
+  if (!possibleWorks(state, unit.owner, tile).includes('shaft')) return 'Das geht nur in deinem Gebiet.';
+  if (state.units.some((u) => u.id !== unit.id && u.owner === unit.owner && u.task?.kind === 'shaft' && u.task.tile === tile)) return 'Dort baut schon ein anderer Pionier.';
+  return standFor(state, unit, tile) === null ? 'Dorthin führt kein Weg.' : null;
+}
+
+/** Pionier: neben das Gebirge gehen und die Bergmine bauen. */
+function digShaft(state: GameState, unit: Unit, tile: number, events: GameEvent[]): void {
+  if (unit.work) return;
+  if (!possibleWorks(state, unit.owner, tile).includes('shaft')) {
+    delete unit.task;
+    // Fertig oder das Gebiet gehört inzwischen einem anderen.
+    if (!isShaft(state.map.tiles[tile]!)) events.push({ type: 'orderBlocked', unitId: unit.id, owner: unit.owner, reason: 'terrain' });
+    return;
+  }
+  if (flee(state, unit, events)) return;
+  const stand = standFor(state, unit, tile);
+  if (stand === null) {
+    delete unit.task;
+    events.push({ type: 'orderBlocked', unitId: unit.id, owner: unit.owner, reason: 'terrain' });
+    return;
+  }
+  if (stand !== unit.pos && unit.moves > 0) {
+    unit.goto = stand;
+    march(state, unit, events);
+    unit.goto = null;
+  }
+  if (unit.pos === stand) startWork(unit, 'shaft', tile);
 }
 
 /** Pionier: zum nächsten offenen Feld der Straße gehen und dort bauen. */

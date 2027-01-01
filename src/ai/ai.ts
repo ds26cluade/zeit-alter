@@ -19,8 +19,8 @@ import { ROUTE_COST, tradesWith } from '../engine/trade';
 import { upgradeAllOption, upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
-import { runOrders, shoreFor, suggestScouting, withHelper } from '../engine/orders';
-import { nextRoad } from '../engine/roads';
+import { runOrders, shoreFor, shaftSites, suggestScouting, withHelper } from '../engine/orders';
+import { nextLink, nextRoad } from '../engine/roads';
 import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestBase, suggestEscort, suggestMission, suggestRaid, suggestRoute, suggestSite, troopReach } from './advisor';
 
 type Act = (cmd: Exclude<Command, { type: 'endTurn' }>) => boolean;
@@ -111,7 +111,9 @@ function moveCivilian(state: GameState, u: Unit, events: GameEvent[], act: Act):
     return;
   }
   if (u.type === 'pioneer') {
-    // Erst die Straßen, dann hilft er beim Erkunden.
+    // Erst die Städte verbinden, dann Bergminen, danach die übrigen Straßen. Zuletzt hilft er beim Erkunden.
+    const site = !u.task && !u.work && !nextLink(state, u.owner) ? shaftSites(state, u)[0] : undefined;
+    if (site && act({ type: 'dig', unitId: u.id, target: site.tile })) return;
     if (u.auto || u.task) runOrders(state, u, events);
     else if (!(nextRoad(state, u.owner) && act({ type: 'automate', unitId: u.id })) && !(state.turn < 90 && act({ type: 'explore', unitId: u.id })) && !u.resting) {
       // Auf dem Meer legt sich niemand schlafen.

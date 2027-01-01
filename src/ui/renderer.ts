@@ -10,6 +10,7 @@ import { yieldsAt } from '../engine/city';
 import { isAir } from '../engine/air';
 import { defenderOf, maxCityHp, openPromotions } from '../engine/combat';
 import { mood } from '../engine/mood';
+import { isShaft } from '../engine/shafts';
 import { atWar, cityAt, inhabitants, knownResource, needsOrders, slotOf, speedAt } from '../engine/state';
 import { isShip, isWater } from '../engine/sea';
 import type { City, GameState, Tile, Unit } from '../engine/state';
@@ -180,7 +181,8 @@ export function draw(c: Ctx, cam: Camera, dpr: number, scene: Scene): void {
   drawRoads(c, scene, known, seen, at);
 
   for (const i of known) {
-    if (detailed && map.tiles[i]!.improvement) drawImprovement(c, map.tiles[i]!, at(i).x, at(i).y);
+    if (isShaft(map.tiles[i]!)) drawShaft(c, at(i).x, at(i).y);
+    else if (detailed && map.tiles[i]!.improvement) drawImprovement(c, map.tiles[i]!, at(i).x, at(i).y);
     if (map.tiles[i]!.fort) drawFort(c, at(i).x, at(i).y);
     if (map.tiles[i]!.tunnel) drawTunnel(c, at(i).x, at(i).y);
     const r = knownResource(state.players[player]!, map.tiles[i]!);
@@ -381,6 +383,32 @@ function drawFort(c: Ctx, x: number, y: number): void {
   c.strokeStyle = INK;
   c.lineWidth = 2.4;
   c.stroke();
+  c.restore();
+}
+
+/** Bergmine: Schlägel und Eisen auf einer Goldmünze am Gipfel, damit unten Platz für einen Tunnel bleibt. */
+function drawShaft(c: Ctx, x: number, y: number): void {
+  c.save();
+  c.translate(x + 12, y - 13);
+  c.beginPath();
+  c.arc(0, 0, 11, 0, 2 * Math.PI);
+  c.fillStyle = '#f0b92c';
+  c.fill();
+  c.strokeStyle = '#fff';
+  c.lineWidth = 2;
+  c.stroke();
+  c.strokeStyle = INK;
+  for (const side of [1, -1]) {
+    c.save();
+    c.rotate((side * Math.PI) / 4);
+    c.lineWidth = 2;
+    poly(c, [0, -5.5, 0, 7.5]);
+    c.stroke();
+    c.lineWidth = 3.8;
+    poly(c, [-3, -5.5, 3, -5.5]);
+    c.stroke();
+    c.restore();
+  }
   c.restore();
 }
 

@@ -12,7 +12,7 @@ import { hostilesNear, march } from './units';
 export const pavingTurns = (way: WayId): number => (way === 'road' ? 1 : WORKS[way].turns);
 export const workTurns = (unit: Unit, kind: WorkId): number => (isWay(kind) && unit.type === 'pioneer' ? pavingTurns(kind) : WORKS[kind].turns);
 
-/** Einen Tunnel gräbt der Pionier vom Nachbarfeld aus, dann ist `tile` das Gebirge. */
+/** Tunnel und Bergmine gräbt der Pionier vom Nachbarfeld aus, dann ist `tile` das Gebirge. */
 export function startWork(unit: Unit, kind: WorkId, tile?: number): void {
   unit.work = { kind, left: workTurns(unit, kind), ...(tile === undefined ? {} : { tile }) };
   unit.goto = null;
@@ -47,11 +47,14 @@ export function advanceWork(state: GameState, unit: Unit, events: GameEvent[]): 
     tile.tunnel = tile.road = true;
     // Wer die Eisenbahn kennt, legt gleich Schienen hinein.
     if (state.players[unit.owner]!.techs.includes(WORKS.rail.tech)) tile.way = 'rail';
-  } else if (kind === 'fort') tile.fort = true;
+  } else if (kind === 'shaft') tile.improvement = 'mine';
+  else if (kind === 'fort') tile.fort = true;
   else if (kind === 'plant') tile.forest = true;
   else if (kind === 'raze') {
-    delete tile.road;
-    delete tile.way;
+    if (!tile.tunnel) {
+      delete tile.road;
+      delete tile.way;
+    }
     delete tile.fort;
     // Im Krieg trifft es auch die Felder des Gegners.
     if (tileOwner(state, site) !== null && tileOwner(state, site) !== unit.owner) delete tile.improvement;

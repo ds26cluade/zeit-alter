@@ -30,6 +30,7 @@ const COMMANDS: Record<Exclude<Command['type'], 'endTurn' | 'retire' | 'revealMa
   foundCity: { unitId: id },
   work: { unitId: id, kind: oneOf(WORKS) },
   automate: { unitId: id },
+  dig: { unitId: id, target: tile },
   buildRoad: { unitId: id, target: tile, from: maybe(tile), direct: maybe((v) => v === true), way: maybe(oneOf(SPEED)) },
   explore: { unitId: id },
   circle: { unitId: id },

@@ -268,6 +268,7 @@ Spielstand fest: Neu laden ändert den Zufall nicht.
 | Eisenbahn | nur Pionier, 1 | Bewegungskosten auf ein Drittel | wie Straße, ab „Eisenbahn“ |
 | Autobahn | nur Pionier, 2 | Bewegungskosten auf ein Viertel | wie Straße, ab „Verbrennungsmotor“ |
 | Tunnel | nur Pionier, 5 | Gebirge wird betretbar, samt Straße oder Eisenbahn | Gebirge außer in fremdem Gebiet, ab „Ingenieurwesen“ |
+| Bergmine | nur Pionier, 8 | 2 Gold je Runde für jede eigene Stadt im Umkreis von 3 | Gebirge im eigenen Gebiet, ab „Ingenieurwesen“ |
 | Festung | nur Pionier, 4 | +6 Verteidigung, 20 Heilung | freies Land außer in fremdem Gebiet, nicht neben einer Festung, ab „Mauerwerk“ |
 | Aufforsten | nur Pionier, 8 | Wald: +1 Produktion, +3 Verteidigung | freies Grasland, Ebene, Tundra, ab „Bildung“ |
 | Abriss | nur Pionier, 1 | entfernt Straße und Festung | eigenes und freies Land, im Krieg beim Gegner samt Feldausbau |
@@ -292,6 +293,10 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
   innen weiter. Wer die Eisenbahn kennt, legt gleich Schienen hinein. In der Planung zählt ein Tunnel wie fünf Felder
   Straße, deshalb gräbt der Pionier von selbst nur, wo der Umweg weiter wäre. Ein Tunnel verdeckt weiter die Sicht, trägt
   weder Stadt noch Festung und lässt sich nicht abreißen.
+- **Bergmine bauen:** Man tippt auf ein Gebirge oder wählt unter „Bauwerke“ einen der einträglichsten Berge. Gebaut wird
+  vom Nachbarfeld aus. Die Mine braucht keinen Einwohner, das Gold zählt vor den Zuschlägen von Markt und Bank. Sie gehört
+  dem Volk, dem das Gebiet gehört, und wechselt mit der Stadt den Besitzer. Ein Tunnel passt in denselben Berg, nur durch
+  ihn kann ein Gegner im Krieg zur Mine und sie abreißen. Computervölker bauen Bergminen, sobald ihre Städte verbunden sind.
 - **Bauwerke:** Festung, Aufforsten und Abriss auf dem Feld, auf dem er steht. Computervölker graben Tunnel, bauen aber
   keine Festungen.
 - **Erkunden:** Er deckt die Karte von selbst auf, bis ein Feind auftaucht oder nichts Erreichbares mehr fehlt. Das können
@@ -327,7 +332,7 @@ Rundenende an Bewegung verfällt, deshalb lohnt sich auch ein Umweg über eine S
 | | Währung | Schrift | 140 | Markt |
 | | Philosophie | Schrift | 160 | Tempel |
 | | Mathematik | Schrift, Mauerwerk | 180 | Katapult |
-| Mittelalter | Ingenieurwesen | Mathematik | 650 | Werkstatt, Tunnel |
+| Mittelalter | Ingenieurwesen | Mathematik | 650 | Werkstatt, Tunnel, Bergmine |
 | | Rittertum | Reiten, Eisen | 560 | Ritter |
 | | Mechanik | Mathematik, Eisen | 560 | Armbrustschütze |
 | | Navigation | Mathematik, Seefahrt | 560 | Kogge, schnellere Fahrt übers Meer |

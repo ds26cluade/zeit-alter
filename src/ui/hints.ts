@@ -150,7 +150,7 @@ export const HINTS: Hint[] = [
   },
   {
     id: 'tunnel', button: 'Bauwerke',
-    text: 'Pioniere können jetzt Tunnel graben: Tippe auf ein Gebirge. Unter „Bauwerke“ findest du auch Festungen für deine Truppen.',
+    text: 'Pioniere können jetzt Bergminen bauen, die Gold bringen, und Tunnel graben: Tippe auf ein Gebirge oder auf „Bauwerke“.',
     when: (c) => ready(c.unit) && c.unit.type === 'pioneer' && !c.pending && c.game.players[c.player]!.techs.includes('ingenieurwesen'),
   },
   {

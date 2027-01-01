@@ -15,7 +15,7 @@ import { withinRange } from './hex';
 import { findPath } from './path';
 import { canResearch, researchPrice, techCost } from './research';
 import { voyageObstacle } from './voyage';
-import { canExplore, runOrders, suggestScouting } from './orders';
+import { canExplore, runOrders, shaftObstacle, suggestScouting } from './orders';
 import { nextRoad, roadObstacle } from './roads';
 import type { Road } from './roads';
 import { needsEscort } from './sea';
@@ -45,6 +45,8 @@ type UnitCommand =
   /** Arbeiter suchen sich Arbeit, Pioniere bauen nacheinander alle geplanten Straßen. */
   | { type: 'automate'; unitId: number }
   /** Baut von hier oder von `from` bis zum Ziel eine Straße, Eisenbahn oder Autobahn. */
+  /** Bergmine auf dem Gebirge `target`. */
+  | { type: 'dig'; unitId: number; target: number }
   | { type: 'buildRoad'; unitId: number; target: number; from?: number; direct?: true; way?: WayId }
   | { type: 'explore'; unitId: number }
   /** Schiff fährt von selbst einmal um die Welt. */
@@ -247,6 +249,14 @@ function runUnit(state: GameState, unit: Unit, cmd: UnitCommand, events: GameEve
       unit.auto = true;
       runOrders(state, unit, events);
       return null;
+    case 'dig': {
+      const obstacle = shaftObstacle(state, unit, cmd.target);
+      if (obstacle) return obstacle;
+      clearOrders(unit);
+      unit.task = { kind: 'shaft', tile: cmd.target };
+      runOrders(state, unit, events);
+      return null;
+    }
     case 'buildRoad': {
       const road: Road = { from: cmd.from ?? unit.pos, to: cmd.target, ...(cmd.direct ? { direct: true } : {}), ...(cmd.way ? { way: cmd.way } : {}) };
       const obstacle = roadObstacle(state, unit, road);

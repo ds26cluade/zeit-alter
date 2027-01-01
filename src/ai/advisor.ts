@@ -188,7 +188,8 @@ export function suggestBuild(state: GameState, city: City, ambition = 0): BuildI
 
   // Ein Pionier genügt, um nach und nach alle Städte zu verbinden und die Grenzen zu erschließen.
   if (can('pioneer') && cities.length > 2 && city.buildings.length > 1 && lastTurn(state) - state.turn > 40
-    && !units.some((u) => u.type === 'pioneer') && !planned((id) => id === 'pioneer') && (nextLink(state, owner) || frontRoads(state, owner).length || upgrades(state, owner, 'rail').length)) return 'pioneer';
+    && !units.some((u) => u.type === 'pioneer') && !planned((id) => id === 'pioneer') && (nextLink(state, owner) || frontRoads(state, owner).length || upgrades(state, owner, 'rail').length
+      || state.map.tiles.some((t, i) => t.terrain === 'mountain' && possibleWorks(state, owner, i).includes('shaft')))) return 'pioneer';
 
   // Kurz bevor eine größere Stadt an ihre Grenze stößt, sorgt sie für ihre Einwohner.
   const comfort = inhabitants(state, city) >= 5 && mood(state, city) <= 1 ? COMFORT.find(can) : undefined;

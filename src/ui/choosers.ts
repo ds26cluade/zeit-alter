@@ -14,7 +14,8 @@ import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine
 import { HANGAR, isAir, planesAt, rebaseOptions } from '../engine/air';
 import { distance } from '../engine/hex';
 import { harborShips } from '../engine/combat';
-import { garrisonOf, guards, settlersFor, withHelper } from '../engine/orders';
+import { SHAFT_GOLD } from '../engine/shafts';
+import { garrisonOf, guards, settlersFor, shaftSites, withHelper } from '../engine/orders';
 import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
 import type { MoodReason } from '../engine/mood';
 import { canResearch, researchPrice, techCost, turnsToResearch } from '../engine/research';
@@ -76,7 +77,7 @@ function buildDetail(id: BuildId): string {
   if (!isUnit(id)) return PROJECTS[id].effect;
   if (id === 'settler') return 'Gründet eine Stadt oder hilft in einer mit, kostet 1 Einwohner';
   if (id === 'worker') return 'Verbessert die Felder um deine Städte';
-  if (id === 'pioneer') return 'Baut Straßen, Tunnel und Festungen und erkundet';
+  if (id === 'pioneer') return 'Baut Straßen, Tunnel, Bergminen und Festungen und erkundet';
   const u = UNITS[id];
   const bonus = id === 'spearman' ? ', +10 gegen Reiter' : u.siege ? ', +10 gegen Städte' : '';
   if (u.air) return `Reichweite ${u.air}, Angriff ${u.ranged}, Luftkampf ${u.strength}${u.intercepts ? ', fängt Flugzeuge ab' : bonus}`;
@@ -259,22 +260,33 @@ export function chooseRoad(state: GameState, unit: Unit, pick: (road: Road) => v
     (['road', 'rail', 'motorway'] as const).map((way) => ({ heading: ROAD_HEADINGS[way], options: options.filter((o) => o.way === way).slice(0, 8) })));
 }
 
+/** Was eine Bergmine diesen Städten bringt. */
+export function shaftEffect(cities: City[]): string {
+  const names = cities.map((c) => c.name);
+  return `+${SHAFT_GOLD} Gold je Runde für ${names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0] ?? 'niemanden'}`;
+}
+
 /** Was ein Pionier außer langen Straßen baut. Auch was gerade nicht geht, steht mit dem Grund dabei. */
-export function chooseWork(state: GameState, unit: Unit, pick: (kind: WorkId) => void, dig: () => void): void {
+export function chooseWork(state: GameState, unit: Unit, act: { work: (kind: WorkId) => void; tunnel: () => void; shaft: (tile: number) => void }): void {
   const { techs } = state.players[unit.owner]!;
   const open = openWorks(state, unit);
   const missing = (kind: WorkId) => (techs.includes(WORKS[kind].tech) ? null : `Dafür fehlt noch „${TECHS[WORKS[kind].tech].name}“`);
   const option = (kind: WorkId, more: Partial<Option>): Option =>
-    ({ name: WORKS[kind].name, right: rounds(workTurns(unit, kind)), detail: WORKS[kind].effect, pick: () => pick(kind), ...more });
+    ({ name: WORKS[kind].name, right: rounds(workTurns(unit, kind)), detail: WORKS[kind].effect, pick: () => act.work(kind), ...more });
   const tunnel = missing('tunnel');
+  const shafts = shaftSites(state, unit).slice(0, 3);
   show('Bauwerke', 'In einer Festung sind deine Truppen auch fern der Städte gut geschützt. Erobert sie der Feind, nützt sie ihm.', [
     // Eine Eisenbahn entsteht so schnell wie eine Straße.
-    { heading: 'Auf diesem Feld', options: open.filter((k) => k !== 'road' || !open.includes('rail')).map((k) => option(k, {})) },
-    ...(tunnel ? [] : [{ heading: 'Im Gebirge', options: [option('tunnel', { detail: 'Weg durchs Gebirge. Danach auf ein Gebirge tippen', pick: dig })] }]),
+    { heading: 'Auf diesem Feld', options: open.filter((k) => k !== 'shaft' && (k !== 'road' || !open.includes('rail'))).map((k) => option(k, {})) },
+    ...(tunnel ? [] : [{ heading: 'Im Gebirge', options: [
+      ...shafts.map((s) => option('shaft', { right: rounds(s.rounds), detail: shaftEffect(s.cities), pick: () => act.shaft(s.tile) })),
+      option('tunnel', { detail: 'Weg durchs Gebirge. Danach auf ein Gebirge tippen', pick: act.tunnel }),
+    ] }]),
     {
       heading: 'Hier nicht möglich',
       options: [
         ...(tunnel ? [option('tunnel', { detail: tunnel, disabled: true })] : []),
+        ...(shafts.length ? [] : [option('shaft', { detail: missing('shaft') ?? `Geht ${WORKS.shaft.where}`, disabled: true })]),
         ...(['fort', 'plant', 'raze'] as const).filter((k) => !open.includes(k)).map((k) => option(k, { detail: missing(k) ?? `Geht ${WORKS[k].where}`, disabled: true })),
       ],
     },
