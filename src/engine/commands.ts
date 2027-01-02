@@ -12,6 +12,7 @@ import { attack, autoFire, cityAttack, openPromotions } from './combat';
 import { declareWar, hasOffered, isAlive, makePeace, updateContacts, wantsPeace, warObstacle } from './diplomacy';
 import type { GameEvent } from './events';
 import { withinRange } from './hex';
+import { recordDeeds } from './history';
 import { findPath } from './path';
 import { canResearch, researchPrice, techCost } from './research';
 import { voyageObstacle } from './voyage';
@@ -113,6 +114,7 @@ export function applyCommand(prev: GameState, player: number, cmd: Command): Com
   const reason = cmd.type === 'endTurn' ? endTurn(state, player, events) : perform(state, player, cmd, events);
   if (reason !== null) return { ok: false, reason };
   if (cmd.type !== 'skipUnit' && 'unitId' in cmd) updateContacts(state, events);
+  recordDeeds(state, events, prev.turn);
   if (state.outcome) events.push({ type: 'gameOver' });
   return { ok: true, state, events };
 }
@@ -123,6 +125,7 @@ export function playAutomatically(prev: GameState, player: number): { state: Gam
   const events: GameEvent[] = [];
   playTurn(state, player, events, (cmd) => perform(state, player, cmd, events) === null);
   if (!state.outcome) endTurn(state, player, events);
+  recordDeeds(state, events, prev.turn);
   return { state, events };
 }
 

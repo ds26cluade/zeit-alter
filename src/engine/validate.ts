@@ -3,13 +3,15 @@ import { CIVS } from '../data/civs';
 import { DIFFICULTIES } from '../data/difficulty';
 import { SPEED, WORKS } from '../data/improvements';
 import { MISSIONS } from '../data/missions';
-import { TECHS } from '../data/techs';
+import { ERAS, TECHS } from '../data/techs';
 import { RESOURCES, TERRAIN } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { LENGTHS } from '../data/lengths';
 import { WORLDS } from '../data/worlds';
 import { MAP_HEIGHT, MAP_WIDTH } from './mapgen';
 import { mood } from './mood';
+import { DEEDS_MAX } from './history';
+import type { History } from './history';
 import { QUEUE_MAX } from './queue';
 import { SAVE_VERSION } from './state';
 import type { GameState } from './state';
@@ -31,6 +33,11 @@ const text = (v: unknown) => typeof v === 'string' && v.length <= 60;
 const tile = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < size;
 const index = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 4;
 const unique = (check: (v: unknown) => boolean) => (v: unknown) => list(check)(v) && new Set(v as unknown[]).size === (v as unknown[]).length;
+
+/** Je Ereignis müssen die Angaben da sein, die der Rückblick anzeigt, und alle Kurven gleich lang sein. */
+const isHistory = ({ points, deeds }: History): boolean => points.every((l) => l.length === points[0]!.length) && deeds.length <= DEEDS_MAX
+  && (deeds as unknown as Obj[]).every((d) => (!['captured', 'war', 'eliminated', 'ally'].includes(d.kind as string) || d.on !== undefined)
+    && (!['captured', 'wonder', 'goal'].includes(d.kind as string) || d.city !== undefined) && (d.kind !== 'wonder' || d.item !== undefined) && (d.kind !== 'era' || d.era !== undefined));
 
 const isState = shape({
   version: (v) => v === SAVE_VERSION,
@@ -69,6 +76,13 @@ const isState = shape({
   routes: list(shape({ city: num, to: num, path: list(tile), raided: bool })),
   spies: list(shape({ id: num, owner: index, city: orNull(num), mission: orNull(key(MISSIONS)), arrived: bool, left: nonNegative })),
   circled: optional(shape({ player: index, turn: num })),
+  history: optional((v) => shape({
+    from: nonNegative, points: list(list(num)),
+    deeds: list(shape({
+      turn: num, by: index, kind: key({ captured: 1, war: 1, eliminated: 1, ally: 1, wonder: 1, era: 1, goal: 1, circled: 1 }), on: optional(index), city: optional(text),
+      capital: optional((c) => c === true), item: optional(key(BUILDINGS)), era: optional((e) => Number.isInteger(e) && (e as number) >= 0 && (e as number) < ERAS.length),
+    })),
+  })(v) && isHistory(v as History)),
   outcome: orNull(shape({ reason: key({ science: 1, time: 1, conquest: 1, eliminated: 1 }), player: index })),
 });
 
@@ -137,7 +151,8 @@ export function restore(raw: unknown): GameState | null {
     && state.offers.every((o) => o.by < n && o.to < n && o.by !== o.to)
     && state.relations.length === (n * (n - 1)) / 2
     && state.relations.every((r) => r.a < r.b && r.b < n)
-    && (state.outcome?.player ?? 0) < n && (state.circled?.player ?? 0) < n;
+    && (state.outcome?.player ?? 0) < n && (state.circled?.player ?? 0) < n
+    && (!state.history || (state.history.points.length === n && state.history.deeds.every((d) => d.by < n && (!('on' in d) || d.on < n))));
   if (!consistent) return null;
   // Große Städte aus älteren Partien sollen nicht über Nacht in Unruhe geraten.
   if (isObj(raw) && (raw.version as number) < 8) for (const c of state.cities) c.grace = Math.max(0, -mood(state, c));

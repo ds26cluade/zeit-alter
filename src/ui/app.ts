@@ -59,6 +59,7 @@ import { applyEvent, stageOf, worthShowing } from './playback';
 import { draw, tileAt } from './renderer';
 import type { Scene } from './renderer';
 import { setupSaves } from './saveDialog';
+import { showReview } from './review';
 import { showWonders, wonderText } from './wonders';
 import { chooseDeal, dealNews, offerText } from './deals';
 import { showStack, showUnits } from './units';
@@ -82,7 +83,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = HAS_SERVER ? '37' : '36';
+const NEWS = HAS_SERVER ? '38' : '37';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -1960,6 +1961,7 @@ export async function startApp(): Promise<void> {
     else chooseNewGame();
   });
 
+  click('result-review', () => showReview(game, me));
   click('result-cities', () => {
     dialog('result').close();
     openCities();
@@ -2003,6 +2005,7 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     refresh();
     openNews('Neu in dieser Fassung', ...[
       ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 37 ? [] : ['Rückblick: Ist eine Partie zu Ende, siehst du die Punkte aller Völker als Kurve, wer wann vorn lag und die wichtigsten Ereignisse. Laufende Partien zeichnen ab jetzt mit.']),
       ...(Number(getSetting('neues')) >= 36 ? [] : ['Klügere Gegner: Computervölker befestigen ihre Grenzen, bringen mehr Geschütze mit und stimmen ihre Angriffe aufeinander ab. Auf „Leicht“ bleiben sie unbedacht, auf „Schwer“ kommen größere Heere.']),
       ...(Number(getSetting('neues')) >= 35 ? [] : ['Weltwunder: Zwölf besondere Bauwerke gibt es auf der Welt nur je einmal. Wer eines zuerst vollendet, bekommt einen Vorteil für sein ganzes Reich und 15 Punkte. Du findest sie beim Bauauftrag und im Menü unter „Weltwunder“.']),
       ...(Number(getSetting('neues')) >= 34 ? [] : ['Verträge: Im Menü unter „Völker“ kannst du jetzt verhandeln. Es gibt Durchzugsrecht, Bündnisse, Technologien gegen Gold oder im Tausch, Tribut und einen erkauften Frieden.',

@@ -1,3 +1,4 @@
+import type { History } from './history';
 import { BUILDINGS, WONDER_IDS } from '../data/buildings';
 import type { BuildId, BuildingId, WonderId } from '../data/buildings';
 import type { MissionId } from '../data/missions';
@@ -222,6 +223,8 @@ export interface GameState {
   nextId: number;
   /** Volk, das als erstes die Welt umrundet hat. */
   circled?: { player: number; turn: number };
+  /** Aufzeichnung für den Rückblick am Ende. Ältere Partien beginnen damit erst beim Weiterspielen. */
+  history?: History;
   outcome: Outcome | null;
 }
 

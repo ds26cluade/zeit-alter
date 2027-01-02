@@ -17,6 +17,7 @@ import { helpersOf, lastTurn, score } from './state';
 import type { City, GameState } from './state';
 import { plunderRoutes } from './trade';
 import { addUnit, freeSpot, march } from './units';
+import { recordPoints } from './history';
 import { markExplored } from './visibility';
 import { advanceWork } from './worker';
 
@@ -45,6 +46,7 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
   });
   advanceSpies(state, events);
   for (const u of state.units) advanceWork(state, u, events);
+  recordPoints(state);
 
   if (state.outcome === null && state.turn >= lastTurn(state)) state.outcome = { reason: 'time', player: leader(state) };
   if (state.outcome !== null) return;

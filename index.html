@@ -168,14 +168,22 @@
       <p id="result-text"></p>
       <dl id="result-score"></dl>
       <button id="result-new" class="primary">Neue Partie</button>
+      <button id="result-review">Rückblick auf die Partie</button>
       <button id="result-cities">Städte aller Völker ansehen</button>
       <button data-close>Karte ansehen</button>
+    </dialog>
+
+    <dialog id="review" aria-labelledby="review-title">
+      <h2 tabindex="-1" autofocus id="review-title">Rückblick</h2>
+      <div id="review-body"></div>
+      <button data-close class="primary">Schließen</button>
     </dialog>
 
     <dialog id="help" aria-labelledby="help-title">
       <h2 tabindex="-1" autofocus id="help-title">So wird gespielt</h2>
       <ul>
         <li><b>Ziel:</b> Vollende als Erster die Große Sternwarte, erobere alle gegnerischen Hauptstädte oder habe nach Runde 150 die meisten Punkte. In langen Partien ist es die Weltausstellung, und das Ende kommt nach Runde 220. In epischen führt der Weg über sieben Zeitalter bis zur Mondlandung, spätestens nach Runde 300 zählen die Punkte.</li>
+        <li><b>Rückblick:</b> Ist die Partie vorbei, zeigt „Rückblick auf die Partie“ die Punkte aller Völker Runde für Runde, wer wann vorn lag und was die wichtigsten Ereignisse waren.</li>
         <li><b>Nach dem Ende</b> liegt die ganze Welt offen. Tippe auf eine beliebige Stadt oder auf „Alle Städte“ und sieh dir Gebäude, Erträge und Truppen an.</li>
         <li><b>Jahreszahl:</b> Oben rechts steht das Jahr und darunter die Runde. Die Geschichte beginnt 4000 v. Chr. Anfangs vergehen je Runde 80 Jahre, später immer weniger, ab 1900 ist jede Runde ein Jahr.</li>
         <li><b>Der rote Knopf</b> führt dich immer zur nächsten offenen Entscheidung und beendet dann die Runde.</li>

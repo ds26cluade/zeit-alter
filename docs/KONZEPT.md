@@ -420,6 +420,11 @@ mit dem Ende im Schnitt in Runde 134. Spione verlängern kurze Partien im Schnit
 - **Punkte:** Nach Runde 150, in langen Partien nach Runde 220, in epischen nach Runde 300, gewinnt, wer aus Einwohnern, Städten, Technologien und Gebieten
   die meisten Punkte hat.
 
+**Rückblick:** Nach dem Ende zeigt das Spiel die Punkte aller Völker Runde für Runde als Kurve, wer wann vorn lag, und die zwölf wichtigsten
+Ereignisse: Eroberungen, Kriege, Bündnisse, ausgelöschte Völker, Weltwunder, neue Zeitalter, Siegvorhaben und die Weltumrundung. Ein Tipp auf ein
+Ereignis springt in der Kurve zu seiner Runde. Während der Partie bleibt die Aufzeichnung verborgen, weil sie auch die anderen Völker
+betrifft. Ältere Spielstände zeichnen ab der Runde auf, in der man sie weiterspielt.
+
 ### 3.9 Völker
 
 | Volk | Vorteil |
