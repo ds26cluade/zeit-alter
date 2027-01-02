@@ -10,7 +10,7 @@ import { ERAS, TECHS, TECH_IDS } from '../data/techs';
 import type { TechId } from '../data/techs';
 import { RESOURCES } from '../data/terrain';
 import { UNITS } from '../data/units';
-import { buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
+import { buildCost, buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
 import { HANGAR, isAir, planesAt, rebaseOptions } from '../engine/air';
 import { distance } from '../engine/hex';
 import { harborShips } from '../engine/combat';
@@ -24,6 +24,7 @@ import type { Road } from '../engine/roads';
 import { BARRACKS_ROOM, atWar, cityAt, hasRoom, helpersOf, roomFor } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
+import { QUEUE_MAX, queueObstacle } from '../engine/queue';
 import { successors } from '../engine/upgrade';
 import type { RouteOption } from '../engine/trade';
 import { openWorks, workTurns } from '../engine/worker';
@@ -84,35 +85,72 @@ function buildDetail(id: BuildId): string {
   return `Stärke ${u.strength}${u.ranged ? `, Fernkampf ${u.ranged}` : ''}, Bewegung ${u.moves}${bonus}`;
 }
 
-export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) => void): void {
-  const tip = suggestBuild(state, city);
+const AUTO = 'wählt sie Gebäude, Arbeiter und Truppen selbst';
+
+/** Bauliste der Stadt: geplante Aufträge ordnen, neue anhängen oder die Stadt selbst entscheiden lassen. */
+export function chooseQueue(state: GameState, city: City, act: { set: (items: BuildId[]) => void; auto: (on: boolean, all?: true) => void; back: () => void }): void {
+  const queue = city.queue ?? [];
+  const full = queue.length >= QUEUE_MAX;
+  const { production } = cityYields(state, { ...city, build: null });
+  let missing = (city.build && Number.isFinite(buildCost(state, city, city.build)) ? buildCost(state, city, city.build) : 0) - city.production;
+  const planned = queue.map((id, k): Option => {
+    missing += buildCost(state, city, id);
+    return {
+      name: `${k + 1}. ${buildDef(id).name}`, right: `etwa ${rounds(Math.max(1, Math.ceil(missing / production)))}`, detail: 'Vorziehen oder entfernen',
+      pick: () => show(buildDef(id).name, `Nummer ${k + 1} auf der Bauliste von ${city.name}.`, [{ options: [
+        ...(k ? [{ name: 'Als Nächstes bauen', right: '', detail: 'Rückt an die Spitze der Liste', pick: () => act.set([id, ...queue.filter((_, j) => j !== k)]) }] : []),
+        { name: 'Von der Liste nehmen', right: '', detail: 'Der laufende Auftrag bleibt', pick: () => act.set(queue.filter((_, j) => j !== k)) },
+        { name: 'Zurück zur Liste', right: '', detail: 'Ohne Änderung', pick: act.back },
+      ] }]),
+    };
+  });
+  const others = state.cities.filter((c) => c.owner === city.owner && !c.auto).length;
+  const add = offers(state, { ...city, production: 0 }, (id) => act.set([...queue, id]), (id) => (full ? 'Liste voll' : queueObstacle(state, city, id)))
+    .map((g) => ({ ...g, options: g.options.filter((o) => o.right !== 'schon eingeplant' && o.right !== 'nur als laufender Auftrag') }));
+  show(`Bauliste von ${city.name}`, `${city.build ? `Im Bau: ${buildDef(city.build).name}. ` : ''}Danach geht es der Reihe nach weiter, was gerade nicht geht, wartet.`, [
+    { heading: queue.length ? `Geplant (${queue.length} von ${QUEUE_MAX})` : '', options: planned },
+    { options: [
+      { name: 'Stadt baut selbst', right: city.auto ? 'an' : 'aus', current: !!city.auto, detail: `Nach der Liste ${AUTO}`, pick: () => act.auto(!city.auto) },
+      ...(others > 1 || (others === 1 && city.auto) ? [{ name: 'Alle Städte bauen selbst', right: '', detail: 'Schaltet es in jeder deiner Städte ein', pick: () => act.auto(true, true) }] : []),
+    ] },
+    { heading: 'Hinzufügen', options: add[0]!.options },
+    { heading: 'Militär hinzufügen', options: add[1]!.options },
+  ]);
+}
+
+/** Alles, was zur Wahl steht, getrennt nach Zivilem und Militär. Unerforschtes und Vorhandenes fehlt, andere Hindernisse werden erklärt. */
+function offers(state: GameState, city: City, pick: (id: BuildId) => void, obstacleOf: (id: BuildId) => string | null, tip?: BuildId): { options: Option[] }[] {
   const player = state.players[city.owner]!;
   // Gibt es eine modernere Fassung, fehlt die alte in der Liste.
   const outdated = (id: BuildId) => isUnit(id) && successors(id).some((s) => !buildObstacle(state, city, s));
-  const option = (id: BuildId): Option => {
-    const obstacle = buildObstacle(state, city, id);
-    const turns = turnsToBuild(state, city, id);
-    return {
-      name: buildDef(id).name,
-      right: obstacle ?? (turns === null ? 'laufend' : rounds(turns)),
-      detail: buildDetail(id),
-      tip: id === tip,
-      current: id === city.build,
-      disabled: obstacle !== null,
-      pick: () => pick(id),
-    };
-  };
-  // Unerforschtes und Vorhandenes fehlt in der Liste, andere Hindernisse werden erklärt.
   const offered = BUILD_IDS.filter((id) => {
     const { tech, only } = buildDef(id);
     return id !== tip && (!only || only.includes(state.length)) && (!outdated(id) || id === city.build) && (!tech || player.techs.includes(tech)) && !(isBuilding(id) && city.buildings.includes(id));
   });
   const military = (id: BuildId) => (isUnit(id) ? !UNITS[id].civil && id !== 'scout' : isBuilding(id) && !!BUILDINGS[id].military);
-  const peaceful = offered.filter((id) => !military(id));
+  const option = (id: BuildId) => buildOption(state, city, id, pick, obstacleOf(id));
+  return [{ options: offered.filter((id) => !military(id)).map(option) }, { options: offered.filter(military).map(option) }];
+}
+
+function buildOption(state: GameState, city: City, id: BuildId, pick: (id: BuildId) => void, obstacle: string | null, tip = false): Option {
+  const turns = turnsToBuild(state, city, id);
+  return {
+    name: buildDef(id).name, right: obstacle ?? (turns === null ? 'laufend' : rounds(turns)), detail: buildDetail(id),
+    tip, current: id === city.build, disabled: obstacle !== null, pick: () => pick(id),
+  };
+}
+
+/** Laufender Auftrag. `auto` überlässt der Stadt die Wahl. */
+export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) => void, auto: () => void): void {
+  const tip = suggestBuild(state, city);
+  const [peaceful, military] = offers(state, city, pick, (id) => buildObstacle(state, city, id), tip);
   show(`${city.name} baut`, `${cityYields(state, { ...city, build: null }).production} Produktion pro Runde, ${city.production} angesammelt`, [
-    { options: [option(tip)] },
-    { heading: 'Weitere Möglichkeiten', options: peaceful.map(option) },
-    { heading: 'Militär', options: offered.filter(military).map(option) },
+    { options: [
+      buildOption(state, city, tip, pick, null, true),
+      ...(city.auto || city.build ? [] : [{ name: 'Stadt baut selbst', right: '', detail: `Ab jetzt ${AUTO}`, pick: auto }]),
+    ] },
+    { heading: 'Weitere Möglichkeiten', options: peaceful!.options },
+    { heading: 'Militär', options: military!.options },
   ]);
 }
 

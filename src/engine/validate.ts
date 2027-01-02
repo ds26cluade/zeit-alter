@@ -10,6 +10,7 @@ import { LENGTHS } from '../data/lengths';
 import { WORLDS } from '../data/worlds';
 import { MAP_HEIGHT, MAP_WIDTH } from './mapgen';
 import { mood } from './mood';
+import { QUEUE_MAX } from './queue';
 import { SAVE_VERSION } from './state';
 import type { GameState } from './state';
 
@@ -62,7 +63,7 @@ const isState = shape({
   cities: list(shape({
     id: num, owner: index, name: text, pos: tile, food: nonNegative, production: nonNegative, border: num, claimed: nonNegative,
     pop: (v) => Number.isInteger(v) && (v as number) >= 1,
-    build: orNull(key({ ...UNITS, ...BUILDINGS, ...PROJECTS })), buildings: unique(key(BUILDINGS)), hp: nonNegative, fired: bool, hit: bool, capitalOf: orNull(index), founder: index, taken: orNull(num), restless: bool, grace: optional(nonNegative), agitated: optional(num),
+    build: orNull(key({ ...UNITS, ...BUILDINGS, ...PROJECTS })), queue: optional((v) => list(key({ ...UNITS, ...BUILDINGS, ...PROJECTS }))(v) && (v as unknown[]).length <= QUEUE_MAX), auto: optional((v) => v === true), buildings: unique(key(BUILDINGS)), hp: nonNegative, fired: bool, hit: bool, capitalOf: orNull(index), founder: index, taken: orNull(num), restless: bool, grace: optional(nonNegative), agitated: optional(num),
     focus: key({ balanced: 1, growth: 1, production: 1, gold: 1, science: 1 }), locked: list(tile),
   })),
   routes: list(shape({ city: num, to: num, path: list(tile), raided: bool })),

@@ -27,6 +27,7 @@ import { settleTurn } from './turn';
 import { upgradeAll, upgradeUnit } from './upgrade';
 import { disembark, landingObstacle, landingPlan, march } from './units';
 import { markExplored, reveal } from './visibility';
+import { continueBuild, dropQueued, setQueue } from './queue';
 import { openWorks, startWork } from './worker';
 
 export type { GameEvent } from './events';
@@ -61,6 +62,10 @@ type UnitCommand =
 
 type CityCommand =
   | { type: 'setBuild'; cityId: number; item: BuildId }
+  /** Ersetzt die Liste der Aufträge, die auf den laufenden folgen. */
+  | { type: 'setQueue'; cityId: number; items: BuildId[] }
+  /** Lässt die Stadt selbst entscheiden, mit `all` gleich alle eigenen Städte. */
+  | { type: 'autoBuild'; cityId: number; on: boolean; all?: true }
   | { type: 'buy'; cityId: number }
   | { type: 'setFocus'; cityId: number; focus: Focus }
   | { type: 'toggleTile'; cityId: number; tile: number }
@@ -362,6 +367,17 @@ function runCity(state: GameState, city: City, cmd: CityCommand, events: GameEve
       if (obstacle) return `Nicht möglich: ${obstacle}.`;
       if (isGoal(cmd.item) && city.build !== cmd.item) announceGoal(state, city, events);
       city.build = cmd.item;
+      dropQueued(city, cmd.item);
+      return null;
+    }
+    case 'setQueue':
+      return setQueue(state, city, cmd.items);
+    case 'autoBuild': {
+      for (const c of cmd.all ? state.cities.filter((x) => x.owner === city.owner) : [city]) {
+        if (cmd.on) c.auto = true;
+        else delete c.auto;
+        continueBuild(state, c);
+      }
       return null;
     }
     case 'buy': {

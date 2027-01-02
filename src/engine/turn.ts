@@ -8,6 +8,7 @@ import { neighbors } from './hex';
 import { canGrow, mood } from './mood';
 import { learnTech, techCost } from './research';
 import { runOrders } from './orders';
+import { continueBuild } from './queue';
 import { fullMoves } from './sea';
 import { advanceSpies } from './spies';
 import { helpersOf, lastTurn, score } from './state';
@@ -58,6 +59,7 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
     runOrders(state, u, events);
   }
   for (const c of state.cities) {
+    continueBuild(state, c);
     const restless = mood(state, c) < 0;
     if (restless !== c.restless) events.push({ type: restless ? 'unrest' : 'calm', cityId: c.id });
     c.restless = restless;

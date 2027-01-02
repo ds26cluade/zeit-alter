@@ -46,7 +46,7 @@ import type { Entry, RoomView } from '../online/protocol';
 import { HAS_SERVER, createRoom, joinRoom, lookUp, socketUrl } from '../online/server';
 import { dropSave, loadSave, loadSlot, saveSlot } from '../storage/saves';
 import { Camera, HEX } from './camera';
-import { chooseBase, chooseBuild, chooseGuard, chooseHangar, chooseResearch, chooseRoad, chooseRoute, chooseWork, helperEffect, shaftEffect, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
+import { chooseBase, chooseBuild, chooseGuard, chooseQueue, chooseHangar, chooseResearch, chooseRoad, chooseRoute, chooseWork, helperEffect, shaftEffect, moodText, moodValue, showMood, unlocks, unrestCause } from './choosers';
 import { $, ask, button, dialog, el } from './dom';
 import { decimal, people, rounds, signed, yearName } from './format';
 import { attachGestures } from './gestures';
@@ -80,7 +80,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = HAS_SERVER ? '33' : '32';
+const NEWS = HAS_SERVER ? '34' : '33';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -109,6 +109,8 @@ export async function startApp(): Promise<void> {
   let unitId: number | null = null;
   let cityId: number | null = null;
   let infoTile: number | null = null;
+  /** Zeigt auch die Knöpfe, die sonst unter „Mehr“ stehen. */
+  let unfolded = false;
   /** Vorgemerktes Ziel der gewählten Einheit. */
   /** Mit `land` gehen die Einheiten an Bord des gewählten Schiffs dort an Land. */
   let pending: { target: number; path: PathStep[]; land?: true } | null = null;
@@ -359,6 +361,7 @@ export async function startApp(): Promise<void> {
   // ---------- Auswahl ----------
 
   function select(target: { unit?: Unit; city?: City; tile?: number } | null, center = false): void {
+    if ((target?.unit?.id ?? null) !== unitId || (target?.city?.id ?? null) !== cityId) unfolded = false;
     unitId = target?.unit?.id ?? null;
     cityId = target?.city?.id ?? null;
     infoTile = target?.tile ?? null;
@@ -483,6 +486,28 @@ export async function startApp(): Promise<void> {
     return { title: `${name}: ${range(dealt)} von ${target.hp} Leben`, text: `${back}${more ? ` · dahinter ${more} weitere` : ''}${landing ? ' · vom Wasser aus schwächer' : ''}` };
   }
 
+  /** Selten gebrauchter Knopf. Wird es eng, wandert er unter „Mehr“. */
+  function minor(node: HTMLElement): HTMLElement {
+    node.dataset.minor = '1';
+    return node;
+  }
+
+  /** Hält die Leiste klein: Bei mehr als zwei Reihen stehen die seltenen Knöpfe unter „Mehr“. `needed` braucht der Hinweis gerade. */
+  function fold(list: HTMLElement[], needed?: string): HTMLElement[] {
+    const isMinor = (n: HTMLElement) => !!n.dataset.minor && !(needed && n.textContent!.startsWith(needed));
+    const extra = list.filter(isMinor);
+    const rows = list.reduce((sum, n) => sum + (n.classList.contains('wide') ? 1 : 0.5), 0);
+    if (extra.length < 2 || rows <= 2) return list;
+    const main = list.filter((n) => !isMinor(n));
+    const toggle = (on: boolean) => () => {
+      unfolded = on;
+      refresh();
+    };
+    if (unfolded) return [...main, ...extra, button('Weniger', toggle(false))];
+    const names = extra.map((n) => n.dataset.name ?? n.firstChild!.textContent!.replace(/:? [\d+−-].*$/, ''));
+    return [...main, button('Mehr', toggle(true), { className: 'more', sub: names.join(', ') })];
+  }
+
   function unitActions(u: Unit): HTMLElement[] {
     const out: HTMLElement[] = [];
     if (openPromotions(u) > 0) {
@@ -561,7 +586,7 @@ export async function startApp(): Promise<void> {
       const plans = roadPlans(game, me);
       const knows = (way: WayId) => game.players[me]!.techs.includes(WORKS[way].tech);
       out.push(button('Straßen bauen', command('automate'), { className: 'strong', disabled: !plans.length, sub: !plans.length ? 'alles fertig' : knows('motorway') ? 'samt Autobahn' : knows('rail') ? 'samt Eisenbahn' : 'von selbst' }));
-      if (plans.length) out.push(button('Straßenplan', () => openRoads(u), { sub: plans.length === 1 ? '1 Vorschlag' : `${plans.length} Vorschläge` }));
+      if (plans.length) out.push(minor(button('Straßenplan', () => openRoads(u), { sub: plans.length === 1 ? '1 Vorschlag' : `${plans.length} Vorschläge` })));
       if (u.moves > 0 && !isWater(game.map.tiles[u.pos]!)) out.push(button('Bauwerke', () => openWork(u), { sub: 'Bergmine, Tunnel' }));
     }
     if (canExplore(u) && free && suggestScouting(game, u) !== null) {
@@ -569,7 +594,7 @@ export async function startApp(): Promise<void> {
     }
     const voyage = isShip(u.type) && free && !cargoOf(game, u).length && !game.units.some((x) => x.owner === me && x.task?.kind === 'circle') ? voyagePath(game, u) : null;
     if (voyage) {
-      out.push(button('Welt umrunden', command('circle'), { className: 'wide', sub: `Belohnung ${VOYAGE_GOLD} Gold, noch ${rounds(roundsUntil(u, voyage.at(-1)!))}` }));
+      out.push(minor(button('Welt umrunden', command('circle'), { className: 'wide', sub: `Belohnung ${VOYAGE_GOLD} Gold, noch ${rounds(roundsUntil(u, voyage.at(-1)!))}` })));
     }
     const modern = upgradeOption(game, u);
     if (modern && !upgradeObstacle(game, u)) {
@@ -580,16 +605,17 @@ export async function startApp(): Promise<void> {
     const all = modern && upgradeAllOption(game, me);
     // Reicht das Gold nicht, steht der Preis nur in der Einheitenliste, sonst bliebe wenig Platz für die Karte.
     if (all && all.plans.length > 1 && all.price <= game.players[me]!.gold) {
-      out.push(button('Alle modernisieren', confirmUpgradeAll, { className: 'wide', sub: `${all.plans.length} Einheiten für ${all.price} Gold` }));
+      out.push(minor(button('Alle modernisieren', confirmUpgradeAll, { className: 'wide', sub: `${all.plans.length} Einheiten für ${all.price} Gold` })));
     }
     if (u.goto !== null || u.work || u.auto || u.task || u.resting) {
       const label = u.task?.kind === 'road' || u.task?.kind === 'shaft' ? 'Bau abbrechen' : u.task?.kind === 'station' ? (u.goto === null ? 'Mithilfe beenden' : 'Marsch abbrechen') : u.task?.kind === 'land' ? 'Fahrt abbrechen' : u.task ? 'Selbst steuern' : u.auto && u.type === 'pioneer' ? 'Selbst steuern' : u.work ? 'Arbeit abbrechen' : u.auto ? 'Selbst steuern' : u.goto !== null ? 'Marsch abbrechen' : 'Wecken';
       out.push(button(label, command('cancelOrder')));
     }
     if (needsOrders(u)) {
-      out.push(button(isAir(u.type) ? 'Bereitschaft' : shipUnder(game, u) ? 'An Bord bleiben' : UNITS[u.type].civil ? 'Schlafen' : isWater(game.map.tiles[u.pos]!) ? 'Ankern' : needsEscort(u.type) && cityAt(game, u.pos) ? 'Stationieren' : 'Verschanzen', command('restUnit'), portOf(u) ? { sub: `schützt ${portOf(u)!.name}` } : {}));
+      const rest = button(isAir(u.type) ? 'Bereitschaft' : shipUnder(game, u) ? 'An Bord bleiben' : UNITS[u.type].civil ? 'Schlafen' : isWater(game.map.tiles[u.pos]!) ? 'Ankern' : needsEscort(u.type) && cityAt(game, u.pos) ? 'Stationieren' : 'Verschanzen', command('restUnit'), portOf(u) ? { sub: `schützt ${portOf(u)!.name}` } : {});
+      out.push(UNITS[u.type].civil && !shipUnder(game, u) ? minor(rest) : rest);
       // Bei der letzten offenen Einheit übernimmt der große Knopf das Aussetzen.
-      if (waitingUnits().length > 1 || pending) out.push(button('Aussetzen', command('skipUnit')));
+      if (waitingUnits().length > 1 || pending) out.push(minor(button('Aussetzen', command('skipUnit'))));
     }
     return out;
   }
@@ -606,37 +632,42 @@ export async function startApp(): Promise<void> {
   function cityActions(city: City): HTMLElement[] {
     const out: HTMLElement[] = [];
     const turns = city.build && turnsToBuild(game, city, city.build);
-    out.push(button(city.build ? `Baut: ${buildDef(city.build).name}` : 'Bauauftrag wählen', () => openBuild(city), {
-      className: 'wide strong',
-      sub: city.build ? `${turns ? `noch ${rounds(turns)}` : 'läuft bis zur nächsten Technologie'} · ändern` : 'Diese Stadt wartet auf dich',
-    }));
     const price = buyPrice(game, city);
+    out.push(button(city.build ? `Baut: ${buildDef(city.build).name}` : 'Bauauftrag wählen', () => openBuild(city), {
+      className: price === null ? 'wide strong' : 'strong build',
+      sub: city.build ? (turns ? `noch ${rounds(turns)}${price === null ? ' · ändern' : ''}` : 'läuft bis zur nächsten Technologie · ändern') : 'Diese Stadt wartet auf dich',
+    }));
     if (price !== null) {
       out.push(button('Kaufen', () => void execute({ type: 'buy', cityId: city.id }), {
-        sub: `${price} Gold`, disabled: price > game.players[me]!.gold,
+        className: 'buy', sub: `${price} Gold`, disabled: price > game.players[me]!.gold,
       }));
     }
+    const planned = city.queue?.length ?? 0;
+    out.push(button('Bauliste', () => openQueue(city), { sub: planned ? `${planned} geplant${city.auto ? ', dann selbst' : ''}` : city.auto ? 'Stadt baut selbst' : 'vorausplanen' }));
     const value = mood(game, city);
-    out.push(button(`Zufriedenheit ${moodValue(value)}`, () => openMood(city), { sub: moodText(value, inhabitants(game, city)) }));
+    const calm = button(`Zufriedenheit ${moodValue(value)}`, () => openMood(city), { sub: moodText(value, inhabitants(game, city)) });
+    out.push(value < 0 ? calm : minor(calm));
     const guard = garrisonOf(game, city);
     const coming = game.units.find((u) => u.owner === me && u.task?.kind === 'station' && u.type !== 'settler' && u.goto === city.pos);
-    out.push(guard.length
+    out.push(minor(guard.length
       ? button(`Besatzung ${guard.length}/${roomFor(game, city.pos, 'fighter')}`, () => openGuard(city), { sub: `Stadtstärke ${cityStrength(game, city)}` })
-      : button('Besatzung', () => (coming ? select({ unit: coming }, true) : openGuard(city)), { sub: coming ? `${UNITS[coming.type].name} ist unterwegs` : `keine · Stärke ${cityStrength(game, city)}` }));
+      : button('Besatzung', () => (coming ? select({ unit: coming }, true) : openGuard(city)), { sub: coming ? `${UNITS[coming.type].name} ist unterwegs` : `keine · Stärke ${cityStrength(game, city)}` })));
     if (game.players[me]!.techs.includes('luftfahrt')) {
       const planes = planesAt(game, city.pos);
-      out.push(button(`Flugzeuge${city.buildings.includes('airport') ? ` ${planes.length}/${HANGAR}` : ''}`, () => openHangar(city), {
+      out.push(minor(button(`Flugzeuge${city.buildings.includes('airport') ? ` ${planes.length}/${HANGAR}` : ''}`, () => openHangar(city), {
         sub: planes.length ? 'ansehen, bauen' : city.buildings.includes('airport') ? 'Flugzeug bauen' : 'braucht Flughafen',
-      }));
+      })));
     }
     const route = routeOf(game, city);
     const partner = route && cityById(route.to);
     if (route && partner) {
       const raider = raiderOf(game, route);
-      out.push(button(`Handel: ${partner.name}`, () => openRoutes(city), { sub: raider ? `geplündert von den ${dative(raider.owner)}` : `${routeYield(game, route).gold} Gold je Runde` }));
+      const trade = button(`Handel: ${partner.name}`, () => openRoutes(city), { sub: raider ? `geplündert von den ${dative(raider.owner)}` : `${routeYield(game, route).gold} Gold je Runde` });
+      trade.dataset.name = 'Handel';
+      out.push(raider ? trade : minor(trade));
     } else if (canTrade(city)) {
       const any = routeOptions(game, city).length > 0;
-      out.push(button('Handelsweg', () => openRoutes(city), { sub: any ? `kostet ${ROUTE_COST} Gold` : 'kein Partner erreichbar', disabled: !any }));
+      out.push(minor(button('Handelsweg', () => openRoutes(city), { sub: any ? `kostet ${ROUTE_COST} Gold` : 'kein Partner erreichbar', disabled: !any })));
     }
     const focus = el('select');
     focus.setAttribute('aria-label', 'Schwerpunkt der Stadt');
@@ -644,7 +675,8 @@ export async function startApp(): Promise<void> {
     focus.addEventListener('change', () => void execute({ type: 'setFocus', cityId: city.id, focus: focus.value as Focus }));
     const picker = el('div', '', 'picker');
     picker.append(focus, el('small', 'Schwerpunkt'));
-    out.push(picker);
+    picker.dataset.name = 'Schwerpunkt';
+    out.push(minor(picker));
     return out;
   }
 
@@ -747,8 +779,7 @@ export async function startApp(): Promise<void> {
           }, { className: 'wide', sub: 'zieht hin und bewacht die Stadt' }));
         }
       }
-      if (unit) actions.push(...unitActions(unit));
-      if (city) actions.push(...cityActions(city));
+      if (unit || city) actions.push(...fold(unit ? unitActions(unit) : cityActions(city!), currentHint()?.button));
       const there = infoTile !== null ? cityAt(game, infoTile) : undefined;
       if (foreign && there) actions.push(...spyAction(there));
       if (foreign && relation(game, me, foreign.owner)?.met) actions.push(button('Krieg und Frieden', openPeoples, { className: 'wide' }));
@@ -766,10 +797,12 @@ export async function startApp(): Promise<void> {
     redraw();
   }
 
+  const currentHint = () => (animating ? null : hints.pick({
+    game, player: me, unit: unitById(unitId), city: cityById(cityId), pending: !!pending, targets: scene.targets.size, site: scene.site, next: nextLabel(),
+  }));
+
   function showHint(): void {
-    const hint = animating ? null : hints.pick({
-      game, player: me, unit: unitById(unitId), city: cityById(cityId), pending: !!pending, targets: scene.targets.size, site: scene.site, next: nextLabel(),
-    });
+    const hint = currentHint();
     hintId = hint?.id ?? null;
     $('hint').hidden = !hint;
     if (hint) $('hint-text').textContent = hint.text;
@@ -918,7 +951,7 @@ export async function startApp(): Promise<void> {
     const out: string[] = [];
     const upgrades = events.filter((e) => e.type === 'upgraded' && e.owner === me);
     for (const e of events) {
-      if (e.type === 'built' && mine(e.cityId)) out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig`);
+      if (e.type === 'built' && mine(e.cityId)) out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig${cityById(e.cityId)!.build ? `, jetzt ${buildDef(cityById(e.cityId)!.build!).name}` : ''}`);
       else if (e.type === 'techDone' && e.player === me) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech, game.length) ? `: ${unlocks(e.tech, game.length)}` : ''}`);
       else if (e.type === 'cityStarved' && mine(e.cityId)) out.push(e.unitId === undefined ? `${name(e.cityId)} hungert und verliert einen Einwohner` : `${name(e.cityId)} hungert, ein Siedler hilft dort nicht mehr mit`);
       else if (e.type === 'unrest' && mine(e.cityId)) out.push(`Unruhe in ${name(e.cityId)}: ${unrestCause(game, cityById(e.cityId)!)}`);
@@ -1202,7 +1235,21 @@ export async function startApp(): Promise<void> {
   }
 
   function openBuild(city: City): void {
-    chooseBuild(game, city, (item) => void execute({ type: 'setBuild', cityId: city.id, item }));
+    chooseBuild(game, city, (item) => void execute({ type: 'setBuild', cityId: city.id, item }), () => void execute({ type: 'autoBuild', cityId: city.id, on: true }));
+  }
+
+  function openQueue(city: City): void {
+    // Das Fenster kommt nach jeder Änderung wieder, so lassen sich mehrere Aufträge nacheinander planen.
+    const again = () => {
+      const now = cityById(city.id);
+      if (now?.owner === me && !animating && !game.outcome) openQueue(now);
+    };
+    const change = (cmd: Command) => void execute(cmd).then(again);
+    chooseQueue(game, city, {
+      set: (items) => change({ type: 'setQueue', cityId: city.id, items }),
+      auto: (on, all) => change({ type: 'autoBuild', cityId: city.id, on, ...(all ? { all } : {}) }),
+      back: again,
+    });
   }
 
   function openMood(city: City): void {
@@ -1916,6 +1963,8 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     refresh();
     openNews('Neu in dieser Fassung', ...[
       ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 33 ? [] : ['Bauliste: Jede Stadt merkt sich jetzt bis zu fünf weitere Aufträge. Dort schaltest du auch ein, dass sie selbst entscheidet, was sie baut, auf Wunsch gleich in allen Städten.',
+        'Aufgeräumt: Seltener gebrauchte Knöpfe stehen jetzt unter „Mehr“, zum Beispiel Besatzung, Zufriedenheit und Handel.']),
       ...(Number(getSetting('neues')) >= 32 ? [] : ['Bergminen: Ab „Ingenieurwesen“ bauen Pioniere auch Minen ins Gebirge deines Gebiets. Jede deiner Städte höchstens 3 Felder davon bekommt dann 2 Gold je Runde. Wähle einen Pionier und tippe auf ein Gebirge oder auf „Bauwerke“.']),
       ...(Number(getSetting('neues')) >= 31 ? [] : ['Siedler helfen mit: Stationiere einen Siedler in einer deiner Städte, dann zählt er dort als Einwohner. Er bearbeitet ein Feld, braucht aber auch Nahrung. Du kannst ihn jederzeit wieder losschicken.']),
       ...(Number(getSetting('neues')) >= 30 ? [] : ['Pioniere können mehr: Ab „Ingenieurwesen“ graben sie Tunnel, durch die alle übers Gebirge kommen. Wähle einen Pionier und tippe auf ein Gebirge. Unter „Bauwerke“ findest du auch Festungen für deine Truppen, das Aufforsten und den Abriss von Straßen.']),

@@ -146,9 +146,9 @@ function bestFighter(state: GameState, city: City, options: BuildId[]): UnitType
   return fighters.sort((a, b) => value(b) - value(a))[0] ?? null;
 }
 
-/** `ambition` 0 bis 1 erhöht die Zahl der Truppen über das Nötige hinaus. */
-export function suggestBuild(state: GameState, city: City, ambition = 0): BuildId {
-  const options = buildOptions(state, city);
+/** `ambition` 0 bis 1 erhöht die Zahl der Truppen über das Nötige hinaus, `skip` schlägt der Berater nie vor. */
+export function suggestBuild(state: GameState, city: City, ambition = 0, skip: BuildId[] = []): BuildId {
+  const options = buildOptions(state, city).filter((id) => !skip.includes(id));
   const can = (id: BuildId) => options.includes(id);
   const { owner } = city;
   const cities = state.cities.filter((c) => c.owner === owner);

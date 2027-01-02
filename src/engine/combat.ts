@@ -285,6 +285,8 @@ function captureCity(state: GameState, city: City, unit: Unit, events: GameEvent
     fired: true, hit: false, buildings: city.buildings.filter((b) => b !== 'palace' && b !== 'walls' && b !== 'barracks' && b !== 'agency'), hp: 80,
     taken: city.founder === unit.owner ? null : state.turn, grace: 0, agitated: 0,
   } satisfies Partial<City>);
+  delete city.queue;
+  delete city.auto;
   events.push({ type: 'cityCaptured', cityId: city.id, from: loser, by: unit.owner });
   for (const s of state.spies) if (s.city === city.id && s.owner === unit.owner) callHome(s);
   enter(state, unit, city.pos, events);

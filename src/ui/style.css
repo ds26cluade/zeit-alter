@@ -100,12 +100,15 @@ button:focus-visible { outline: 3px solid #1a73c7; outline-offset: 2px; }
 #actions:empty { display: none; }
 #actions > * { flex: 1 1 calc(50% - 4px); min-width: 0; min-height: 44px; padding: 5px 10px; font-size: 15px; line-height: 1.2; }
 #actions .wide { flex-basis: 100%; }
+#actions .build { flex: 1.7 1 calc(62% - 4px); }
+#actions .buy { flex-basis: calc(38% - 4px); }
 #actions .strong { background: var(--ink); color: #fff; }
 #actions .strong:active { background: #3d525c; }
 #actions .picker { position: relative; display: grid; padding: 0; }
 .picker select { width: 100%; min-height: 48px; padding: 5px 10px 21px; font-size: 15px; line-height: 1.2; text-align-last: center; }
 #actions .picker small { position: absolute; inset: auto 0 6px; text-align: center; pointer-events: none; }
 #actions small { display: block; font-size: 13px; font-weight: 400; }
+#actions .more small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button:disabled { opacity: .5; }
 select {
   border: 1.5px solid var(--ink);

@@ -244,6 +244,11 @@ export const HINTS: Hint[] = [
     when: (c) => c.game.relations.some((r) => r.met && (r.a === c.player || r.b === c.player)),
   },
   {
+    id: 'bauliste', button: 'Bauliste', learned: ['setQueue', 'autoBuild'],
+    text: 'Plane voraus: Auf die „Bauliste“ passen fünf weitere Aufträge. Dort kannst du die Stadt auch selbst entscheiden lassen.',
+    when: (c) => !!c.city?.build && c.game.cities.filter((x) => x.owner === c.player).length >= 3,
+  },
+  {
     id: 'kaufen', button: 'Kaufen', learned: ['buy'],
     text: 'Du hast genug Gold, um diesen Auftrag zu kaufen. Dann ist er schon nächste Runde fertig.',
     when: (c) => !!c.city && (buyPrice(c.game, c.city) ?? Infinity) <= c.game.players[c.player]!.gold,

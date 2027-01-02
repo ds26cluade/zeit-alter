@@ -87,6 +87,10 @@ export interface City {
   /** Angesammelte Produktion, bleibt beim Wechsel des Auftrags erhalten. */
   production: number;
   build: BuildId | null;
+  /** Was danach gebaut wird, der nächste Auftrag zuerst. Fehlt, wenn nichts geplant ist. */
+  queue?: BuildId[];
+  /** Ist die Bauliste leer, entscheidet die Stadt selbst. */
+  auto?: true;
   buildings: BuildingId[];
   focus: Focus;
   /** Von Hand festgelegte Felder. */

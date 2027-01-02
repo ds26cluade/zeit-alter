@@ -10,6 +10,7 @@ import { WORLDS } from '../data/worlds';
 import type { Command } from './commands';
 import { MAP_HEIGHT, MAP_WIDTH } from './mapgen';
 import type { GameSetup } from './newGame';
+import { QUEUE_MAX } from './queue';
 
 type Check = (v: unknown) => boolean;
 const whole = (below: number): Check => (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < below;
@@ -39,6 +40,8 @@ const COMMANDS: Record<Exclude<Command['type'], 'endTurn' | 'retire' | 'revealMa
   promote: { unitId: id, promotion: oneOf({ attack: 1, defense: 1, healing: 1 }) },
   upgrade: { unitId: id },
   setBuild: { cityId: id, item: oneOf({ ...UNITS, ...BUILDINGS, ...PROJECTS }) },
+  setQueue: { cityId: id, items: (v) => Array.isArray(v) && v.length <= QUEUE_MAX && v.every(oneOf({ ...UNITS, ...BUILDINGS, ...PROJECTS })) },
+  autoBuild: { cityId: id, on: (v) => typeof v === 'boolean', all: maybe((v) => v === true) },
   buy: { cityId: id },
   setFocus: { cityId: id, focus: oneOf({ balanced: 1, growth: 1, production: 1, gold: 1, science: 1 }) },
   toggleTile: { cityId: id, tile },

@@ -95,6 +95,10 @@ Die allererste Partie spielt auf dem Festland.
   das Spiel verteilt die Einwohner. Einzelne Felder lassen sich von Hand festlegen.
 - **Bremse gegen endloses Ausbreiten:** Die n-te Stadt kostet n − 1 Gold Unterhalt pro Runde. Ist die Kasse leer,
   geht das fehlende Gold von der Forschung ab.
+- **Bauliste:** Jede Stadt merkt sich bis zu fünf Aufträge nach dem laufenden. Was an der Reihe, aber gerade nicht möglich ist
+  (zum Beispiel Siedler bei einem Einwohner), bleibt auf der Liste, und die Stadt nimmt den nächsten möglichen.
+- **Stadt baut selbst:** Auf Wunsch wählt eine Stadt ohne Bauliste nach denselben Regeln wie die Computervölker. Siedler, Pioniere,
+  Spione und Siegvorhaben bleiben dem Spieler. Nach einer Eroberung sind Liste und Automatik gelöscht.
 - **Kaufen:** Ein Bauauftrag lässt sich für 3 Gold je fehlender Produktion bezahlen und ist nächste Runde fertig.
   Die Große Sternwarte ist davon ausgenommen.
 - **Forschung kaufen:** Der Rest der laufenden Technologie lässt sich für 4 Gold je fehlendem Forschungspunkt bezahlen, sie ist dann
