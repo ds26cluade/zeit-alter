@@ -137,11 +137,12 @@ function bestFighter(state: GameState, city: City, options: BuildId[]): UnitType
   const fighters = options.filter((id): id is UnitTypeId => id in UNITS && needsEscort(id as UnitTypeId));
   const own = state.units.filter((u) => u.owner === city.owner && isFighter(u));
   const shooters = own.filter((u) => UNITS[u.type].ranged).length;
-  // Etwa jede dritte Einheit schießt, sie erleidet beim Angriff keinen Schaden.
-  const wantShooter = shooters * 2 < own.length - shooters;
+  // Etwa jede dritte Einheit schießt, im Krieg die Hälfte. Sie erleidet beim Angriff keinen Schaden, und Geschütze brechen Mauern.
+  const war = wars(state, city.owner) > 0;
+  const wantShooter = shooters * (war ? 1 : 2) < own.length - shooters;
   const value = (id: UnitTypeId) => {
     const d = UNITS[id];
-    return Math.max(d.strength, d.ranged ?? 0) + (!!d.ranged === wantShooter ? 6 : 0) - d.cost / 12;
+    return Math.max(d.strength, d.ranged ?? 0) + (!!d.ranged === wantShooter ? 6 : 0) + (war && wantShooter && d.siege ? 8 : 0) - d.cost / 12;
   };
   return fighters.sort((a, b) => value(b) - value(a))[0] ?? null;
 }

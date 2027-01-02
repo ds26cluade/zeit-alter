@@ -322,8 +322,8 @@ automatisch. Automatische Arbeiter lassen den Wald stehen.
   vom Nachbarfeld aus. Die Mine braucht keinen Einwohner, das Gold zählt vor den Zuschlägen von Markt und Bank. Sie gehört
   dem Volk, dem das Gebiet gehört, und wechselt mit der Stadt den Besitzer. Ein Tunnel passt in denselben Berg, nur durch
   ihn kann ein Gegner im Krieg zur Mine und sie abreißen. Computervölker bauen Bergminen, sobald ihre Städte verbunden sind.
-- **Bauwerke:** Festung, Aufforsten und Abriss auf dem Feld, auf dem er steht. Computervölker graben Tunnel, bauen aber
-  keine Festungen.
+- **Bauwerke:** Festung, Aufforsten und Abriss auf dem Feld, auf dem er steht. Computervölker graben Tunnel
+  und bauen Festungen an ihren Grenzen (siehe 3.10).
 - **Erkunden:** Er deckt die Karte von selbst auf, bis ein Feind auftaucht oder nichts Erreichbares mehr fehlt. Das können
   auch Kundschafter.
 
@@ -457,10 +457,19 @@ angreifen oder verteidigen. Einheiten und Städte wählen danach die Handlung mi
 - Der Computer spielt nach denselben Regeln und sieht nur, was er aufgedeckt hat. Einzige Ausnahme: Vor einer
   Kriegserklärung oder einem Frieden kennt er die ungefähre Stärke der Heere.
 - Baut ein Volk die Große Sternwarte, die Weltausstellung oder die Mondlandung, erklären ihm die anderen bei ausreichender Stärke den Krieg.
+- **Grenzen:** Sobald ihre Städte verbunden sind, bauen Computervölker Festungen im eigenen Gebiet, zwei bis drei Felder vor einer
+  Stadt auf der Seite des nächsten Nachbarn im Umkreis von 10 Feldern, der kein Verbündeter ist. Auf drei Städte kommt höchstens eine.
+  Im Frieden besetzen freie Truppen sie, im Krieg nur, wenn dort Feinde stehen.
+- **Angriff:** Das Heer rechnet vor jedem Angriff zusammen, was alle in dieser Runde ausrichten. Was gemeinsam fällt, geht vor. Eine Stadt
+  stürmt es nur, wenn es ihr je Runde mindestens 22 % der Lebenspunkte nehmen kann. Im Krieg schießt die Hälfte der Truppen, bevorzugt
+  Belagerungsgeschütze. Ein Ziel mit eigenen Truppen davor bleibt das Ziel, und einzelne Feinde im Land binden kein halbes Heer.
+  In 70 gleichen Kriegen über 30 Runden eroberte ein Volk so 2,5 statt 1,6 Städte.
+- **Auf Leicht** verzichten Computervölker auf Festungen und abgestimmte Angriffe. **Auf Schwer** sind sie kriegslustiger und unterhalten
+  größere Heere.
 - **Schwierigkeit:** Leicht (−20 %), Normal (gleiche Bedingungen), Schwer (+15 %). Das betrifft Produktion, Gold und
   Forschung der Computervölker, nicht ihre Nahrung. Wer nur den Vorschlägen des Spiels folgt, gewann gegen zwei
-  Gegner in der Simulation auf Leicht 22 von 32, auf Normal 10 von 32 und auf Schwer 4 von 32 kurzen Partien, je zur
-  Hälfte auf Festland und Inseln. Bei langen Partien waren es 22, 5 und 0 von 24
+  Gegner in der Simulation auf Leicht 30 von 32, auf Normal 14 von 32 und auf Schwer 4 von 32 kurzen Partien, je zur
+  Hälfte auf Festland und Inseln. Bei langen Partien waren es früher 22, 5 und 0 von 24
   (vor Geleitpflicht, Zufriedenheit und Spionen gemessen). In epischen Partien gewann er auf Leicht 2 von 8 und auf
   Normal 1 von 8, meist wurde er vorher erobert. Wer sie spielt, muss seine Städte also selbst gut verteidigen.
   Der Bonus wird im Spiel offen angezeigt.

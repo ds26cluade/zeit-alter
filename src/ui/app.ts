@@ -82,7 +82,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = HAS_SERVER ? '36' : '35';
+const NEWS = HAS_SERVER ? '37' : '36';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -2003,6 +2003,7 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     refresh();
     openNews('Neu in dieser Fassung', ...[
       ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 36 ? [] : ['Klügere Gegner: Computervölker befestigen ihre Grenzen, bringen mehr Geschütze mit und stimmen ihre Angriffe aufeinander ab. Auf „Leicht“ bleiben sie unbedacht, auf „Schwer“ kommen größere Heere.']),
       ...(Number(getSetting('neues')) >= 35 ? [] : ['Weltwunder: Zwölf besondere Bauwerke gibt es auf der Welt nur je einmal. Wer eines zuerst vollendet, bekommt einen Vorteil für sein ganzes Reich und 15 Punkte. Du findest sie beim Bauauftrag und im Menü unter „Weltwunder“.']),
       ...(Number(getSetting('neues')) >= 34 ? [] : ['Verträge: Im Menü unter „Völker“ kannst du jetzt verhandeln. Es gibt Durchzugsrecht, Bündnisse, Technologien gegen Gold oder im Tausch, Tribut und einen erkauften Frieden.',
         'Auch andere Völker machen dir Angebote. Manche drohen: Wer dann keinen Tribut zahlt, hat in der nächsten Runde Krieg.']),

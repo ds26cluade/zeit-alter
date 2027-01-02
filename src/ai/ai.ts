@@ -20,14 +20,21 @@ import { ROUTE_COST, tradesWith } from '../engine/trade';
 import { upgradeAllOption, upgradeObstacle, upgradeOption } from '../engine/upgrade';
 import { hostilesNear } from '../engine/units';
 import { visibleTiles } from '../engine/visibility';
+import { DIFFICULTIES } from '../data/difficulty';
+import { Volley, borderForts, fortSite } from './tactics';
 import { runOrders, shoreFor, shaftSites, suggestScouting, withHelper } from '../engine/orders';
 import { nextLink, nextRoad } from '../engine/roads';
-import { ambitionOf, isFighter, suggestBuild, suggestResearch, suggestBase, suggestEscort, suggestMission, suggestRaid, suggestRoute, suggestSite, troopReach } from './advisor';
+import { ambitionOf as aggressionOf, isFighter, suggestBuild, suggestResearch, suggestBase, suggestEscort, suggestMission, suggestRaid, suggestRoute, suggestSite, troopReach } from './advisor';
 
 type Act = (cmd: Exclude<Command, { type: 'endTurn' }>) => boolean;
 
+const tactical = (state: GameState): boolean => DIFFICULTIES[state.difficulty].tactics;
+const ambitionOf = (state: GameState, me: number): number => Math.min(1, aggressionOf(state, me) + DIFFICULTIES[state.difficulty].zeal);
+
 const FIRST_WAR_TURN = 25;
 const RESEARCH_RESERVE = 100;
+/** So viel einer Stadt muss das Heer je Runde nehmen können, damit sich ein Sturm lohnt. */
+const SIEGE_SHARE = 0.22;
 
 /** Ein Computervolk zieht. Es nutzt dieselben Befehle wie der Mensch und nur sein eigenes Wissen. */
 export function playTurn(state: GameState, me: number, events: GameEvent[], act: Act): void {
@@ -155,7 +162,14 @@ function moveCivilian(state: GameState, u: Unit, events: GameEvent[], act: Act):
     return;
   }
   if (u.type === 'pioneer') {
-    // Erst die Städte verbinden, dann Bergminen, danach die übrigen Straßen. Zuletzt hilft er beim Erkunden.
+    // Eine angefangene Festung wird erst fertig.
+    if (u.work && !u.auto && !u.task) return;
+    // Erst die Städte verbinden, dann die Grenzen befestigen, dann Bergminen und die übrigen Straßen. Zuletzt hilft er beim Erkunden.
+    const fort = !u.task && !u.work && tactical(state) && !nextLink(state, u.owner) ? fortSite(state, u.owner) : null;
+    if (fort !== null && (u.pos === fort || act({ type: 'moveUnit', unitId: u.id, target: fort }))) {
+      if (u.pos === fort && u.moves > 0) act({ type: 'work', unitId: u.id, kind: 'fort' });
+      return;
+    }
     const site = !u.task && !u.work && !nextLink(state, u.owner) ? shaftSites(state, u)[0] : undefined;
     if (site && act({ type: 'dig', unitId: u.id, target: site.tile })) return;
     if (u.auto || u.task) runOrders(state, u, events);
@@ -192,11 +206,14 @@ function command(state: GameState, me: number, act: Act): void {
   }
 
   // Erst schießen, dann stürmen, dabei nach jedem Angriff neu bewerten.
+  const clever = tactical(state);
+  const volley = clever && state.relations.some((r) => r.war && (r.a === me || r.b === me)) ? new Volley(state, mine(), visibleTiles(state, me)) : null;
   const order = mine().sort((a, b) => Number(!!UNITS[b.type].ranged) - Number(!!UNITS[a.type].ranged));
   for (const { id } of order) {
     const u = state.units.find((x) => x.id === id);
     if (!u || state.outcome) continue;
-    const best = bestAttack(state, u);
+    const best = bestAttack(state, u, volley);
+    volley?.spend(id);
     if (best !== null) act({ type: 'attack', unitId: id, target: best });
   }
   if (state.outcome) return;
@@ -215,7 +232,8 @@ function command(state: GameState, me: number, act: Act): void {
     .map((c) => ({ c, threat: hostilesNear(state, me, c.pos, 5, visible).length }))
     .sort((a, b) => b.threat - a.threat);
   for (const { c, threat } of cities) {
-    const wanted = threat ? 2 : 1;
+    // Einzelne Feinde binden kein halbes Heer.
+    const wanted = threat > (clever ? 2 : 0) ? 2 : 1;
     const around = mine().filter((u) => isFighter(u) && distance(state.map, u.pos, c.pos) <= (threat ? 1 : 0));
     around.sort((a, b) => Number(b.pos === c.pos) - Number(a.pos === c.pos));
     for (const u of around.slice(0, wanted)) if (free.delete(u.id)) hold(u, act);
@@ -229,6 +247,19 @@ function command(state: GameState, me: number, act: Act): void {
     }
   }
 
+  if (clever) {
+    // Festungen besetzt im Frieden, wer übrig ist, im Krieg nur, wenn dort Feinde stehen.
+    const war = state.relations.some((r) => r.war && (r.a === me || r.b === me));
+    for (const fort of borderForts(state, me)) {
+      if (war && !hostilesNear(state, me, fort, 4, visible).length) continue;
+      const guard = mine().filter((u) => free.has(u.id) && isFighter(u) && distance(state.map, u.pos, fort) <= 8)
+        .sort((a, b) => distance(state.map, a.pos, fort) - distance(state.map, b.pos, fort) || a.id - b.id)[0];
+      if (!guard) continue;
+      free.delete(guard.id);
+      if (guard.pos === fort || !act({ type: 'moveUnit', unitId: guard.id, target: fort })) hold(guard, act);
+    }
+  }
+
   const target = siegeTarget(state, me);
   const army = mine().filter((u) => free.has(u.id) && isFighter(u));
   const strong = army.filter((u) => u.hp >= 45);
@@ -236,8 +267,12 @@ function command(state: GameState, me: number, act: Act): void {
   // Je stärker die Stadt, desto größer muss das Heer sein.
   // Eine angeschlagene Stadt lässt man nicht mehr aus den Augen.
   const weak = target !== null && target.hp < 0.65 * maxCityHp(target);
-  const needed = target ? (weak ? 2 : Math.max(3, Math.ceil(cityStrength(state, target) / 11))) : 0;
+  const broken = clever && target !== null && target.hp < 0.3 * maxCityHp(target);
+  const needed = target ? (broken ? 1 : weak ? 2 : Math.max(3, Math.ceil(cityStrength(state, target) / 11))) : 0;
+  // Wer schon auf dem Weg vom Sammelpunkt zur Stadt ist, zählt mit. Sonst kehrte das Heer auf halber Strecke um.
+  const route = target && base && clever ? distance(state.map, base.pos, target.pos) + 3 : 0;
   const gathered = target ? strong.filter((u) => distance(state.map, u.pos, target.pos) <= 5
+    || (base && distance(state.map, u.pos, base.pos) + distance(state.map, u.pos, target.pos) <= route)
     || (base && distance(state.map, u.pos, base.pos) <= 3)).length : 0;
   const advance = target !== null && gathered >= needed;
 
@@ -349,19 +384,25 @@ function approach(state: GameState, u: Unit, tile: number, act: Act, waiting: nu
 /** Feindliche Stadt, gegen die sich ein Feldzug am ehesten lohnt. */
 function siegeTarget(state: GameState, me: number): City | null {
   const value = (c: City) => gap(state, me, [c]) + cityStrength(state, c) / 4 - (isGoal(c.build) ? 25 : 0) - (c.capitalOf !== null ? 3 : 0) - 12 * (1 - c.hp / maxCityHp(c));
+  const clever = tactical(state);
+  const near = (c: City, mine: boolean) => state.units.filter((u) => u.owner === (mine ? me : c.owner) && isFighter(u) && distance(state.map, u.pos, c.pos) <= (mine ? 4 : 2)).length;
   const known = state.cities.filter((c) => atWar(state, me, c.owner) && state.players[me]!.explored[c.pos]);
   return withinReach(state, me, known)
-    .sort((a, b) => value(a) - value(b) || a.id - b.id)[0] ?? null;
+    // Truppen vor der Stadt sprechen für sie, damit das Heer nicht jede Runde umkehrt, Verteidiger dagegen.
+    .map((c) => ({ c, v: value(c) + (clever ? Math.min(6, 1.5 * near(c, false)) - Math.min(6, 1.5 * near(c, true)) : 0) }))
+    .sort((a, b) => a.v - b.v || a.c.id - b.c.id)[0]?.c ?? null;
 }
 
-function bestAttack(state: GameState, u: Unit): number | null {
+function bestAttack(state: GameState, u: Unit, volley: Volley | null): number | null {
   const guarding = state.cities.some((c) => c.pos === u.pos && c.owner === u.owner);
   // Angeschlagene Flugzeuge bleiben am Boden.
   if (isAir(u.type) && u.hp < 50) return null;
   let best: number | null = null;
   let bestValue = 6;
   for (const [tile, f] of attackOptions(state, u)) {
-    const v = attackValue(state, u, f, guarding);
+    // Was das Heer gemeinsam in dieser Runde besiegt, geht vor.
+    const share = f.capture || !volley ? null : volley.share(state, tile, f.target.hp, 'pop' in f.target);
+    const v = attackValue(state, u, f, guarding, share) + (share === null || share < 1 ? 0 : 'pop' in f.target ? 45 : 18);
     if (v > bestValue) {
       best = tile;
       bestValue = v;
@@ -370,10 +411,10 @@ function bestAttack(state: GameState, u: Unit): number | null {
   return best;
 }
 
-function attackValue(state: GameState, u: Unit, f: Forecast, guarding: boolean): number {
+function attackValue(state: GameState, u: Unit, f: Forecast, guarding: boolean, share: number | null): number {
   const ranged = UNITS[u.type].ranged !== undefined;
   // Eine Besatzung verlässt ihre Stadt nicht, nur Fernkämpfer schießen von dort.
-  if (guarding && (!ranged || f.from !== u.pos)) return -1;
+  if (guarding && (!ranged || f.from !== u.pos)) return -100;
   if (f.capture) return 45;
   const loss = f.taken + f.duel;
   const dies = loss >= u.hp;
@@ -382,7 +423,8 @@ function attackValue(state: GameState, u: Unit, f: Forecast, guarding: boolean):
   if ('pop' in f.target) {
     if (wins) return ranged ? value : 200 - (dies ? 100 : 0);
     const friends = state.units.filter((x) => x.owner === u.owner && isFighter(x) && distance(state.map, x.pos, f.target.pos) <= 2).length;
-    value += f.target.hp < 110 ? 30 : friends >= 3 ? 14 : -10;
+    // Mit Übersicht stürmt das Heer, wenn die Stadt in wenigen Runden fallen kann, sonst nach Augenmaß.
+    value += f.target.hp < 110 ? 30 : (share === null ? friends >= 3 : share >= SIEGE_SHARE) ? 14 : ranged || share === null ? -10 : -30;
   } else if (wins) value += 35;
   return value;
 }

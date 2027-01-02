@@ -126,6 +126,8 @@ test('auf einem feindlichen Handelsweg fließt das Gold an den Plünderer, bis e
   const lane = s.routes[0]!.path[1]!;
   // Eine Kogge gäbe es hier nicht, der Weg führt nur über Land.
   const raider = put(s, 'warrior', 1, lane);
+  // Hier geht es um die Plünderung, nicht darum, wohin das Computervolk ihn sonst schickte.
+  raider.moves = 0;
   for (const c of s.cities) c.fired = true;
   const { gold, partner } = { gold: 1, partner: 0 };
   expect(raiderOf(s, s.routes[0]!)?.id).toBe(raider.id);
