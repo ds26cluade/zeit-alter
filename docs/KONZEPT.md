@@ -113,7 +113,9 @@ Die allererste Partie spielt auf dem Festland.
 - **Schiffe vor der Stadt:** Eigene Schiffe im Hafen und auf den Wasserfeldern direkt neben der Stadt zählen zur Stadtstärke wie Einheiten
   darin, mit derselben Obergrenze. Sie heben aber nicht die Zufriedenheit. Vor der Stadt lassen sie sich einzeln angreifen und versenken, dafür
   gehen sie nicht mit ihr verloren. Computervölker legen ihre Schiffe im Krieg neben die Stadt, an der sich ihr Heer sammelt.
-- **Besatzung:** In jeder Stadt können drei Kampfeinheiten stehen, mit einer Kaserne 20. In der Stadtansicht wählt man sie aus, sie ziehen dann von
+- **Besatzung:** In jeder Stadt können drei Kampfeinheiten stehen, mit einer Kaserne 20. Der Knopf „Besatzung“ steht immer
+  direkt in der Stadtansicht und listet alle Einheiten in der Stadt, auch die ohne Waffen. Ein zweiter Tipp
+  auf die Stadt öffnet dieselbe Liste. Dort wählt man sie aus oder holt andere, sie ziehen dann von
   selbst hin und verschanzen sich. Solange die Stadt hält, sind sie dort geschützt. Fällt die Stadt, sind sie verloren.
 - **Flugzeuge:** Sie stehen in Städten mit Flughafen, höchstens zwei je Stadt, und nehmen der Besatzung keinen Platz weg.
   Einmal je Runde greifen sie ein sichtbares Ziel oder eine bekannte Stadt in Reichweite an, über Berge und Meer hinweg,

@@ -13,7 +13,8 @@ import { UNITS } from '../data/units';
 import { buildCost, buildObstacle, cityYields, playerIncome, turnsToBuild } from '../engine/city';
 import { HANGAR, isAir, planesAt, rebaseOptions } from '../engine/air';
 import { distance } from '../engine/hex';
-import { harborShips } from '../engine/combat';
+import { cityStrength, harborShips } from '../engine/combat';
+import { isShip, needsEscort } from '../engine/sea';
 import { SHAFT_GOLD } from '../engine/shafts';
 import { garrisonOf, guards, settlersFor, shaftSites, withHelper } from '../engine/orders';
 import { FEAST_MOOD, FEAST_PERCENT, FEAST_POP, UNREST_PERCENT, hasGarrison, mood, moodParts } from '../engine/mood';
@@ -21,7 +22,7 @@ import type { MoodReason } from '../engine/mood';
 import { canResearch, researchPrice, techCost, turnsToResearch } from '../engine/research';
 import { openSites, roadPlans } from '../engine/roads';
 import type { Road } from '../engine/roads';
-import { BARRACKS_ROOM, atWar, cityAt, hasRoom, helpersOf, roomFor, wonderCity } from '../engine/state';
+import { BARRACKS_ROOM, atWar, cityAt, hasRoom, helpersOf, needsOrders, roomFor, wonderCity } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
 import { QUEUE_MAX, queueObstacle } from '../engine/queue';
@@ -245,9 +246,14 @@ export function helperEffect(state: GameState, city: City, unit: Unit): string {
 }
 
 /** Einheiten, die eine Stadt ohne Besatzung bewachen könnten. */
-export function chooseGuard(state: GameState, city: City, act: { station: (unitId: number) => void; select: (unitId: number) => void; build: () => void; barracks: () => void }): void {
+export function chooseGuard(state: GameState, city: City, status: (u: Unit) => string, act: { station: (unitId: number) => void; select: (unitId: number) => void; build: () => void; barracks: () => void }): void {
   const strength = (u: Unit) => `Stärke ${UNITS[u.type].strength}, Leben ${u.hp}`;
-  const present = garrisonOf(state, city).map((u): Option => ({ name: UNITS[u.type].name, right: 'auswählen', detail: strength(u), pick: () => act.select(u.id) }));
+  const inside = (u: Unit, detail: string): Option => ({ name: UNITS[u.type].name, right: 'auswählen', detail: `${detail}${status(u)}`, pick: () => act.select(u.id) });
+  const present = garrisonOf(state, city).sort((a, b) => Number(needsOrders(b)) - Number(needsOrders(a)) || UNITS[b.type].strength - UNITS[a.type].strength || a.id - b.id)
+    .map((u) => inside(u, `${strength(u)} · `));
+  // Kundschafter, Arbeiter und Pioniere sind sonst nur durch wiederholtes Tippen zu erreichen.
+  const settledIds = new Set(helpersOf(state, city).map((u) => u.id));
+  const others = state.units.filter((u) => u.pos === city.pos && u.owner === city.owner && !needsEscort(u.type) && !isAir(u.type) && !isShip(u.type) && !settledIds.has(u.id)).map((u) => inside(u, ''));
   const ships = harborShips(state, city).map((u): Option => ({ name: UNITS[u.type].name, right: 'auswählen', detail: `${strength(u)}, ${u.pos === city.pos ? 'im Hafen' : 'vor der Stadt'}`, pick: () => act.select(u.id) }));
   const options = guards(state, city).slice(0, 8).map(({ unit, rounds: n }, k): Option => ({
     name: UNITS[unit.type].name,
@@ -269,9 +275,11 @@ export function chooseGuard(state: GameState, city: City, act: { station: (unitI
   // Kundschafter zählen nicht als Besatzung, belegen aber einen Platz.
   const note = full
     ? `Die Stadt ist voll. ${barracks.length ? `Mit einer Kaserne haben ${BARRACKS_ROOM} Kampfeinheiten Platz.` : 'Zieh erst eine Kampfeinheit oder einen Kundschafter heraus, wenn du tauschen möchtest.'}`
+    : present.length ? `${present.length} von ${roomFor(state, city.pos, 'fighter')} Plätzen sind belegt. Tippe auf eine Einheit, um ihr Befehle zu geben.`
     : `Kampfeinheiten machen die Stadt stärker, die erste hebt auch die Zufriedenheit um 1. Platz ist für ${roomFor(state, city.pos, 'fighter')}. Sie ziehen selbst hin und verschanzen sich.`;
-  show(`Besatzung für ${city.name}`, note, [
+  show(`Besatzung für ${city.name}`, `Stadtstärke ${cityStrength(state, city)}. ${note}`, [
     ...(present.length ? [{ heading: 'In der Stadt', options: present }] : []),
+    ...(others.length ? [{ heading: 'Außerdem hier', options: others }] : []),
     ...(ships.length ? [{ heading: 'Schiffe an der Stadt', options: ships }] : []),
     ...(options.length ? [{ heading: present.length ? 'Verstärkung holen' : 'Einheit holen', options }] : []),
     ...(settled.length + settlers.length ? [{ heading: 'Siedler als Einwohner', options: [...settled, ...settlers] }] : []),

@@ -102,6 +102,7 @@ button:focus-visible { outline: 3px solid #1a73c7; outline-offset: 2px; }
 #actions .wide { flex-basis: 100%; }
 #actions .build { flex: 1.7 1 calc(62% - 4px); }
 #actions .buy { flex-basis: calc(38% - 4px); }
+#actions .third { flex-basis: calc(33.3% - 6px); padding: 5px 3px; }
 #actions .strong { background: var(--ink); color: #fff; }
 #actions .strong:active { background: #3d525c; }
 #actions .picker { position: relative; display: grid; padding: 0; }

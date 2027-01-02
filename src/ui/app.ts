@@ -83,7 +83,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = HAS_SERVER ? '38' : '37';
+const NEWS = HAS_SERVER ? '39' : '38';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -508,7 +508,11 @@ export async function startApp(): Promise<void> {
     };
     if (unfolded) return [...main, ...extra, button('Weniger', toggle(false))];
     const names = extra.map((n) => n.dataset.name ?? n.firstChild!.textContent!.replace(/:? [\d+−-].*$/, ''));
-    return [...main, button('Mehr', toggle(true), { className: 'more', sub: names.join(', ') })];
+    const more = button('Mehr', toggle(true), { className: 'more', sub: names.join(', ') });
+    // In der Stadt stehen Bauliste, Besatzung und „Mehr“ in einer Reihe, solange nichts Dringendes dazukommt.
+    const trio = main.filter((n) => n.dataset.trio);
+    if (trio.length === 2 && main.filter((n) => !/wide|build|buy/.test(n.className)).length === 2) for (const n of [...trio, more]) n.classList.add('third');
+    return [...main, more];
   }
 
   function unitActions(u: Unit): HTMLElement[] {
@@ -646,15 +650,18 @@ export async function startApp(): Promise<void> {
       }));
     }
     const planned = city.queue?.length ?? 0;
-    out.push(button('Bauliste', () => openQueue(city), { sub: planned ? `${planned} geplant${city.auto ? ', dann selbst' : ''}` : city.auto ? 'Stadt baut selbst' : 'vorausplanen' }));
+    const queue = button('Bauliste', () => openQueue(city), { sub: planned ? `${planned} geplant${city.auto ? ', dann selbst' : ''}` : city.auto ? 'baut selbst' : 'planen' });
+    // Die Truppen sind immer mit einem Tipp erreichbar.
+    const guard = garrisonOf(game, city);
+    const coming = game.units.find((u) => u.owner === me && u.task?.kind === 'station' && u.type !== 'settler' && u.goto === city.pos);
+    const troops = button('Besatzung', () => (coming && !guard.length ? select({ unit: coming }, true) : openGuard(city)), {
+      sub: guard.length ? `${guard.length} von ${roomFor(game, city.pos, 'fighter')}` : coming ? 'unterwegs' : 'keine',
+    });
+    queue.dataset.trio = troops.dataset.trio = '1';
+    out.push(queue, troops);
     const value = mood(game, city);
     const calm = button(`Zufriedenheit ${moodValue(value)}`, () => openMood(city), { sub: moodText(value, inhabitants(game, city)) });
     out.push(value < 0 ? calm : minor(calm));
-    const guard = garrisonOf(game, city);
-    const coming = game.units.find((u) => u.owner === me && u.task?.kind === 'station' && u.type !== 'settler' && u.goto === city.pos);
-    out.push(minor(guard.length
-      ? button(`Besatzung ${guard.length}/${roomFor(game, city.pos, 'fighter')}`, () => openGuard(city), { sub: `Stadtstärke ${cityStrength(game, city)}` })
-      : button('Besatzung', () => (coming ? select({ unit: coming }, true) : openGuard(city)), { sub: coming ? `${UNITS[coming.type].name} ist unterwegs` : `keine · Stärke ${cityStrength(game, city)}` })));
     if (game.players[me]!.techs.includes('luftfahrt')) {
       const planes = planesAt(game, city.pos);
       out.push(minor(button(`Flugzeuge${city.buildings.includes('airport') ? ` ${planes.length}/${HANGAR}` : ''}`, () => openHangar(city), {
@@ -1182,12 +1189,20 @@ export async function startApp(): Promise<void> {
     const here = cityAt(game, tile);
     const choices: { unit?: Unit; city?: City }[] = [
       ...(here && (here.owner === me || game.outcome) ? [{ city: here }] : []),
-      ...game.units.filter((u) => u.owner === me && u.pos === tile).map((u) => ({ unit: u })),
+      // Wer auf Befehle wartet, kommt zuerst dran, danach die Kampfeinheiten.
+      ...game.units.filter((u) => u.owner === me && u.pos === tile)
+        .sort((a, b) => Number(needsOrders(b)) - Number(needsOrders(a)) || Number(needsEscort(b.type)) - Number(needsEscort(a.type)) || a.id - b.id).map((u) => ({ unit: u })),
     ];
     if (choices.length) {
       const k = choices.findIndex((c) => (c.unit ? c.unit.id === unitId : c.city!.id === cityId));
       if (k >= 0 && choices.length === 1) {
         select({ tile });
+        return;
+      }
+      // In einer Stadt mit vielen Truppen wäre Durchblättern mühsam: Von jeder Einheit führt ein Tipp zur Stadt, von der Stadt zur Liste.
+      if (here?.owner === me && !game.outcome && k >= 0 && choices.filter((c) => c.unit && !isAir(c.unit.type)).length > 1) {
+        if (k === 0) openGuard(here);
+        else select({ city: here });
         return;
       }
       const canJoin = k < 0 && unit && unit.moves > 0 && (isAir(unit.type) ? here !== undefined && !rebaseObstacle(game, unit, here) : findPath(game, unit, tile) !== null);
@@ -1301,7 +1316,7 @@ export async function startApp(): Promise<void> {
   }
 
   function openGuard(city: City): void {
-    chooseGuard(game, city, {
+    chooseGuard(game, city, unitStatus, {
       station: (unitId) => void execute({ type: 'station', unitId, target: city.pos }),
       select: (id) => select({ unit: unitById(id)! }),
       build: () => openBuild(city),
@@ -2005,13 +2020,14 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     refresh();
     openNews('Neu in dieser Fassung', ...[
       ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 38 ? [] : ['Truppen in der Stadt: Der Knopf „Besatzung“ steht wieder direkt in der Stadt, nicht mehr unter „Mehr“. Er zeigt jetzt alle Einheiten, die dort stehen, und ein Tipp wählt eine aus. Noch schneller: Tippe zweimal auf die Stadt.']),
       ...(Number(getSetting('neues')) >= 37 ? [] : ['Rückblick: Ist eine Partie zu Ende, siehst du die Punkte aller Völker als Kurve, wer wann vorn lag und die wichtigsten Ereignisse. Laufende Partien zeichnen ab jetzt mit.']),
       ...(Number(getSetting('neues')) >= 36 ? [] : ['Klügere Gegner: Computervölker befestigen ihre Grenzen, bringen mehr Geschütze mit und stimmen ihre Angriffe aufeinander ab. Auf „Leicht“ bleiben sie unbedacht, auf „Schwer“ kommen größere Heere.']),
       ...(Number(getSetting('neues')) >= 35 ? [] : ['Weltwunder: Zwölf besondere Bauwerke gibt es auf der Welt nur je einmal. Wer eines zuerst vollendet, bekommt einen Vorteil für sein ganzes Reich und 15 Punkte. Du findest sie beim Bauauftrag und im Menü unter „Weltwunder“.']),
       ...(Number(getSetting('neues')) >= 34 ? [] : ['Verträge: Im Menü unter „Völker“ kannst du jetzt verhandeln. Es gibt Durchzugsrecht, Bündnisse, Technologien gegen Gold oder im Tausch, Tribut und einen erkauften Frieden.',
         'Auch andere Völker machen dir Angebote. Manche drohen: Wer dann keinen Tribut zahlt, hat in der nächsten Runde Krieg.']),
       ...(Number(getSetting('neues')) >= 33 ? [] : ['Bauliste: Jede Stadt merkt sich jetzt bis zu fünf weitere Aufträge. Dort schaltest du auch ein, dass sie selbst entscheidet, was sie baut, auf Wunsch gleich in allen Städten.',
-        'Aufgeräumt: Seltener gebrauchte Knöpfe stehen jetzt unter „Mehr“, zum Beispiel Besatzung, Zufriedenheit und Handel.']),
+        'Aufgeräumt: Seltener gebrauchte Knöpfe stehen jetzt unter „Mehr“, zum Beispiel Zufriedenheit und Handel.']),
       ...(Number(getSetting('neues')) >= 32 ? [] : ['Bergminen: Ab „Ingenieurwesen“ bauen Pioniere auch Minen ins Gebirge deines Gebiets. Jede deiner Städte höchstens 3 Felder davon bekommt dann 2 Gold je Runde. Wähle einen Pionier und tippe auf ein Gebirge oder auf „Bauwerke“.']),
       ...(Number(getSetting('neues')) >= 31 ? [] : ['Siedler helfen mit: Stationiere einen Siedler in einer deiner Städte, dann zählt er dort als Einwohner. Er bearbeitet ein Feld, braucht aber auch Nahrung. Du kannst ihn jederzeit wieder losschicken.']),
       ...(Number(getSetting('neues')) >= 30 ? [] : ['Pioniere können mehr: Ab „Ingenieurwesen“ graben sie Tunnel, durch die alle übers Gebirge kommen. Wähle einen Pionier und tippe auf ein Gebirge. Unter „Bauwerke“ findest du auch Festungen für deine Truppen, das Aufforsten und den Abriss von Straßen.']),

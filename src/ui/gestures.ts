@@ -90,6 +90,8 @@ export function attachGestures(
     inertia = requestAnimationFrame(glide);
   };
   el.addEventListener('pointerup', release);
+  // Öffnet ein Tipp ein Fenster, träfe der nachfolgende Klick desselben Fingers sonst gleich einen Eintrag darin.
+  el.addEventListener('touchend', (e) => e.cancelable && e.preventDefault(), { passive: false });
   el.addEventListener('pointercancel', release);
 
   el.addEventListener(
