@@ -23,7 +23,7 @@ export function must(state: GameState, cmd: Command, log?: GameEvent[]): GameSta
 export function autoTurn(start: GameState, log?: GameEvent[]): GameState {
   let s = start;
   // Friedensangebote annimmt ein Anfänger immer, Beförderungen in der Reihenfolge der Knöpfe.
-  for (const { by } of start.offers) s = must(s, { type: 'makePeace', with: by }, log);
+  for (const { by, deal } of start.offers) if (!deal) s = must(s, { type: 'makePeace', with: by }, log);
   for (const { id, owner } of start.units) {
     if (owner !== 0) continue;
     for (const promotion of ['attack', 'defense', 'healing'] as const) {

@@ -5,7 +5,7 @@ import type { TechId } from '../data/techs';
 import type { GameEvent } from './events';
 import { canResearch, learnTech } from './research';
 import { Rng } from './rng';
-import { cityById, inhabitants, relation } from './state';
+import { allied, mayPass, cityById, inhabitants, relation } from './state';
 import type { City, GameState, Spy } from './state';
 
 /** So lange ist ein Spion in eine andere Stadt unterwegs. */
@@ -38,6 +38,7 @@ export function stealable(state: GameState, player: number, from: number): TechI
 export function spyObstacle(state: GameState, player: number, city: City): string | null {
   if (city.owner === player) return 'Das ist deine eigene Stadt.';
   if (!relation(state, player, city.owner)?.met || !state.players[player]!.explored[city.pos]) return 'Diese Stadt kennst du noch nicht.';
+  if (allied(state, player, city.owner)) return 'Verbündete spioniert man nicht aus.';
   return null;
 }
 
@@ -96,6 +97,9 @@ export function advanceSpies(state: GameState, events: GameEvent[]): void {
       state.spies = state.spies.filter((s) => s !== spy);
       // Ein enttarnter Spion bricht den Friedensvertrag.
       const r = relation(state, owner, city.owner)!;
+      if (mayPass(state, owner, city.owner)) events.push({ type: 'pactEnded', a: r.a, b: r.b, by: city.owner, kind: allied(state, owner, city.owner) ? 'ally' : 'pass' });
+      delete r.ally;
+      delete r.pass;
       r.truce = Math.min(r.truce, state.turn);
       continue;
     }

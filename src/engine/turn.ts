@@ -8,6 +8,7 @@ import { neighbors } from './hex';
 import { canGrow, mood } from './mood';
 import { learnTech, techCost } from './research';
 import { runOrders } from './orders';
+import { expirePacts } from './pacts';
 import { continueBuild } from './queue';
 import { fullMoves } from './sea';
 import { advanceSpies } from './spies';
@@ -58,6 +59,7 @@ export function settleTurn(state: GameState, events: GameEvent[]): void {
     // Automatische Arbeiter und Pioniere der Computervölker ziehen hier genauso wie die des Menschen.
     runOrders(state, u, events);
   }
+  expirePacts(state, events);
   for (const c of state.cities) {
     continueBuild(state, c);
     const restless = mood(state, c) < 0;

@@ -249,6 +249,11 @@ export const HINTS: Hint[] = [
     when: (c) => !!c.city?.build && c.game.cities.filter((x) => x.owner === c.player).length >= 3,
   },
   {
+    id: 'vertraege', learned: ['propose'],
+    text: 'Mit anderen Völkern kannst du verhandeln: über Durchzug, Bündnisse, Technologien und Tribut. Öffne dazu im Menü „Völker“.',
+    when: (c) => c.game.turn >= 25 && c.game.relations.some((r) => r.met && !r.war && (r.a === c.player || r.b === c.player)),
+  },
+  {
     id: 'kaufen', button: 'Kaufen', learned: ['buy'],
     text: 'Du hast genug Gold, um diesen Auftrag zu kaufen. Dann ist er schon nächste Runde fertig.',
     when: (c) => !!c.city && (buyPrice(c.game, c.city) ?? Infinity) <= c.game.players[c.player]!.gold,

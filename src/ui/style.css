@@ -236,6 +236,8 @@ dialog.sheet[open] { grid-template-rows: auto; grid-auto-rows: auto; }
 #actions .strong small { color: inherit; }
 .people { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding-bottom: 12px; border-bottom: 1.5px solid var(--rule); }
 .people > .fine, .people > button { grid-column: 1 / -1; }
+.people .pair { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.people .pair button { min-height: 44px; padding: 6px 8px; font-size: 15px; line-height: 1.2; }
 .people .strong { background: var(--ink); color: #fff; }
 .people h3 { display: flex; align-items: center; gap: 9px; font-size: 17px; }
 #peoples-list { display: grid; gap: 12px; }

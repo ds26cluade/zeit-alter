@@ -1,7 +1,7 @@
 import { UNITS } from '../data/units';
 import { neighbors } from './hex';
 import { boardingTiles, cargoOf, crossesShore, fullMoves, isShip, isWater, needsEscort } from './sea';
-import { STEP_PARTS, atWar, roomFor, roundMoves, slotOf, stepCost, tileOwner } from './state';
+import { STEP_PARTS, atWar, mayPass, roomFor, roundMoves, slotOf, stepCost, tileOwner } from './state';
 import type { GameState, Unit } from './state';
 import { visibleTiles } from './visibility';
 
@@ -35,7 +35,7 @@ export function knownCosts(state: GameState, unit: Unit, onlyKnown = false, esco
   for (const c of state.cities) {
     if (c.owner === unit.owner) continue;
     blocked.add(c.pos);
-    if (c.owner !== here && !atWar(state, unit.owner, c.owner)) closed.add(c.id);
+    if (c.owner !== here && !atWar(state, unit.owner, c.owner) && !mayPass(state, unit.owner, c.owner)) closed.add(c.id);
   }
   const boarding = escorted && needsEscort(unit.type) ? boardingTiles(state, unit.owner) : null;
   const { tiles } = state.map;

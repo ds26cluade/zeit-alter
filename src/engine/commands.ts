@@ -21,12 +21,13 @@ import type { Road } from './roads';
 import { needsEscort } from './sea';
 import { callHome, sendSpy } from './spies';
 import { hasRoom, inhabitants, isHuman, relation } from './state';
-import type { City, Focus, GameState, PromotionId, Unit } from './state';
+import type { Deal, City, Focus, GameState, PromotionId, Unit } from './state';
 import { openRoute, routeOf } from './trade';
 import { settleTurn } from './turn';
 import { upgradeAll, upgradeUnit } from './upgrade';
 import { disembark, landingObstacle, landingPlan, march } from './units';
 import { markExplored, reveal } from './visibility';
+import { answer, endPact, propose } from './pacts';
 import { continueBuild, dropQueued, setQueue } from './queue';
 import { openWorks, startWork } from './worker';
 
@@ -77,7 +78,13 @@ type CityCommand =
 type DiplomacyCommand =
   | { type: 'declareWar'; on: number }
   /** Bietet Frieden an oder nimmt ein Angebot an. Nicht angenommene Angebote verfallen am Rundenende. */
-  | { type: 'makePeace'; with: number };
+  | { type: 'makePeace'; with: number }
+  /** Schlägt einen Vertrag vor. Computervölker antworten sofort. */
+  | { type: 'propose'; with: number; deal: Deal }
+  /** Antwort auf ein Angebot von `with`. */
+  | { type: 'answer'; with: number; accept: boolean }
+  /** Kündigt Bündnis und Durchzug. */
+  | { type: 'endPact'; with: number };
 
 type SpyCommand =
   /** Schickt einen Spion in eine fremde Stadt oder ändert dort seinen Auftrag. */
@@ -164,6 +171,9 @@ function perform(state: GameState, player: number, cmd: Exclude<Command, { type:
     makePeace(state, player, cmd.with, events);
     return null;
   }
+  if (cmd.type === 'propose') return state.players[cmd.with] && cmd.with !== player ? propose(state, player, cmd.with, cmd.deal, events) : 'Dieses Volk gibt es nicht.';
+  if (cmd.type === 'answer') return answer(state, player, cmd.with, cmd.accept, events);
+  if (cmd.type === 'endPact') return endPact(state, player, cmd.with, events);
   if (cmd.type === 'setResearch') {
     if (!canResearch(state, player, cmd.tech)) return 'Dafür fehlen noch Voraussetzungen.';
     state.players[player]!.research = cmd.tech;

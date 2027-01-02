@@ -1,7 +1,7 @@
 import { isGoal } from '../data/buildings';
 import { UNITS } from '../data/units';
 import type { GameEvent } from './events';
-import { relation } from './state';
+import { allied, mayPass, relation } from './state';
 import type { GameState } from './state';
 import { closeRoutes, tradesWith } from './trade';
 import { visibleTiles } from './visibility';
@@ -43,15 +43,29 @@ export function warObstacle(state: GameState, by: number, on: number): string | 
   const r = relation(state, by, on);
   if (!r?.met) return 'Ihr kennt euch noch nicht.';
   if (r.war) return 'Es herrscht schon Krieg.';
+  if (allied(state, by, on)) return 'Ihr seid verbündet. Beende zuerst das Bündnis.';
+  if (mayPass(state, by, on)) return 'Beende zuerst das Durchzugsrecht.';
   return state.turn < r.truce ? `Der Friedensvertrag gilt bis Runde ${r.truce}.` : null;
 }
 
 export function declareWar(state: GameState, by: number, on: number, events: GameEvent[]): void {
+  beginWar(state, by, on, events);
+  // Wer ein Volk angreift, hat auch dessen Verbündeten gegen sich, es sei denn, ein Vertrag bindet ihn.
+  state.players.forEach((_, p) => {
+    if (p === by || p === on || !allied(state, on, p) || !isAlive(state, p)) return;
+    const r = relation(state, p, by)!;
+    if (r.war || mayPass(state, p, by) || state.turn < r.truce) return;
+    r.met = true;
+    beginWar(state, p, by, events, on);
+  });
+}
+
+function beginWar(state: GameState, by: number, on: number, events: GameEvent[], ally?: number): void {
   const r = relation(state, by, on)!;
   r.war = true;
   r.since = state.turn;
   dropOffers(state, by, on);
-  events.push({ type: 'warDeclared', by, on });
+  events.push({ type: 'warDeclared', by, on, ...(ally === undefined ? {} : { ally }) });
   closeRoutes(state, tradesWith(state, by, on), 'war', events);
 }
 
@@ -70,7 +84,7 @@ function dropOffers(state: GameState, a: number, b: number): void {
 }
 
 /** Hat `by` dem Volk `to` Frieden angeboten? */
-export const hasOffered = (state: GameState, by: number, to: number): boolean => state.offers.some((o) => o.by === by && o.to === to);
+export const hasOffered = (state: GameState, by: number, to: number): boolean => state.offers.some((o) => !o.deal && o.by === by && o.to === to);
 
 /** Ist ein Computervolk kriegsmüde genug für Frieden? */
 export function wantsPeace(state: GameState, player: number, enemy: number): boolean {

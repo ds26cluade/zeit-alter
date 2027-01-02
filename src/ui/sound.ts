@@ -135,6 +135,7 @@ export function soundFor(events: GameEvent[], player: number, owns: (cityId: num
   if (any('warDeclared', (e) => e.by === player || e.on === player) || any('goalStarted', (e) => e.player !== player)) return 'war';
   if (any('unitLost', (e) => e.owner === player) || any('cityCaptured', (e) => e.from === player)) return 'lost';
   if (any('worldCircled', (e) => e.owner === player)) return 'capture';
+  if (any('dealMade', (e) => e.by === player || e.to === player)) return 'peace';
   if (any('peaceMade', (e) => e.a === player || e.b === player)) return 'peace';
   if (any('cityFounded', (e) => owns(e.cityId))) return 'found';
   if (any('routeOpened', (e) => owns(e.cityId))) return 'coin';

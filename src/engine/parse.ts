@@ -50,6 +50,13 @@ const COMMANDS: Record<Exclude<Command['type'], 'endTurn' | 'retire' | 'revealMa
   closeRoute: { cityId: id },
   declareWar: { on: player },
   makePeace: { with: player },
+  propose: { with: player, deal: (v) => {
+    const kind = (v as { kind?: unknown } | null)?.kind;
+    if (kind !== 'tech') return oneOf({ pass: 1, ally: 1, tribute: 1, ransom: 1 })(kind) && Object.keys(v as object).length === 1;
+    return Object.entries(v as object).every(([k, x]) => k === 'kind' || ((k === 'want' || k === 'give') && oneOf(TECHS)(x)));
+  } },
+  answer: { with: player, accept: (v) => typeof v === 'boolean' },
+  endPact: { with: player },
   setResearch: { tech: oneOf(TECHS) },
   buyResearch: {},
   sendSpy: { spyId: id, cityId: id, mission: oneOf(MISSIONS) },

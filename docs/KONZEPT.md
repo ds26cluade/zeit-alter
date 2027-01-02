@@ -412,6 +412,22 @@ mit dem Ende im Schnitt in Runde 134. Spione verlängern kurze Partien im Schnit
 Im Frieden ist fremdes Gebiet gesperrt. Ein Krieg dauert mindestens sechs Runden, danach schützt ein Vertrag
 zehn Runden lang. Erbeutete Siedler werden zu Arbeitern.
 
+**Verträge:** Man verhandelt im Menü unter „Völker“. Computervölker antworten sofort und nennen den Grund, wenn sie ablehnen,
+Menschen bekommen ein Angebot. Angebote der Computervölker gelten eine Runde.
+
+| Vertrag | Wirkung | Bedingung |
+|---|---|---|
+| Durchzugsrecht | beide dürfen 20 Runden durch das Gebiet des anderen | 25 Gold, bei bestehendem Handel umsonst |
+| Bündnis | 30 Runden Durchzug und Beistand: Wer einen angreift, hat beide gegen sich | zehn Runden Frieden, dazu Handel, Durchzug oder ein gemeinsamer Feind, halb so starkes Heer, ein drittes Volk; je Volk nur eines |
+| Technologie | Kauf für 2 Gold je Forschungspunkt (Verbündete 1,5), Verkauf für 1, Tausch verrechnet beides | Voraussetzungen erfüllt, einmal in zehn Runden je Volk, Käufer höchstens 25 % mehr Punkte |
+| Tribut | halbe Kasse, höchstens 15 + Runde/3 Gold, danach zehn Runden Frieden | doppelt so starkes Heer; das Volk schließt 20 Runden lang keine Verträge mit dem Erpresser |
+| Erkaufter Frieden | sofortiger Frieden | ab der dritten Kriegsrunde, (20 + Runde/2) Gold mal Kräfteverhältnis; nicht, solange der Zahler am Siegvorhaben baut |
+
+Aus Durchzug und Bündnis führt nur eine Kündigung in den Krieg, mit fünf Runden Abstand. Ein enttarnter Spion beendet beides sofort.
+Verbündete treten nicht bei, wenn ein eigener Vertrag mit dem Angreifer sie bindet, und müssen bei Angriffen ihres Partners nicht mitziehen.
+Will ein Computervolk einen Menschen angreifen, verlangt es erst Tribut. Ohne Zahlung folgt der Krieg in der nächsten Runde.
+Untereinander schließen Computervölker nur Bündnisse. Ein Verbündeter des Gegners zählt bei ihrer Kriegsentscheidung mit.
+
 ### 3.10 Computergegner
 
 Jedes Volk bewertet jede Runde seine Lage und verfolgt ein Ziel: ausbreiten, aufbauen, rüsten,

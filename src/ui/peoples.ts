@@ -8,7 +8,8 @@ import { WORLDS } from '../data/worlds';
 import type { WorldId } from '../data/worlds';
 import { hasOffered, isAlive, warObstacle } from '../engine/diplomacy';
 import type { GameSetup } from '../engine/newGame';
-import { isHuman, relation, score } from '../engine/state';
+import { dealOffer } from '../engine/pacts';
+import { allied, isHuman, mayPass, relation, score } from '../engine/state';
 import type { GameState } from '../engine/state';
 import { $, button, dialog, el } from './dom';
 
@@ -25,12 +26,15 @@ export const relationText = (state: GameState, player: number, other: number): s
   const r = relation(state, player, other);
   if (!r?.met) return 'unbekannt';
   if (r.war) return `Krieg seit Runde ${r.since}`;
+  if (allied(state, player, other)) return `Bündnis bis Runde ${r.ally}`;
+  if (mayPass(state, player, other)) return `Durchzug bis Runde ${r.pass}`;
   return state.turn < r.truce ? `Friedensvertrag bis Runde ${r.truce}` : 'Frieden';
 };
 
 export interface PeopleActions {
   declareWar: (on: number) => void;
   makePeace: (other: number) => void;
+  negotiate: (other: number) => void;
 }
 
 /** Übersicht aller bekannten Völker mit Krieg und Frieden. */
@@ -50,14 +54,18 @@ export function showPeoples(state: GameState, player: number, act: PeopleActions
     box.append(head, el('span', alive ? `${score(state, p).total} Punkte` : 'besiegt'));
     box.append(el('p', p === player || !alive ? civ.trait : `${relationText(state, player, p)}. ${civ.trait}`, 'fine'));
     if (p === player || !alive || state.outcome) return box;
+    const pair = el('div', '', 'pair');
+    box.append(pair);
     if (relation(state, player, p)!.war) {
       const offered = hasOffered(state, p, player);
       const asked = hasOffered(state, player, p);
-      box.append(button(offered ? 'Friedensangebot annehmen' : asked ? 'Frieden ist angeboten' : 'Frieden anbieten', close(() => act.makePeace(p)), { className: offered ? 'strong' : '', disabled: asked && !offered }));
+      pair.append(button(offered ? 'Friedensangebot annehmen' : asked ? 'Frieden ist angeboten' : 'Frieden anbieten', close(() => act.makePeace(p)), { className: offered ? 'strong' : '', disabled: asked && !offered }));
     } else {
       const obstacle = warObstacle(state, player, p);
-      box.append(button('Krieg erklären', close(() => act.declareWar(p)), { disabled: obstacle !== null }));
+      pair.append(button('Krieg erklären', close(() => act.declareWar(p)), { disabled: obstacle !== null }));
     }
+    const open = dealOffer(state, p, player);
+    pair.append(button(open ? 'Angebot beantworten' : 'Verhandeln', close(() => act.negotiate(p)), { className: open ? 'strong' : '' }));
     return box;
   };
   const hidden = others.length - known.length;

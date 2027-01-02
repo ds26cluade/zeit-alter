@@ -12,8 +12,9 @@ import { findPath, reachEver } from '../engine/path';
 import { researchPrice } from '../engine/research';
 import { Rng } from '../engine/rng';
 import { canSail, cargoOf, isAfloat, isShip, isWater, needsEscort } from '../engine/sea';
-import { atWar, isHuman, relation } from '../engine/state';
-import type { City, GameState, PromotionId, Unit } from '../engine/state';
+import { allied, mayPass, atWar, isHuman, relation } from '../engine/state';
+import { allyOf, dealTerms, reluctance, teachable } from '../engine/pacts';
+import type { Deal, City, GameState, PromotionId, Unit } from '../engine/state';
 import { spiesOf } from '../engine/spies';
 import { ROUTE_COST, tradesWith } from '../engine/trade';
 import { upgradeAllOption, upgradeObstacle, upgradeOption } from '../engine/upgrade';
@@ -74,6 +75,7 @@ function diplomacy(state: GameState, me: number, act: Act): void {
   const rng = new Rng(state.rng);
   const others = state.players.map((_, p) => p).filter((p) => p !== me && relation(state, me, p)?.met);
   const mine = power(state, me);
+  answerOffers(state, me, mine, act);
   let fighting = others.filter((p) => atWar(state, me, p)).length;
 
   for (const p of others) {
@@ -83,23 +85,65 @@ function diplomacy(state: GameState, me: number, act: Act): void {
       if (wantsPeace(state, me, p) && act({ type: 'makePeace', with: p })) fighting--;
       continue;
     }
-    if (state.turn < FIRST_WAR_TURN || warObstacle(state, me, p)) continue;
+    const bound = mayPass(state, me, p);
+    if (!bound) offerDeal(state, me, p, rng, act);
+    if (state.turn < FIRST_WAR_TURN || (!bound && warObstacle(state, me, p))) continue;
     const targets = withinReach(state, me, knownCities(state, me, p));
     if (!targets.length) continue;
-    const ratio = mine / Math.max(1, power(state, p));
+    const friend = allyOf(state, p);
+    const ratio = mine / Math.max(1, power(state, p) + (friend === null || friend === me ? 0 : power(state, friend)));
     const winning = targets.some((c) => isGoal(c.build));
     // Wer die Sternwarte oder Weltausstellung baut, gewinnt bald. Dagegen zieht man auch mit schwächerem Heer.
     if (winning && ratio > 0.6 && gap(state, me, targets) < 22) {
-      if (act({ type: 'declareWar', on: p })) fighting++;
+      // Aus einem Vertrag muss man erst heraus, das verschafft dem anderen eine Warnung.
+      if (act(bound ? { type: 'endPact', with: p } : { type: 'declareWar', on: p }) && !bound) fighting++;
       continue;
     }
+    if (allied(state, me, p)) continue;
     const near = gap(state, me, targets) <= strikeRange(state, me);
     // Wer miteinander handelt, bricht seltener einen Krieg vom Zaun.
     const eager = ambitionOf(state, me) * (state.routes.some(tradesWith(state, me, p)) ? 0.5 : 1);
     if (fighting || !near || ratio < 2 - 0.9 * eager || citiesOf(state, me).length < 2) continue;
-    if (rng.next() < 0.16 * eager && act({ type: 'declareWar', on: p })) fighting++;
+    // Menschen bekommen erst eine Drohung. Wer nicht zahlt, hat in der nächsten Runde Krieg.
+    const { demand = -Infinity } = relation(state, me, p)!;
+    const unpaid = demand === state.turn - 1;
+    if (!unpaid && rng.next() >= 0.16 * eager) continue;
+    if (bound) act({ type: 'endPact', with: p });
+    else if (isHuman(state, p) && state.turn - demand > 10 && state.players[p]!.gold >= 30 && act({ type: 'propose', with: p, deal: { kind: 'tribute' } })) continue;
+    else if (act({ type: 'declareWar', on: p })) fighting++;
   }
   state.rng = rng.state;
+}
+
+/** Nur wer für einen Menschen zieht, findet hier Angebote vor. */
+function answerOffers(state: GameState, me: number, mine: number, act: Act): void {
+  for (const o of state.offers.filter((x) => x.deal && x.to === me)) {
+    const accept = o.deal!.kind === 'tribute' ? power(state, o.by) > 1.6 * mine : o.deal!.kind !== 'tech';
+    act({ type: 'answer', with: o.by, accept });
+  }
+}
+
+/** Abstand zwischen zwei Angeboten an denselben Menschen. */
+const ASK_PAUSE = 15;
+
+/** Bietet ein Bündnis an, wenn beide etwas davon haben, und Menschen ab und zu eine Technologie. */
+function offerDeal(state: GameState, me: number, p: number, rng: Rng, act: Act): void {
+  const human = isHuman(state, p);
+  const r = relation(state, me, p)!;
+  if (human && state.turn - (r.asked ?? 0) < ASK_PAUSE) return;
+  const chance = rng.next();
+  const pact = { kind: 'ally' } as const;
+  if (chance < 0.06 && !reluctance(state, p, me, pact) && !dealTerms(state, me, p, pact).obstacle) {
+    act({ type: 'propose', with: p, deal: pact });
+    return;
+  }
+  if (!human || chance < 0.9) return;
+  const offers = [
+    ...teachable(state, me, p).map((give): Deal => ({ kind: 'tech', give })).filter((d) => !reluctance(state, p, me, { kind: 'tech', want: d.kind === 'tech' ? d.give! : 'ackerbau' })),
+    ...teachable(state, p, me).map((want): Deal => ({ kind: 'tech', want })),
+  ].map((deal) => ({ deal, ...dealTerms(state, me, p, deal) })).filter((o) => !o.obstacle && o.price <= state.players[me]!.gold - 20);
+  const best = offers.sort((a, b) => Math.abs(b.price) - Math.abs(a.price))[0];
+  if (best) act({ type: 'propose', with: p, deal: best.deal });
 }
 
 // ---------- Einheiten ----------

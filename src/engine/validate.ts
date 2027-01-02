@@ -51,9 +51,9 @@ const isState = shape({
     civ: key(CIVS), techs: unique(key(TECHS)), research: orNull(key(TECHS)), science: nonNegative, gold: nonNegative, founded: nonNegative,
     explored: (e) => Array.isArray(e) && e.length === size && e.every((x) => x === 0 || x === 1),
   }))(v) && (v as unknown[]).length >= 1 && (v as unknown[]).length <= 4,
-  relations: list(shape({ a: index, b: index, met: bool, war: bool, since: num, truce: num })),
+  relations: list(shape({ a: index, b: index, met: bool, war: bool, since: num, truce: num, pass: optional(num), ally: optional(num), grudge: optional(num), dealt: optional(num), asked: optional(num), demand: optional(num) })),
   humans: (v) => unique(index)(v) && (v as unknown[]).length >= 1,
-  offers: list(shape({ by: index, to: index, turn: num })),
+  offers: list(shape({ by: index, to: index, turn: num, price: optional(num), deal: optional(shape({ kind: key({ pass: 1, ally: 1, tech: 1, tribute: 1, ransom: 1 }), want: optional(key(TECHS)), give: optional(key(TECHS)) })) })),
   units: list(shape({
     id: num, type: key(UNITS), owner: index, pos: tile, hp: num, moves: nonNegative, goto: orNull(tile),
     skipped: bool, resting: bool, auto: bool, work: orNull(shape({ kind: key(WORKS), left: num, tile: optional(tile) })),

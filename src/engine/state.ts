@@ -162,13 +162,33 @@ export interface Relation {
   since: number;
   /** Bis zu dieser Runde schützt ein Friedensvertrag. */
   truce: number;
+  /** Runde, in der das gegenseitige Durchzugsrecht oder das Bündnis endet. */
+  pass?: number;
+  ally?: number;
+  /** Bis dahin trägt ein Volk dem anderen einen Tribut nach. */
+  grudge?: number;
+  /** Runde des letzten Technologiegeschäfts, des letzten Angebots und der letzten Drohung eines Computervolks an einen Menschen. */
+  dealt?: number;
+  asked?: number;
+  demand?: number;
 }
 
-/** Friedensangebot von `by` an `to` aus der Runde `turn`. */
+/** Vertrag aus Sicht dessen, der ihn vorschlägt: `want` bekommt er, `give` gibt er her. */
+export type Deal =
+  | { kind: 'pass' }
+  | { kind: 'ally' }
+  | { kind: 'tech'; want?: TechId; give?: TechId }
+  | { kind: 'tribute' }
+  /** Frieden gegen Gold. */
+  | { kind: 'ransom' };
+
+/** Angebot von `by` an `to` aus der Runde `turn`. Ohne `deal` geht es um Frieden. Ein negativer Preis ist Gold für `by`. */
 export interface Offer {
   by: number;
   to: number;
   turn: number;
+  deal?: Deal;
+  price?: number;
 }
 
 /** `player` ist der Sieger. Bei `eliminated` hat er den letzten Menschen ausgelöscht. */
@@ -192,7 +212,7 @@ export interface GameState {
   /** Völker, die von Menschen geführt werden. In einer Partie für sich allein ist das Volk 0. */
   humans: number[];
   relations: Relation[];
-  /** Offene Friedensangebote an Menschen. */
+  /** Offene Angebote an Menschen. */
   offers: Offer[];
   units: Unit[];
   cities: City[];
@@ -308,6 +328,9 @@ export function relation(state: GameState, a: number, b: number): Relation | und
 }
 
 export const atWar = (state: GameState, a: number, b: number): boolean => !!relation(state, a, b)?.war;
+export const allied = (state: GameState, a: number, b: number): boolean => (relation(state, a, b)?.ally ?? 0) > state.turn;
+/** Dürfen die Völker im Frieden durch das Gebiet des anderen ziehen? Im Bündnis immer. */
+export const mayPass = (state: GameState, a: number, b: number): boolean => (relation(state, a, b)?.pass ?? 0) > state.turn || allied(state, a, b);
 
 /** Einheit wartet noch auf eine Entscheidung. */
 export function needsOrders(u: Unit): boolean {

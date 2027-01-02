@@ -3,6 +3,7 @@ import type { WayId, WorkId } from '../data/improvements';
 import type { MissionId } from '../data/missions';
 import type { TechId } from '../data/techs';
 import type { UnitTypeId } from '../data/units';
+import type { Deal } from './state';
 
 /** Was ein Befehl bewirkt hat. Dient der Anzeige, der Spielstand enthält alles Nötige bereits. */
 export type GameEvent =
@@ -44,7 +45,11 @@ export type GameEvent =
   | { type: 'cityCaptured'; cityId: number; from: number; by: number }
   | { type: 'eliminated'; player: number }
   | { type: 'met'; a: number; b: number }
-  | { type: 'warDeclared'; by: number; on: number }
+  /** `ally` ist das angegriffene Volk, dem `by` als Verbündeter beisteht. */
+  | { type: 'warDeclared'; by: number; on: number; ally?: number }
+  | { type: 'dealMade'; by: number; to: number; deal: Deal; price: number }
+  /** `by` hat gekündigt, `null` heißt abgelaufen. */
+  | { type: 'pactEnded'; a: number; b: number; by: number | null; kind: 'ally' | 'pass' }
   | { type: 'peaceMade'; a: number; b: number }
   | { type: 'routeOpened'; cityId: number; to: number }
   | { type: 'routeClosed'; owner: number; cityId: number; to: number; reason: 'war' | 'captured' }
