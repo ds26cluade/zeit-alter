@@ -1,3 +1,4 @@
+import { isWonder } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import type { CivId } from '../data/civs';
 import { SPEED } from '../data/improvements';
@@ -562,7 +563,25 @@ function drawCity(c: Ctx, city: City, pop: number, x: number, y: number, color: 
     c.fillRect(-w / 2, -d / 2, w, d);
     c.restore();
   }
+  if (city.buildings.some(isWonder)) drawStar(c, 19, -17);
   c.restore();
+}
+
+/** Goldener Stern an einer Stadt mit Weltwunder. */
+function drawStar(c: Ctx, x: number, y: number): void {
+  c.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const r = k % 2 ? 4 : 9;
+    const a = (k * Math.PI) / 5 - Math.PI / 2;
+    c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+  }
+  c.closePath();
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.strokeStyle = INK;
+  c.stroke();
+  c.fillStyle = '#f0b92c';
+  c.fill();
 }
 
 function drawCityLabel(c: Ctx, city: City, pop: string, x: number, y: number, scale: number, named: boolean, color: string, waiting: boolean, restless: boolean, spied: boolean): void {

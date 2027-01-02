@@ -2,7 +2,8 @@ import { suggestEscort, suggestRoute } from '../ai/advisor';
 import { isAir } from '../engine/air';
 import { neighbors } from '../engine/hex';
 import { UNITS } from '../data/units';
-import { buyPrice } from '../engine/city';
+import { WONDER_IDS } from '../data/buildings';
+import { buildObstacle, buyPrice } from '../engine/city';
 import { researchPrice } from '../engine/research';
 import { hasGarrison, mood } from '../engine/mood';
 import { guards } from '../engine/orders';
@@ -247,6 +248,11 @@ export const HINTS: Hint[] = [
     id: 'bauliste', button: 'Bauliste', learned: ['setQueue', 'autoBuild'],
     text: 'Plane voraus: Auf die „Bauliste“ passen fünf weitere Aufträge. Dort kannst du die Stadt auch selbst entscheiden lassen.',
     when: (c) => !!c.city?.build && c.game.cities.filter((x) => x.owner === c.player).length >= 3,
+  },
+  {
+    id: 'weltwunder',
+    text: 'Weltwunder gibt es nur einmal auf der Welt. Sie helfen deinem ganzen Reich. Du findest sie beim Bauauftrag und im Menü.',
+    when: (c) => !!c.city && c.city.buildings.length >= 3 && WONDER_IDS.some((id) => !buildObstacle(c.game, c.city!, id)),
   },
   {
     id: 'vertraege', learned: ['propose'],

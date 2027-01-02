@@ -1,7 +1,7 @@
 import { BUILDINGS } from '../data/buildings';
 import { needsEscort } from './sea';
 import { AGITATION } from './spies';
-import { inhabitants } from './state';
+import { empireBonus, inhabitants } from './state';
 import type { City, GameState } from './state';
 import { raiderOf } from './trade';
 
@@ -20,7 +20,7 @@ const CONQUEST = 3;
 /** Alle so viele Runden lässt der Unmut über eine Eroberung um 1 nach. */
 const CONQUEST_ROUNDS = 5;
 
-export type MoodReason = 'base' | 'palace' | 'buildings' | 'garrison' | 'trade' | 'grace' | 'people' | 'war' | 'conquest' | 'agitation';
+export type MoodReason = 'base' | 'palace' | 'buildings' | 'wonder' | 'garrison' | 'trade' | 'grace' | 'people' | 'war' | 'conquest' | 'agitation';
 
 export const hasGarrison = (state: GameState, city: City): boolean =>
   state.units.some((u) => u.pos === city.pos && u.owner === city.owner && needsEscort(u.type));
@@ -42,6 +42,7 @@ export function moodParts(state: GameState, city: City): [MoodReason, number][] 
     ['base', BASE],
     ['palace', city.buildings.includes('palace') ? PALACE : 0],
     ['buildings', city.buildings.reduce((n, b) => n + (BUILDINGS[b].mood ?? 0), 0)],
+    ['wonder', empireBonus(state, city.owner).mood],
     ['garrison', hasGarrison(state, city) ? 1 : 0],
     ['trade', trades(state, city) ? 1 : 0],
     ['grace', city.grace ?? 0],

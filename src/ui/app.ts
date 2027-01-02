@@ -1,5 +1,5 @@
 import { suggestEscort, suggestMission, suggestRoute, suggestSite } from '../ai/advisor';
-import { buildDef, isGoal } from '../data/buildings';
+import { buildDef, isGoal, isWonder } from '../data/buildings';
 import { LENGTHS } from '../data/lengths';
 import { WORLDS } from '../data/worlds';
 import { CIVS } from '../data/civs';
@@ -59,6 +59,7 @@ import { applyEvent, stageOf, worthShowing } from './playback';
 import { draw, tileAt } from './renderer';
 import type { Scene } from './renderer';
 import { setupSaves } from './saveDialog';
+import { showWonders, wonderText } from './wonders';
 import { chooseDeal, dealNews, offerText } from './deals';
 import { showStack, showUnits } from './units';
 import { showAllCities, showCity } from './epilogue';
@@ -81,7 +82,7 @@ const COMBAT_MS = 750;
 const CLOSE = 0.6;
 const DEFAULTS: GameSetup = { civ: 'rome', rivals: 2, difficulty: 'easy', world: 'continent', length: 'short' };
 /** Zuletzt gelesene Neuigkeiten. */
-const NEWS = HAS_SERVER ? '35' : '34';
+const NEWS = HAS_SERVER ? '36' : '35';
 /** Was ein Pionier gerade baut, für die Statuszeile. */
 const ROAD_WORK = { link: 'verbindet deine Städte', front: 'baut eine Straße zur Grenze', shortcut: 'baut eine Abkürzung' };
 
@@ -909,6 +910,8 @@ export async function startApp(): Promise<void> {
       if (e.type === 'warDeclared' && e.on === me) lines.push(e.ally === undefined ? `Die ${peopleOf(game, e.by)} erklären dir den Krieg!` : `Die ${peopleOf(game, e.by)} stehen ihren Verbündeten bei, den ${dative(e.ally)}. Auch mit ihnen herrscht jetzt Krieg.`);
       else if (e.type === 'warDeclared' && e.by === me && e.ally !== undefined) lines.push(`Die ${peopleOf(game, e.on)} greifen deine Verbündeten an, die ${peopleOf(game, e.ally)}. Du stehst ihnen bei und bist jetzt im Krieg.`);
       else if (e.type === 'pactEnded' && e.by !== null && e.by !== me && (e.a === me || e.b === me)) lines.push(`Die ${peopleOf(game, e.by)} kündigen ${e.kind === 'ally' ? 'euer Bündnis' : 'das Durchzugsrecht'}. Sei auf der Hut.`);
+      else if (e.type === 'built' && isWonder(e.item) && cityById(e.cityId)?.owner === me) lines.push(wonderText.mine(e.item, cityById(e.cityId)!.name));
+      else if (e.type === 'wonderLost' && cityById(e.cityId)?.owner === me) lines.push(wonderText.lost(e.item, cityById(e.cityId)!.name, peopleOf(game, cityById(e.to)!.owner)));
       else if (e.type === 'cityCaptured' && e.from === me) lines.push(`Die ${peopleOf(game, e.by)} haben ${before.cities.find((c) => c.id === e.cityId)?.name ?? 'eine Stadt'} erobert.`);
       else if (e.type === 'goalStarted' && e.player !== me) {
         lines.push(`Die ${peopleOf(game, e.player)} bauen in ${cityById(e.cityId)!.name} die ${goalName()}. Wird sie fertig, haben sie gewonnen. Du kannst es verhindern, indem du die Stadt eroberst.`);
@@ -967,7 +970,10 @@ export async function startApp(): Promise<void> {
     const upgrades = events.filter((e) => e.type === 'upgraded' && e.owner === me);
     for (const e of events) {
       if (e.type === 'built' && mine(e.cityId)) out.push(`${name(e.cityId)}: ${buildDef(e.item).name} fertig${cityById(e.cityId)!.build ? `, jetzt ${buildDef(cityById(e.cityId)!.build!).name}` : ''}`);
-      else if (e.type === 'techDone' && e.player === me) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech, game.length) ? `: ${unlocks(e.tech, game.length)}` : ''}`);
+      else if (e.type === 'built' && isWonder(e.item)) {
+        const { owner } = cityById(e.cityId)!;
+        out.push(met(owner) ? `Die ${peopleOf(game, owner)} vollenden ein Weltwunder: ${buildDef(e.item).name}` : `Ein fernes Volk vollendet ein Weltwunder: ${buildDef(e.item).name}`);
+      } else if (e.type === 'techDone' && e.player === me) out.push(`${TECHS[e.tech].name} erforscht${unlocks(e.tech, game.length) ? `: ${unlocks(e.tech, game.length)}` : ''}`);
       else if (e.type === 'cityStarved' && mine(e.cityId)) out.push(e.unitId === undefined ? `${name(e.cityId)} hungert und verliert einen Einwohner` : `${name(e.cityId)} hungert, ein Siedler hilft dort nicht mehr mit`);
       else if (e.type === 'unrest' && mine(e.cityId)) out.push(`Unruhe in ${name(e.cityId)}: ${unrestCause(game, cityById(e.cityId)!)}`);
       else if (e.type === 'calm' && mine(e.cityId)) out.push(`In ${name(e.cityId)} ist wieder Ruhe`);
@@ -1521,7 +1527,7 @@ export async function startApp(): Promise<void> {
       .map((_, p) => ({ p, n: isAlive(game, p) ? score(game, p).total : 0 }))
       .sort((a, b) => b.n - a.n || a.p - b.p);
     const rows: [string, number, string][] = [
-      ['Einwohner', s.people, ''], ['Städte', s.cities, ''], ['Technologien', s.techs, ''], ['Gebiet', s.land, ''], ['Punkte', s.total, 'total'],
+      ['Einwohner', s.people, ''], ['Städte', s.cities, ''], ['Technologien', s.techs, ''], ['Gebiet', s.land, ''], ['Weltwunder', s.wonders, ''], ['Punkte', s.total, 'total'],
       ...(solo ? [] : ranking.map(({ p, n }, k): [string, number, string] => [`${k + 1}. ${peopleOf(game, p)}${p === me ? ' (du)' : ''}`, n, k ? '' : 'total'])),
     ];
     $('result-score').replaceChildren(...rows.flatMap(([label, n, cls]) => [el('dt', label, cls), el('dd', String(n), cls)]));
@@ -1939,6 +1945,10 @@ export async function startApp(): Promise<void> {
   });
   fromMenu('peoples-open', openPeoples);
   fromMenu('units-open', openUnits);
+  fromMenu('wonders-open', () => showWonders(game, me, (c) => {
+    select(c.owner === me || game.outcome ? { city: c } : { tile: c.pos });
+    flyTo(c.pos);
+  }));
   fromMenu('spies-open', () => showSpies(game, me, spyActions));
   fromMenu('new-game', () => {
     if (game.outcome || game.turn === 1) chooseNewGame();
@@ -1993,6 +2003,7 @@ for (const p of document.querySelectorAll<HTMLElement>('.install')) p.hidden = (
     refresh();
     openNews('Neu in dieser Fassung', ...[
       ...(HAS_SERVER ? ['Zu zweit spielen: Eröffne im Menü eine Partie und schicke den Raumcode an jemanden mit einem zweiten Gerät. Ihr zieht gleichzeitig in derselben Welt, gegeneinander oder in Frieden, auch zu verschiedenen Tageszeiten. Deine eigene Partie bleibt daneben erhalten.'] : []),
+      ...(Number(getSetting('neues')) >= 35 ? [] : ['Weltwunder: Zwölf besondere Bauwerke gibt es auf der Welt nur je einmal. Wer eines zuerst vollendet, bekommt einen Vorteil für sein ganzes Reich und 15 Punkte. Du findest sie beim Bauauftrag und im Menü unter „Weltwunder“.']),
       ...(Number(getSetting('neues')) >= 34 ? [] : ['Verträge: Im Menü unter „Völker“ kannst du jetzt verhandeln. Es gibt Durchzugsrecht, Bündnisse, Technologien gegen Gold oder im Tausch, Tribut und einen erkauften Frieden.',
         'Auch andere Völker machen dir Angebote. Manche drohen: Wer dann keinen Tribut zahlt, hat in der nächsten Runde Krieg.']),
       ...(Number(getSetting('neues')) >= 33 ? [] : ['Bauliste: Jede Stadt merkt sich jetzt bis zu fünf weitere Aufträge. Dort schaltest du auch ein, dass sie selbst entscheidet, was sie baut, auf Wunsch gleich in allen Städten.',

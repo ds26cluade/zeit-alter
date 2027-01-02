@@ -1,5 +1,5 @@
 import { DIFFICULTIES } from '../data/difficulty';
-import { BUILDINGS, BUILD_IDS, buildDef, isBuilding, isGoal, isUnit } from '../data/buildings';
+import { BUILDINGS, BUILD_IDS, buildDef, isBuilding, isGoal, isUnit, isWonder } from '../data/buildings';
 import type { BuildId, BuildingId } from '../data/buildings';
 import type { Yields } from '../data/terrain';
 import type { ResourceId } from '../data/terrain';
@@ -11,7 +11,7 @@ import { isHarborSite, isShip, isWater } from './sea';
 import { shaftGold } from './shafts';
 import { spiesOf, spyLimit } from './spies';
 import { tradeGold } from './trade';
-import { cityById, inhabitants, isHuman, playerYields, tileOwner } from './state';
+import { cityById, empireBonus, inhabitants, wonderCity, isHuman, playerYields, tileOwner } from './state';
 import type { City, Focus, GameState } from './state';
 
 export const CITY_SIGHT = 2;
@@ -132,6 +132,10 @@ export function cityYields(state: GameState, city: City): CityYields {
     percent.gold += p?.gold ?? 0;
     percent.science += p?.science ?? 0;
   }
+  const wonders = empireBonus(state, city.owner);
+  sum.production += wonders.production;
+  sum.gold += wonders.gold;
+  sum.science += wonders.science;
   // Der Schwierigkeitsgrad ändert nur die Erträge der Computervölker. Aus einem Ertrag wird dabei nie null.
   const level = isHuman(state, city.owner) ? 100 : DIFFICULTIES[state.difficulty].percent;
   const scale = (n: number, p: number) => {
@@ -176,9 +180,15 @@ export function buildObstacle(state: GameState, city: City, id: BuildId): string
   const { tech, only } = buildDef(id);
   if (only && !only.includes(state.length)) return 'gibt es in dieser Partie nicht';
   if (tech && !player.techs.includes(tech)) return 'Technologie fehlt';
-  if ((id === 'harbor' || (isUnit(id) && isShip(id))) && !isHarborSite(state.map, city.pos)) return 'braucht eine Stadt am Meer';
+  if ((id === 'harbor' || id === 'lighthouse' || (isUnit(id) && isShip(id))) && !isHarborSite(state.map, city.pos)) return 'braucht eine Stadt am Meer';
   if (isUnit(id) && isAir(id)) return hangarObstacle(state, city);
   if (id === 'spy') return spiesOf(state, city.owner).length >= spyLimit(state, city.owner) ? 'im nächsten Zeitalter wieder' : null;
+  if (isWonder(id)) {
+    const site = wonderCity(state, id);
+    if (site) return player.explored[site.pos] ? `steht schon in ${site.name}` : 'schon errichtet';
+    const other = state.cities.find((c) => c.owner === city.owner && c.id !== city.id && c.build === id);
+    return other ? `im Bau in ${other.name}` : null;
+  }
   if (isBuilding(id)) return id === 'palace' || city.buildings.includes(id) ? 'schon vorhanden' : null;
   if (isUnit(id)) {
     if (id === 'settler' && city.pop < 2) return 'braucht 2 Einwohner';
@@ -211,7 +221,7 @@ export function turnsToBuild(state: GameState, city: City, id: BuildId): number 
 
 /** Gold, um den laufenden Auftrag sofort zu bezahlen, `null`, wenn das nicht geht. */
 export function buyPrice(state: GameState, city: City): number | null {
-  if (!city.build || isGoal(city.build)) return null;
+  if (!city.build || isGoal(city.build) || isWonder(city.build)) return null;
   const missing = buildCost(state, city, city.build) - city.production;
   return Number.isFinite(missing) && missing > 0 ? missing * GOLD_PER_PRODUCTION : null;
 }

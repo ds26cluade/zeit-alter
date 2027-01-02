@@ -1,3 +1,4 @@
+import { isWonder } from '../data/buildings';
 import type { GameEvent } from '../engine/events';
 import { getSetting, setSetting } from './settings';
 
@@ -140,6 +141,7 @@ export function soundFor(events: GameEvent[], player: number, owns: (cityId: num
   if (any('cityFounded', (e) => owns(e.cityId))) return 'found';
   if (any('routeOpened', (e) => owns(e.cityId))) return 'coin';
   if (any('techDone', (e) => e.player === player)) return 'tech';
+  if (any('built', (e) => isWonder(e.item) && owns(e.cityId))) return 'tech';
   if (any('built', (e) => owns(e.cityId))) return 'built';
   return any('turnStarted') ? 'turn' : null;
 }

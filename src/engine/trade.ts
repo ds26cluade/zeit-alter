@@ -3,7 +3,7 @@ import type { GameEvent } from './events';
 import { isAir } from './air';
 import { neighbors } from './hex';
 import { canSail, isShip, isWater } from './sea';
-import { atWar, cityAt, cityById, moveCost, relation } from './state';
+import { hasWonder, atWar, cityAt, cityById, moveCost, relation } from './state';
 import type { City, GameState, Route, Unit } from './state';
 
 export const ROUTE_COST = 30;
@@ -17,6 +17,9 @@ const RANGE = 16;
 const FAR_RANGE = 24;
 
 export const routeOf = (state: GameState, city: City): Route | undefined => state.routes.find((r) => r.city === city.id);
+/** Zuschlag des Großen Basars je eigenem Handelsweg. */
+const BAZAAR_GOLD = 2;
+
 const routeOwner = (state: GameState, r: Route): number => cityById(state, r.city)!.owner;
 
 /** Markt oder Hafen erlauben der Stadt einen eigenen Handelsweg. */
@@ -46,7 +49,7 @@ export function raiderOf(state: GameState, r: Route): Unit | undefined {
 
 function peacefulYield(state: GameState, r: Route): { gold: number; partner: number } {
   const { gold, partner } = baseYield(r.path, cityById(state, r.to)!.owner !== routeOwner(state, r));
-  return { gold: gold + (escortOf(state, r) ? ESCORT_GOLD : 0), partner };
+  return { gold: gold + (escortOf(state, r) ? ESCORT_GOLD : 0) + (hasWonder(state, routeOwner(state, r), 'bazaar') ? BAZAAR_GOLD : 0), partner };
 }
 
 /** Ertrag eines Handelswegs. Wird er geplündert, gehen beide Städte leer aus. */

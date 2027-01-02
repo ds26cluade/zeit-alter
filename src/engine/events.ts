@@ -1,4 +1,4 @@
-import type { BuildId } from '../data/buildings';
+import type { BuildId, WonderId } from '../data/buildings';
 import type { WayId, WorkId } from '../data/improvements';
 import type { MissionId } from '../data/missions';
 import type { TechId } from '../data/techs';
@@ -18,6 +18,8 @@ export type GameEvent =
   | { type: 'unrest'; cityId: number }
   | { type: 'calm'; cityId: number }
   | { type: 'built'; cityId: number; item: BuildId }
+  /** Ein anderes Volk war in der Stadt `to` schneller. */
+  | { type: 'wonderLost'; cityId: number; item: WonderId; to: number }
   | { type: 'techDone'; player: number; tech: TechId }
   | { type: 'workDone'; unitId: number; kind: WorkId; tile: number }
   /** Eine in Auftrag gegebene Straße ist vollständig. */

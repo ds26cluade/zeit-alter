@@ -1,4 +1,5 @@
-import type { BuildId, BuildingId } from '../data/buildings';
+import { BUILDINGS, WONDER_IDS } from '../data/buildings';
+import type { BuildId, BuildingId, WonderId } from '../data/buildings';
 import type { MissionId } from '../data/missions';
 import type { CivId } from '../data/civs';
 import type { DifficultyId } from '../data/difficulty';
@@ -404,6 +405,26 @@ export function exploredShare(state: GameState, player: number): number {
   return seen / land;
 }
 
+/** Stadt, in der das Weltwunder steht. */
+export const wonderCity = (state: GameState, id: WonderId): City | undefined => state.cities.find((c) => c.buildings.includes(id));
+export const hasWonder = (state: GameState, player: number, id: WonderId): boolean => wonderCity(state, id)?.owner === player;
+export const wondersOf = (state: GameState, player: number): WonderId[] => WONDER_IDS.filter((id) => hasWonder(state, player, id));
+/** Summe der Zuschläge, die Weltwunder jeder Stadt des Volkes bringen. */
+export function empireBonus(state: GameState, player: number): Required<NonNullable<(typeof BUILDINGS)['palace']['empire']>> {
+  const sum = { production: 0, gold: 0, science: 0, mood: 0, strength: 0 };
+  for (const c of state.cities) {
+    if (c.owner !== player) continue;
+    for (const b of c.buildings) {
+      const { empire } = BUILDINGS[b];
+      if (empire) for (const k of Object.keys(empire) as (keyof typeof sum)[]) sum[k] += empire[k]!;
+    }
+  }
+  return sum;
+}
+
+/** Punkte je Weltwunder. */
+export const WONDER_POINTS = 15;
+
 export function score(state: GameState, player: number) {
   const cities = state.cities.filter((c) => c.owner === player);
   const ids = new Set(cities.map((c) => c.id));
@@ -412,6 +433,7 @@ export function score(state: GameState, player: number) {
     cities: 5 * cities.length,
     techs: 4 * (state.players[player]!.techs.length - 1),
     land: state.map.tiles.filter((t) => t.city !== undefined && ids.has(t.city)).length,
+    wonders: WONDER_POINTS * wondersOf(state, player).length,
   };
-  return { ...parts, total: parts.people + parts.cities + parts.techs + parts.land };
+  return { ...parts, total: parts.people + parts.cities + parts.techs + parts.land + parts.wonders };
 }

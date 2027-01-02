@@ -157,6 +157,27 @@ Die allererste Partie spielt auf dem Festland.
 | Kernkraftwerk | 340 | +8 Produktion, +25 % Produktion | Kernkraft |
 | Bodenstation | 300 | +5 Forschung, +5 Gold | Satelliten |
 
+**Weltwunder** gibt es auf der Welt je einmal. Sie lassen sich nicht kaufen, und ein Volk baut dasselbe nicht in zwei Städten zugleich.
+Wer zu spät kommt, behält die angesammelte Produktion. Bei einer Eroberung geht das Wunder mit der Stadt über. Jedes zählt 15 Punkte.
+
+| Weltwunder | Kosten | Wirkung | Technologie |
+|---|---|---|---|
+| Leuchtturm | 90 | alle Schiffe ziehen 1 Feld weiter; nur am offenen Meer | Seefahrt |
+| Große Bibliothek | 110 | +1 Forschung je Stadt, in ihrer Stadt 2 mehr | Schrift |
+| Pyramiden | 140 | +1 Produktion je Stadt | Mauerwerk |
+| Orakel | 150 | laufende Forschung sofort abgeschlossen | Philosophie |
+| Hängende Gärten | 180 | jede Stadt sofort +1 Einwohner, in ihrer Stadt +3 Nahrung | Mathematik |
+| Große Mauer | 280 | +6 Stadtstärke je Stadt | Ingenieurwesen |
+| Große Kathedrale | 320 | +2 Zufriedenheit je Stadt | Bildung |
+| Großer Basar | 480 | +2 Gold je eigenem Handelsweg, in seiner Stadt +5 Gold | Bankwesen |
+| Großes Lazarett | 650 | Einheiten heilen 10 Leben mehr | Medizin |
+| Eiserner Turm | 800 | +4 Gold je Stadt | Elektrizität |
+| Großer Staudamm | 1000 | +5 Produktion je Stadt | Massenproduktion |
+| Weltraumteleskop | 1300 | +6 Forschung je Stadt | Satelliten |
+
+Computervölker bauen höchstens eines gleichzeitig, in einer ihrer stärksten Städte und nur, wenn es in 20 Runden fertig wird.
+Selbst bauende Städte des Spielers überlassen ihm diese Wahl.
+
 ### 3.4 Einheiten
 
 Auf jedem Feld ist Platz für drei Kampfeinheiten, drei zivile Einheiten und ein Schiff desselben Volkes, auch in Städten.

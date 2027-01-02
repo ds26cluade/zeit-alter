@@ -1,4 +1,5 @@
-import { isBuilding, isUnit } from '../data/buildings';
+import { isBuilding, isUnit, isWonder } from '../data/buildings';
+import type { WonderId } from '../data/buildings';
 import { UNITS } from '../data/units';
 import { borderCost, buildCost, buildObstacle, cityYields, growthCost, nextClaim, playerIncome } from './city';
 import { recover } from './combat';
@@ -119,6 +120,7 @@ function finishBuild(state: GameState, city: City, events: GameEvent[]): void {
   } else if (isBuilding(id)) {
     city.buildings.push(id);
     if (id === 'walls') city.hp += 100;
+    if (isWonder(id)) finishWonder(state, city, id, events);
   } else if (id === 'spy') {
     state.spies.push({ id: state.nextId++, owner: city.owner, city: null, mission: null, arrived: false, left: 0 });
   } else {
@@ -127,6 +129,26 @@ function finishBuild(state: GameState, city: City, events: GameEvent[]): void {
   city.production -= cost;
   city.build = null;
   events.push({ type: 'built', cityId: city.id, item: id });
+}
+
+/** Wirkung im Augenblick der Fertigstellung. Wer dasselbe Wunder baut, geht leer aus, behält aber seine Produktion. */
+function finishWonder(state: GameState, city: City, id: WonderId, events: GameEvent[]): void {
+  const player = state.players[city.owner]!;
+  if (id === 'gardens') for (const c of state.cities) if (c.owner === city.owner) c.pop++;
+  if (id === 'oracle' && player.research) {
+    // Der Ertrag dieser Runde zählt schon für die nächste Technologie.
+    player.science = Math.max(0, player.science - techCost(player, player.research));
+    learnTech(state, city.owner, player.research, events);
+  }
+  for (const c of state.cities) {
+    if (c.queue?.includes(id)) {
+      c.queue = c.queue.filter((x) => x !== id);
+      if (!c.queue.length) delete c.queue;
+    }
+    if (c.id === city.id || c.build !== id) continue;
+    c.build = null;
+    events.push({ type: 'wonderLost', cityId: c.id, item: id, to: city.id });
+  }
 }
 
 function growBorder(state: GameState, city: City): void {

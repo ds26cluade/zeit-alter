@@ -8,7 +8,7 @@ import { logVoyage } from './voyage';
 import { Rng } from './rng';
 import { SEA_PENALTY, cargoOf, carry, isAfloat, isShip, isWater } from './sea';
 import { callHome } from './spies';
-import { atWar, cityAt, hasRoom, techLevel } from './state';
+import { empireBonus, wonderCity, atWar, cityAt, hasRoom, techLevel } from './state';
 import type { City, GameState, PromotionId, Unit } from './state';
 import { march } from './units';
 import { closeRoutes } from './trade';
@@ -53,7 +53,7 @@ const garrison = (state: GameState, city: City): Unit[] =>
 /** Verteidigungsstärke: Grundwert, Technologien, Mauer, ein Fünftel der stärksten Einheit darin oder davor und 2 für jede weitere, höchstens 10. */
 export function cityStrength(state: GameState, city: City): number {
   const [guard, ...others] = garrison(state, city);
-  return 13 + techLevel(state.players[city.owner]!) + (city.buildings.includes('walls') ? 8 : 0)
+  return 13 + techLevel(state.players[city.owner]!) + (city.buildings.includes('walls') ? 8 : 0) + empireBonus(state, city.owner).strength
     + (guard ? Math.round(UNITS[guard.type].strength / 5) + Math.min(RESERVE_MAX, RESERVE * others.length) : 0);
 }
 
@@ -376,12 +376,13 @@ export function autoFire(state: GameState, player: number, events: GameEvent[]):
 
 /** Heilung und Verschanzung am Rundenende. */
 export function recover(state: GameState): void {
+  const infirmary = wonderCity(state, 'infirmary')?.owner;
   for (const u of state.units) {
     const medic = u.promotions.includes('healing');
     if (u.hp < 100 && (!u.acted || medic)) {
       const city = cityAt(state, u.pos);
       const home = state.cities.some((c) => c.id === state.map.tiles[u.pos]!.city && c.owner === u.owner);
-      u.hp = Math.min(100, u.hp + (city || state.map.tiles[u.pos]!.fort ? 20 : home ? 15 : 10) + (medic ? 10 : 0));
+      u.hp = Math.min(100, u.hp + (city || state.map.tiles[u.pos]!.fort ? 20 : home ? 15 : 10) + (medic ? 10 : 0) + (u.owner === infirmary ? 10 : 0));
     }
     u.dug = u.resting && !u.acted && !UNITS[u.type].civil && !isAir(u.type) && !isWater(state.map.tiles[u.pos]!) ? Math.min(2, u.dug + 1) : 0;
     u.acted = false;

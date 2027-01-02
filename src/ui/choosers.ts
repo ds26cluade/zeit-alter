@@ -1,5 +1,5 @@
 import { COMFORT, suggestBase, suggestBuild, suggestResearch, suggestRoute } from '../ai/advisor';
-import { BUILDINGS, BUILD_IDS, PROJECTS, buildDef, isBuilding, isUnit } from '../data/buildings';
+import { BUILDINGS, BUILD_IDS, PROJECTS, buildDef, isBuilding, isUnit, isWonder } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import { WORKS } from '../data/improvements';
@@ -21,7 +21,7 @@ import type { MoodReason } from '../engine/mood';
 import { canResearch, researchPrice, techCost, turnsToResearch } from '../engine/research';
 import { openSites, roadPlans } from '../engine/roads';
 import type { Road } from '../engine/roads';
-import { BARRACKS_ROOM, atWar, cityAt, hasRoom, helpersOf, roomFor } from '../engine/state';
+import { BARRACKS_ROOM, atWar, cityAt, hasRoom, helpersOf, roomFor, wonderCity } from '../engine/state';
 import type { City, GameState, Unit } from '../engine/state';
 import { ESCORT_GOLD, ROUTE_COST, canTrade, escortOf, isSeaRoute, routeOf, routeOptions, routeYield } from '../engine/trade';
 import { QUEUE_MAX, queueObstacle } from '../engine/queue';
@@ -114,7 +114,8 @@ export function chooseQueue(state: GameState, city: City, act: { set: (items: Bu
       ...(others > 1 || (others === 1 && city.auto) ? [{ name: 'Alle Städte bauen selbst', right: '', detail: 'Schaltet es in jeder deiner Städte ein', pick: () => act.auto(true, true) }] : []),
     ] },
     { heading: 'Hinzufügen', options: add[0]!.options },
-    { heading: 'Militär hinzufügen', options: add[1]!.options },
+    { heading: 'Weltwunder hinzufügen', options: add[1]!.options },
+    { heading: 'Militär hinzufügen', options: add[2]!.options },
   ]);
 }
 
@@ -125,11 +126,11 @@ function offers(state: GameState, city: City, pick: (id: BuildId) => void, obsta
   const outdated = (id: BuildId) => isUnit(id) && successors(id).some((s) => !buildObstacle(state, city, s));
   const offered = BUILD_IDS.filter((id) => {
     const { tech, only } = buildDef(id);
-    return id !== tip && (!only || only.includes(state.length)) && (!outdated(id) || id === city.build) && (!tech || player.techs.includes(tech)) && !(isBuilding(id) && city.buildings.includes(id));
+    return id !== tip && (!only || only.includes(state.length)) && (!outdated(id) || id === city.build) && (!tech || player.techs.includes(tech)) && !(isBuilding(id) && city.buildings.includes(id)) && !(isWonder(id) && wonderCity(state, id));
   });
   const military = (id: BuildId) => (isUnit(id) ? !UNITS[id].civil && id !== 'scout' : isBuilding(id) && !!BUILDINGS[id].military);
   const option = (id: BuildId) => buildOption(state, city, id, pick, obstacleOf(id));
-  return [{ options: offered.filter((id) => !military(id)).map(option) }, { options: offered.filter(military).map(option) }];
+  return [{ options: offered.filter((id) => !military(id) && !isWonder(id)).map(option) }, { options: offered.filter(isWonder).map(option) }, { options: offered.filter(military).map(option) }];
 }
 
 function buildOption(state: GameState, city: City, id: BuildId, pick: (id: BuildId) => void, obstacle: string | null, tip = false): Option {
@@ -143,13 +144,14 @@ function buildOption(state: GameState, city: City, id: BuildId, pick: (id: Build
 /** Laufender Auftrag. `auto` überlässt der Stadt die Wahl. */
 export function chooseBuild(state: GameState, city: City, pick: (id: BuildId) => void, auto: () => void): void {
   const tip = suggestBuild(state, city);
-  const [peaceful, military] = offers(state, city, pick, (id) => buildObstacle(state, city, id), tip);
+  const [peaceful, wonders, military] = offers(state, city, pick, (id) => buildObstacle(state, city, id), tip);
   show(`${city.name} baut`, `${cityYields(state, { ...city, build: null }).production} Produktion pro Runde, ${city.production} angesammelt`, [
     { options: [
       buildOption(state, city, tip, pick, null, true),
       ...(city.auto || city.build ? [] : [{ name: 'Stadt baut selbst', right: '', detail: `Ab jetzt ${AUTO}`, pick: auto }]),
     ] },
     { heading: 'Weitere Möglichkeiten', options: peaceful!.options },
+    { heading: 'Weltwunder, nur einmal auf der Welt', options: wonders!.options },
     { heading: 'Militär', options: military!.options },
   ]);
 }
@@ -183,7 +185,7 @@ export function chooseRoute(state: GameState, city: City, act: { open: (to: numb
 }
 
 const MOOD_REASONS: Record<MoodReason, string> = {
-  base: 'Grundwert', palace: 'Palast', buildings: 'Gebäude', garrison: 'Besatzung', trade: 'Handelsweg', grace: 'Gewöhnung aus früheren Runden',
+  base: 'Grundwert', palace: 'Palast', buildings: 'Gebäude', garrison: 'Besatzung', trade: 'Handelsweg', grace: 'Gewöhnung aus früheren Runden', wonder: 'Weltwunder',
   people: 'Einwohner', war: 'Langer Krieg', conquest: 'Frisch erobert', agitation: 'Aufwiegler',
 };
 

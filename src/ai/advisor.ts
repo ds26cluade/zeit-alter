@@ -1,5 +1,5 @@
-import { isGoal, isUnit } from '../data/buildings';
-import type { BuildId, BuildingId } from '../data/buildings';
+import { BUILDINGS, WONDER_IDS, isGoal, isUnit, isWonder } from '../data/buildings';
+import type { BuildId, BuildingId, WonderId } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import type { MissionId } from '../data/missions';
 import { TECHS } from '../data/techs';
@@ -217,6 +217,8 @@ export function suggestBuild(state: GameState, city: City, ambition = 0, skip: B
     const wantedShips = state.world !== 'islands' ? 0 : wars(state, owner) ? 1 + cities.length / 3 : ambition * (cities.length / 3);
     if (fleet < Math.max(wantedShips, lanes / 2) && city.buildings.length > 1) return ship;
   }
+  const wonder = suggestWonder(state, city, cities, units, can);
+  if (wonder) return wonder;
   const wet = state.map.tiles.filter((t) => t.city === city.id && isWater(t)).length;
   if (wet >= 4 && inhabitants(state, city) >= 3 && can('harbor')) return 'harbor';
 
@@ -233,6 +235,20 @@ export function suggestBuild(state: GameState, city: City, ambition = 0, skip: B
     if (units.filter((u) => u.type === 'warrior').length + planned((id) => id === 'warrior') < cities.length) return 'warrior';
   }
   return 'trade';
+}
+
+/** Ein Volk baut höchstens ein Weltwunder auf einmal, in einer starken, sicheren Stadt und nur, wenn es sich noch auszahlt. */
+function suggestWonder(state: GameState, city: City, cities: City[], units: Unit[], can: (id: BuildId) => boolean): WonderId | null {
+  if (city.buildings.length < 3 || cities.some((c) => c.id !== city.id && isWonder(c.build))) return null;
+  const output = (c: City) => cityYields(state, { ...c, build: null }).production;
+  const mine = output(city);
+  const time = Math.min(20, (lastTurn(state) - state.turn) / 2);
+  const useful = (id: WonderId) => can(id) && BUILDINGS[id].cost - city.production <= time * mine
+    && (id !== 'lighthouse' || state.world === 'islands' || units.filter((u) => isShip(u.type)).length > 1)
+    && (id !== 'bazaar' || state.routes.filter((r) => cities.some((c) => c.id === r.city)).length > 1)
+    && (id !== 'greatwall' || wars(state, city.owner) > 0);
+  const best = WONDER_IDS.find(useful);
+  return best && mine >= 0.8 * Math.max(...cities.map(output)) ? best : null;
 }
 
 /** Einige Flugzeuge für den Krieg und zur Abwehr, dafür zuerst ein Flughafen. */

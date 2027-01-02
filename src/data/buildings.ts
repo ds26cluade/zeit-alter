@@ -6,7 +6,9 @@ import type { UnitTypeId } from './units';
 export type BuildingId =
   | 'palace' | 'granary' | 'harbor' | 'barracks' | 'library' | 'walls' | 'market' | 'temple' | 'theater' | 'workshop' | 'university' | 'agency'
   | 'academy' | 'press' | 'bank' | 'factory' | 'hospital' | 'park' | 'station'
-  | 'powerplant' | 'assembly' | 'laboratory' | 'radio' | 'clinic' | 'airport' | 'television' | 'datacenter' | 'reactor' | 'groundstation';
+  | 'powerplant' | 'assembly' | 'laboratory' | 'radio' | 'clinic' | 'airport' | 'television' | 'datacenter' | 'reactor' | 'groundstation' | WonderId;
+/** Weltwunder, jedes gibt es auf der Welt nur einmal. */
+export type WonderId = 'lighthouse' | 'greatlibrary' | 'pyramids' | 'oracle' | 'gardens' | 'greatwall' | 'cathedral' | 'bazaar' | 'infirmary' | 'irontower' | 'dam' | 'telescope';
 /** Vorhaben ohne bleibendes Gebäude. */
 export type ProjectId = 'trade' | 'spy' | 'observatory' | 'exhibition' | 'moonlanding';
 export type BuildId = UnitTypeId | BuildingId | ProjectId;
@@ -29,6 +31,9 @@ export interface BuildingDef {
   military?: true;
   /** Gibt es nur in Partien dieser Längen. */
   only?: readonly LengthId[];
+  wonder?: true;
+  /** Zuschläge eines Weltwunders in jeder Stadt seines Volkes. */
+  empire?: { production?: number; gold?: number; science?: number; mood?: number; strength?: number };
 }
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
@@ -61,7 +66,20 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   datacenter: { name: 'Rechenzentrum', cost: 340, effect: '+8 Forschung, dann +30 %', tech: 'computer', flat: { science: 8 }, percent: { science: 30 } },
   reactor: { name: 'Kernkraftwerk', cost: 340, effect: '+8 Produktion, dann +25 %', tech: 'kernkraft', flat: { production: 8 }, percent: { production: 25 } },
   groundstation: { name: 'Bodenstation', cost: 300, effect: '+5 Forschung, +5 Gold', tech: 'satelliten', flat: { science: 5, gold: 5 } },
+  lighthouse: { name: 'Leuchtturm', cost: 90, effect: 'Alle deine Schiffe ziehen 1 Feld weiter', tech: 'seefahrt', wonder: true },
+  greatlibrary: { name: 'Große Bibliothek', cost: 110, effect: '+1 Forschung in jeder Stadt, hier 2 mehr', tech: 'schrift', flat: { science: 2 }, wonder: true, empire: { science: 1 } },
+  pyramids: { name: 'Pyramiden', cost: 140, effect: '+1 Produktion in jeder Stadt', tech: 'mauerwerk', wonder: true, empire: { production: 1 } },
+  oracle: { name: 'Orakel', cost: 150, effect: 'Die laufende Forschung ist sofort abgeschlossen', tech: 'philosophie', wonder: true },
+  gardens: { name: 'Hängende Gärten', cost: 180, effect: 'Jede Stadt wächst sofort um 1 Einwohner, hier +3 Nahrung', tech: 'mathematik', flat: { food: 3 }, wonder: true },
+  greatwall: { name: 'Große Mauer', cost: 280, effect: '+6 Stadtstärke in jeder Stadt', tech: 'ingenieurwesen', wonder: true, empire: { strength: 6 } },
+  cathedral: { name: 'Große Kathedrale', cost: 320, effect: '+2 Zufriedenheit in jeder Stadt', tech: 'bildung', wonder: true, empire: { mood: 2 } },
+  bazaar: { name: 'Großer Basar', cost: 480, effect: '+2 Gold für jeden deiner Handelswege, hier +5 Gold', tech: 'bankwesen', flat: { gold: 5 }, wonder: true },
+  infirmary: { name: 'Großes Lazarett', cost: 650, effect: 'Alle deine Einheiten heilen 10 Leben mehr je Runde', tech: 'medizin', wonder: true },
+  irontower: { name: 'Eiserner Turm', cost: 800, effect: '+4 Gold in jeder Stadt', tech: 'elektrizitaet', wonder: true, empire: { gold: 4 } },
+  dam: { name: 'Großer Staudamm', cost: 1000, effect: '+5 Produktion in jeder Stadt', tech: 'massenproduktion', wonder: true, empire: { production: 5 } },
+  telescope: { name: 'Weltraumteleskop', cost: 1300, effect: '+6 Forschung in jeder Stadt', tech: 'satelliten', wonder: true, empire: { science: 6 } },
 };
+export const WONDER_IDS = (Object.keys(BUILDINGS) as BuildingId[]).filter((b): b is WonderId => !!BUILDINGS[b].wonder);
 
 export const PROJECTS: Record<ProjectId, { name: string; cost: number; effect: string; tech?: TechId; only?: readonly LengthId[] }> = {
   observatory: { name: 'Große Sternwarte', cost: 600, effect: 'Gewinnt die Partie durch Wissenschaft', tech: 'astronomie', only: ['short'] },
@@ -73,6 +91,8 @@ export const PROJECTS: Record<ProjectId, { name: string; cost: number; effect: s
 
 export const isUnit = (id: BuildId): id is UnitTypeId => id in UNITS;
 export const isBuilding = (id: BuildId): id is BuildingId => id in BUILDINGS;
+
+export const isWonder = (id: BuildId | null): id is WonderId => id !== null && isBuilding(id) && !!BUILDINGS[id].wonder;
 
 /** Vorhaben, mit dem man durch Wissenschaft gewinnt. */
 export const isGoal = (id: BuildId | null): boolean => id === 'observatory' || id === 'exhibition' || id === 'moonlanding';

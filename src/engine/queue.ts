@@ -1,5 +1,5 @@
 import { suggestBuild } from '../ai/advisor';
-import { isBuilding, isGoal } from '../data/buildings';
+import { WONDER_IDS, isBuilding, isGoal, isWonder } from '../data/buildings';
 import type { BuildId } from '../data/buildings';
 import { buildObstacle } from './city';
 import type { City, GameState } from './state';
@@ -7,12 +7,13 @@ import type { City, GameState } from './state';
 /** So viele Aufträge passen auf die Bauliste, der laufende zählt nicht mit. */
 export const QUEUE_MAX = 5;
 /** Entscheidungen, die auch einer selbst bauenden Stadt nicht überlassen bleiben. */
-const OWN_CHOICE: BuildId[] = ['settler', 'pioneer', 'spy', 'observatory', 'exhibition', 'moonlanding'];
+const OWN_CHOICE: BuildId[] = ['settler', 'pioneer', 'spy', 'observatory', 'exhibition', 'moonlanding', ...WONDER_IDS];
 
 /** Grund, warum ein Auftrag nicht neu auf die Liste kann, oder `null`. */
 export function queueObstacle(state: GameState, city: City, id: BuildId): string | null {
   if (isGoal(id) || id === 'trade') return 'nur als laufender Auftrag';
   if (isBuilding(id) && (city.build === id || city.queue?.includes(id))) return 'schon eingeplant';
+  if (isWonder(id) && state.cities.some((c) => c.owner === city.owner && c.queue?.includes(id))) return 'in einer anderen Stadt geplant';
   // Bis der Siedler an der Reihe ist, kann die Stadt noch wachsen.
   return id === 'settler' ? null : buildObstacle(state, city, id);
 }

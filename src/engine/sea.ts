@@ -2,6 +2,7 @@ import { UNITS } from '../data/units';
 import type { UnitTypeId } from '../data/units';
 import { isAir } from './air';
 import { neighbors } from './hex';
+import { hasWonder } from './state';
 import type { GameMap, GameState, Tile, Unit } from './state';
 
 /** Bewegungspunkte von Landeinheiten auf dem Wasser, mit „Navigation“ einer mehr. */
@@ -56,7 +57,7 @@ export const crossesShore = (map: GameMap, type: UnitTypeId, from: number, to: n
 /** Volle Bewegungspunkte der Einheit, wenn sie eine Runde auf dem Feld beginnt. */
 export function fullMoves(state: GameState, u: Pick<Unit, 'type' | 'owner'>, tile: number): number {
   // Wer als Erster die Welt umrundet hat, segelt schneller.
-  if (isShip(u.type)) return UNITS[u.type].moves + (state.circled?.player === u.owner ? 1 : 0);
+  if (isShip(u.type)) return UNITS[u.type].moves + (state.circled?.player === u.owner ? 1 : 0) + (hasWonder(state, u.owner, 'lighthouse') ? 1 : 0);
   if (!isWater(state.map.tiles[tile]!)) return UNITS[u.type].moves;
   return SEA_MOVES + (state.players[u.owner]!.techs.includes('navigation') ? 1 : 0);
 }
